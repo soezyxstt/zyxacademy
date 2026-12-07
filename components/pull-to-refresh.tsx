@@ -202,10 +202,10 @@ export function PullToRefresh({
         data-pull-indicator=""
         role="status"
         aria-live="polite"
+        aria-hidden={!isIndicatorVisible || undefined}
         className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 z-40 hidden h-10 items-center justify-center",
-          !hasNavbarHost && "max-md:flex",
-          isIndicatorVisible && "md:flex",
+          "pointer-events-none absolute inset-x-0 top-0 z-40 flex h-10 items-center justify-center",
+          hasNavbarHost && "max-md:hidden",
         )}
         style={{
           transform: `translate3d(0, calc(${distance} - 40px), 0)`,

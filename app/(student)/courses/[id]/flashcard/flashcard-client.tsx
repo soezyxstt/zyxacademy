@@ -364,7 +364,7 @@ function FlashcardSession(props: FlashcardSessionProps) {
               type="button"
               disabled={loading}
               onClick={() => handleGrade(1)}
-              className="min-h-11 w-full rounded-md border border-transparent bg-status-error/10 py-3 text-body-sm font-semibold text-status-error transition-colors hover:bg-status-error/20 active:scale-[0.98] h-auto"
+              className="min-h-11 w-full rounded-md border border-transparent bg-status-error/10 py-3 text-body-sm font-semibold text-status-error transition-[color,background-color,border-color,scale] hover:bg-status-error/20 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 h-auto"
             >
               {t("flashcards.again")}
             </Button>
@@ -372,7 +372,7 @@ function FlashcardSession(props: FlashcardSessionProps) {
               type="button"
               disabled={loading}
               onClick={() => handleGrade(2)}
-              className="min-h-11 w-full rounded-md border border-transparent bg-status-warning/10 py-3 text-body-sm font-semibold text-status-warning transition-colors hover:bg-status-warning/20 active:scale-[0.98] h-auto"
+              className="min-h-11 w-full rounded-md border border-transparent bg-status-warning/10 py-3 text-body-sm font-semibold text-status-warning transition-[color,background-color,border-color,scale] hover:bg-status-warning/20 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 h-auto"
             >
               {t("flashcards.hard")}
             </Button>
@@ -380,7 +380,7 @@ function FlashcardSession(props: FlashcardSessionProps) {
               type="button"
               disabled={loading}
               onClick={() => handleGrade(3)}
-              className="min-h-11 w-full rounded-md border border-transparent bg-brand-primary/10 py-3 text-body-sm font-semibold text-brand-primary transition-colors hover:bg-brand-primary/20 active:scale-[0.98] h-auto"
+              className="min-h-11 w-full rounded-md border border-transparent bg-brand-primary/10 py-3 text-body-sm font-semibold text-brand-primary transition-[color,background-color,border-color,scale] hover:bg-brand-primary/20 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 h-auto"
             >
               {t("flashcards.understood")}
             </Button>
@@ -388,7 +388,7 @@ function FlashcardSession(props: FlashcardSessionProps) {
               type="button"
               disabled={loading}
               onClick={() => handleGrade(4)}
-              className="min-h-11 w-full rounded-md border border-transparent bg-status-success/10 py-3 text-body-sm font-semibold text-status-success transition-colors hover:bg-status-success/20 active:scale-[0.98] h-auto"
+              className="min-h-11 w-full rounded-md border border-transparent bg-status-success/10 py-3 text-body-sm font-semibold text-status-success transition-[color,background-color,border-color,scale] hover:bg-status-success/20 active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100 h-auto"
             >
               {t("flashcards.easy")}
             </Button>

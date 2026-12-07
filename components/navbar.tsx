@@ -86,7 +86,7 @@ export function Navbar() {
 
   return (
     <header ref={header} className="fixed inset-x-0 top-0 z-50 h-(--marketing-navbar-height) border-b border-border/70 bg-background/95 backdrop-blur-md">
-      {open && <div aria-hidden="true" className="fixed inset-x-0 top-full -z-10 h-dvh bg-black/25 lg:hidden animate-in fade-in duration-200 motion-reduce:animate-none" onClick={() => { setOpen(false); toggle.current?.focus(); }} />}
+      <div aria-hidden="true" className={cn("fixed inset-x-0 top-full -z-10 h-dvh bg-black/25 lg:hidden transition-opacity duration-200 motion-reduce:transition-none", open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none")} onClick={() => { setOpen(false); toggle.current?.focus(); }} />
       <nav aria-label={t("nav.primary")} className="marketing-container flex h-full items-center justify-between gap-2 lg:justify-start lg:gap-0">
         <Link href={hrefFor("/")} onClick={() => setOpen(false)} aria-label={t("nav.homeBrand")} className="flex min-h-10 shrink-0 items-center">
           <Logo className="[--logo-height:0.95rem] sm:[--logo-height:1.15rem]" />

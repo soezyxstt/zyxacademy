@@ -143,7 +143,9 @@ function SheetContent({
           onEscapeKeyDown?.(event)
           if (event.defaultPrevented || !(event.target instanceof Element)) return
 
-          const search = event.target.closest('[data-search-expanded="true"]')
+          const search = event.target.closest(
+            '[data-search-expanded="true"], [data-slot="search-bar"][data-state="open"]'
+          )
           const closeSearch = search?.querySelector<HTMLButtonElement>("button[data-search-close]:enabled")
           if (!closeSearch) return
 

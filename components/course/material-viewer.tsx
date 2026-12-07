@@ -7,7 +7,7 @@ import { useStudentExperience } from "@/components/student-experience-provider";
 
 import React, { useState, useEffect, useRef, useMemo, useCallback, useId } from "react";
 import Image from "next/image";
-import { useSearchParams, usePathname } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { 
   Download, 
   ExternalLink, 
@@ -339,6 +339,17 @@ function extractSectionSnippet(content: string, query: string): string {
   return `${prefix}${plain.slice(start, end).trim()}${suffix}`;
 }
 
+function clampSectionIndex(value: number, sectionCount: number): number {
+  if (Number.isNaN(value) || sectionCount <= 0) return 0;
+  return Math.min(Math.max(0, Math.trunc(value)), sectionCount - 1);
+}
+
+function clampPageNumber(value: number, pageCount: number): number {
+  if (Number.isNaN(value)) return 1;
+  const bounded = Math.max(1, Math.trunc(value));
+  return pageCount > 0 ? Math.min(bounded, pageCount) : bounded;
+}
+
 export function MaterialViewer(props: MaterialViewerProps) {
   const currentAccount = useQueryAccountCurrent(props.studentId ?? "");
   if (props.studentId && !currentAccount) return <MaterialReaderContentSkeleton />;
@@ -368,13 +379,26 @@ function MaterialViewerContent({
   const demo = experience.mode === "demo";
 
   const searchParams = useSearchParams();
-  const pathname = usePathname();
   const articleScrollRef = useRef<HTMLDivElement>(null);
   const initialScrolledRef = useRef(false);
+  const { chapterTitle, sections: articleSections } = useMemo(() => {
+    return parseArticleSections(material.body || "", material.title);
+  }, [material.body, material.title]);
+
   const requestedSectionParam = searchParams?.get("section");
   const initialSection = parseInt(requestedSectionParam || "0", 10);
-  const [activeSectionIdx, setActiveSectionIdx] = useState(isNaN(initialSection) ? 0 : initialSection);
+  const [activeSectionIdx, setActiveSectionIdxInternal] = useState(() =>
+    clampSectionIndex(initialSection, articleSections.length),
+  );
+  const setActiveSectionIdx = useCallback(
+    (index: number) => {
+      setActiveSectionIdxInternal(clampSectionIndex(index, articleSections.length));
+    },
+    [articleSections.length],
+  );
   const activeSectionIdxRef = useRef(activeSectionIdx);
+  const lastSelfWrittenSectionParamRef = useRef<string | null | undefined>(undefined);
+  const lastSeenSectionParamRef = useRef<string | null>(requestedSectionParam);
   useEffect(() => {
     activeSectionIdxRef.current = activeSectionIdx;
   }, [activeSectionIdx]);
@@ -526,17 +550,23 @@ function MaterialViewerContent({
     }
   }, []);
 
-  const syncSectionUrl = useCallback((index: number) => {
-    try {
-      const url = new URL(window.location.href);
-      if (index <= 0) {
-        url.searchParams.delete("section");
-      } else {
-        url.searchParams.set("section", String(index));
-      }
-      window.history.replaceState(null, "", url.toString());
-    } catch {}
-  }, []);
+  const syncSectionUrl = useCallback(
+    (index: number) => {
+      const clampedIndex = clampSectionIndex(index, articleSections.length);
+      try {
+        const url = new URL(window.location.href);
+        if (clampedIndex <= 0) {
+          url.searchParams.delete("section");
+          lastSelfWrittenSectionParamRef.current = null;
+        } else {
+          url.searchParams.set("section", String(clampedIndex));
+          lastSelfWrittenSectionParamRef.current = String(clampedIndex);
+        }
+        window.history.replaceState(null, "", url.toString());
+      } catch {}
+    },
+    [articleSections.length],
+  );
 
   const scrollToArticleSection = useCallback((index: number) => {
     const container = articleScrollRef.current;
@@ -580,10 +610,6 @@ function MaterialViewerContent({
   }, [backHref, hideHeader, isMobile, learnerMode, material.courseId, material.title, t, usesArticleReaderHeader]);
   useMobileTopNav(mobileTopNavConfig);
 
-  const { chapterTitle, sections: articleSections } = useMemo(() => {
-    return parseArticleSections(material.body || "", material.title);
-  }, [material.body, material.title]);
-
   // Track the reading edge even when the final section is shorter than the viewport.
   useEffect(() => {
     if (material.kind !== "article" || articleSections.length === 0) return;
@@ -619,23 +645,48 @@ function MaterialViewerContent({
       container.removeEventListener("scroll", schedule);
       observer.disconnect();
     };
-  }, [articleSections, material.kind, syncSectionUrl]);
+  }, [articleSections, material.kind, setActiveSectionIdx, syncSectionUrl]);
 
   // Scroll to target section once on initial load if ?section= query param is present
   useEffect(() => {
     if (initialScrolledRef.current) return;
     if (material.kind !== "article" || articleSections.length === 0) return;
     if (requestedSectionParam != null) {
-      const targetIdx = parseInt(requestedSectionParam, 10);
-      if (!isNaN(targetIdx) && targetIdx >= 0 && targetIdx < articleSections.length) {
-        initialScrolledRef.current = true;
-        activeSectionIdxRef.current = targetIdx;
-        setActiveSectionIdx(targetIdx);
-        const timer = setTimeout(() => scrollToArticleSection(targetIdx), 80);
-        return () => clearTimeout(timer);
-      }
+      const targetIdx = clampSectionIndex(parseInt(requestedSectionParam, 10), articleSections.length);
+      initialScrolledRef.current = true;
+      activeSectionIdxRef.current = targetIdx;
+      setActiveSectionIdx(targetIdx);
+      syncSectionUrl(targetIdx);
+      const timer = setTimeout(() => scrollToArticleSection(targetIdx), 80);
+      return () => clearTimeout(timer);
     }
-  }, [articleSections.length, material.kind, requestedSectionParam, scrollToArticleSection]);
+  }, [articleSections.length, material.kind, requestedSectionParam, scrollToArticleSection, setActiveSectionIdx, syncSectionUrl]);
+
+  // Reflect external ?section= changes (back/forward, in-place navigation)
+  // in state. Self-written replaceState values are tracked in
+  // lastSelfWrittenSectionParamRef so they are consumed once, not looped.
+  useEffect(() => {
+    if (material.kind !== "article" || articleSections.length === 0) return;
+    if (requestedSectionParam === lastSeenSectionParamRef.current) return;
+    lastSeenSectionParamRef.current = requestedSectionParam;
+    const isSelfWrite = requestedSectionParam === lastSelfWrittenSectionParamRef.current;
+    lastSelfWrittenSectionParamRef.current = undefined;
+    if (isSelfWrite) return;
+    const targetIdx = clampSectionIndex(
+      requestedSectionParam == null ? 0 : parseInt(requestedSectionParam, 10),
+      articleSections.length,
+    );
+    if (targetIdx === activeSectionIdxRef.current) {
+      const canonicalParam = targetIdx <= 0 ? null : String(targetIdx);
+      if (requestedSectionParam !== canonicalParam) syncSectionUrl(targetIdx);
+      return;
+    }
+    activeSectionIdxRef.current = targetIdx;
+    setActiveSectionIdx(targetIdx);
+    initialScrolledRef.current = true;
+    syncSectionUrl(targetIdx);
+    scrollToArticleSection(targetIdx);
+  }, [articleSections.length, material.kind, requestedSectionParam, scrollToArticleSection, setActiveSectionIdx, syncSectionUrl]);
 
   const visibleArticleSections = useMemo(() => {
     const query = articleTocSearchQuery.trim().toLocaleLowerCase("id");
@@ -647,26 +698,70 @@ function MaterialViewerContent({
   
   // Custom PDF states
   const initialPage = parseInt(searchParams?.get("page") || "1", 10);
-  const [page, setPage] = useState<number>(isNaN(initialPage) ? 1 : initialPage);
+  const [page, setPageInternal] = useState<number>(() =>
+    clampPageNumber(initialPage, MOCK_PAGES_META.length),
+  );
+  const setPage = useCallback((nextPage: number) => {
+    setPageInternal(clampPageNumber(nextPage, MOCK_PAGES_META.length));
+  }, []);
+  const pageRef = useRef(page);
+  useEffect(() => {
+    pageRef.current = page;
+  }, [page]);
+  const lastSelfWrittenPageParamRef = useRef<string | null | undefined>(undefined);
+  const lastSeenPageParamRef = useRef<string | null>(searchParams?.get("page") ?? null);
   const [zoom, setZoom] = useState<number>(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>("light");
-  
-  // Sync page state with URL
+
+  // Write page state to the URL, recording the self-written value so the
+  // external sync below can tell it apart from a navigation change.
   useEffect(() => {
-    const currentUrlPage = searchParams?.get("page");
-    if (currentUrlPage !== page.toString() && !(currentUrlPage == null && page === 1)) {
-      const params = new URLSearchParams(searchParams?.toString() || "");
-      if (page === 1) {
-        params.delete("page");
+    try {
+      const url = new URL(window.location.href);
+      const desiredParam = page === 1 ? null : String(page);
+      if (url.searchParams.get("page") === desiredParam) return;
+      lastSelfWrittenPageParamRef.current = desiredParam;
+      if (desiredParam == null) {
+        url.searchParams.delete("page");
       } else {
-        params.set("page", page.toString());
+        url.searchParams.set("page", desiredParam);
       }
-      const newQuery = params.toString();
-      const newUrl = newQuery ? `${pathname}?${newQuery}` : pathname;
-      window.history.replaceState(null, "", newUrl);
+      window.history.replaceState(null, "", url.toString());
+    } catch {}
+  }, [page]);
+
+  // Reflect external ?page= changes (back/forward, in-place navigation) in
+  // state instead of overwriting them back to stale page state.
+  useEffect(() => {
+    const urlPageParam = searchParams?.get("page") ?? null;
+    if (urlPageParam === lastSeenPageParamRef.current) return;
+    lastSeenPageParamRef.current = urlPageParam;
+    const isSelfWrite = urlPageParam === lastSelfWrittenPageParamRef.current;
+    lastSelfWrittenPageParamRef.current = undefined;
+    if (isSelfWrite) return;
+    const targetPage = clampPageNumber(
+      urlPageParam == null ? 1 : parseInt(urlPageParam, 10),
+      MOCK_PAGES_META.length,
+    );
+    if (targetPage === pageRef.current) {
+      const canonicalParam = targetPage === 1 ? null : String(targetPage);
+      if (urlPageParam !== canonicalParam) {
+        try {
+          const url = new URL(window.location.href);
+          lastSelfWrittenPageParamRef.current = canonicalParam;
+          if (canonicalParam == null) {
+            url.searchParams.delete("page");
+          } else {
+            url.searchParams.set("page", canonicalParam);
+          }
+          window.history.replaceState(null, "", url.toString());
+        } catch {}
+      }
+      return;
     }
-  }, [page, pathname, searchParams]);
+    setPage(targetPage);
+  }, [searchParams, setPage]);
   
   // Interactive Sidebar states
   const [showSidebar, setShowSidebar] = useState(true);
@@ -1710,14 +1805,15 @@ function MaterialViewerContent({
                 <div className="flex flex-1 overflow-hidden relative">
                   
                   {/* Collapsible Interactive Sidebar */}
-                  <div 
+                  <div
+                    aria-hidden={!showSidebar}
+                    inert={!showSidebar}
                     className={cn(
-                      "border-r border-border bg-card/95 backdrop-blur-xs flex flex-col shrink-0 transition-[width,transform,translate] duration-[250ms] ease-[var(--ease-out)] z-10",
-                      showSidebar 
-                        ? "w-80 translate-x-0 relative" 
-                        : "w-0 -translate-x-full absolute md:relative overflow-hidden border-r-0"
+                      "absolute inset-y-0 left-0 md:relative bg-card/95 backdrop-blur-xs shrink-0 overflow-hidden transition-[width,transform,translate] duration-[250ms] ease-[var(--ease-out)] motion-reduce:transition-none z-10",
+                      showSidebar ? "w-80 border-r border-border" : "w-0 border-r-0"
                     )}
                   >
+                    <div className="flex h-full w-80 min-w-80 flex-col">
                     {/* Sidebar Header with dynamic controls */}
                     <div className="px-4 pt-4 pb-3 border-b border-border flex items-center justify-between">
                       <span className="text-body-xs font-heading font-bold text-foreground">
@@ -1879,6 +1975,7 @@ function MaterialViewerContent({
                               {t("reader.searchWords")}
                             </label>
                             <SearchBar
+                              expandable={false}
                               size="sm"
                               variant="muted"
                               value={searchQuery}
@@ -2083,6 +2180,7 @@ function MaterialViewerContent({
                         </div>
                       )}
 
+                    </div>
                     </div>
                   </div>
 

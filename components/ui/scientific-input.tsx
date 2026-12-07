@@ -3,7 +3,7 @@
 import React, { useState, useRef, useMemo, useCallback } from "react";
 import katex from "@/lib/math/katex";
 import "katex/dist/katex.min.css";
-import { X, Sigma, ChevronUp, ChevronDown } from "lucide-react";
+import { X, Sigma, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import {
@@ -354,7 +354,13 @@ export function ScientificInput({
           >
             <Sigma className="size-3" />
             <span className="text-body-2xs font-semibold">{t("scientific.symbols")}</span>
-            {isPaletteOpen ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
+            <ChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-3 transition-transform duration-200 motion-reduce:transition-none",
+                isPaletteOpen && "rotate-180"
+              )}
+            />
           </button>
         </div>
       </div>
@@ -373,8 +379,16 @@ export function ScientificInput({
       </div>
 
       {/* Collapsible Palette Drawer */}
-      {isPaletteOpen && (
-        <div className="pt-1.5 space-y-1.5 border-t border-border animate-in fade-in slide-in-from-top-1 duration-150">
+      <div
+        inert={!isPaletteOpen || undefined}
+        aria-hidden={!isPaletteOpen || undefined}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+          isPaletteOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="pt-1.5 space-y-1.5 border-t border-border">
           {/* Category Tabs (Compact) */}
           <div className="flex items-center justify-between gap-1">
             <div className="flex items-center gap-1 text-body-xs" role="tablist">
@@ -451,8 +465,9 @@ export function ScientificInput({
               </button>
             ))}
           </div>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

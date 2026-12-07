@@ -73,6 +73,7 @@ export function CommandMenuProvider({
       return;
     }
     const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       if (e.key.toLowerCase() !== "k" || !(e.metaKey || e.ctrlKey)) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest?.("[data-cmdk-ignore-shortcut]")) return;

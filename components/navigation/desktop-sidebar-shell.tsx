@@ -71,6 +71,7 @@ export function DesktopSidebarShell({
 
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [mounted, setMounted] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const [modKeyHint, setModKeyHint] = useState("Ctrl + K");
   const isMaterialReaderRoute = isMaterialReaderPathname(pathname);
   const [readerCollapsed, setReaderCollapsed] = useState(isMaterialReaderRoute);
@@ -91,26 +92,29 @@ export function DesktopSidebarShell({
   }, [collapsedKey]);
 
   useEffect(() => {
+    if (!mounted) return;
+    const frame = requestAnimationFrame(() => setIsReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, [mounted]);
+
+  useEffect(() => {
     setReaderCollapsed(isMaterialReaderRoute);
   }, [isMaterialReaderRoute, pathname]);
 
   const isCollapsed = readerCollapsed || collapsed;
 
   const toggleCollapsed = useCallback(() => {
+    const next = !isCollapsed;
     if (readerCollapsed) {
       setReaderCollapsed(false);
-      return;
     }
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(collapsedKey, String(next));
-      } catch {
-        // Ignore storage write errors.
-      }
-      return next;
-    });
-  }, [collapsedKey, readerCollapsed]);
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(collapsedKey, String(next));
+    } catch {
+      // Ignore storage write errors.
+    }
+  }, [collapsedKey, isCollapsed, readerCollapsed]);
 
   if (viewportMode === "mobile") {
     return null;
@@ -122,7 +126,10 @@ export function DesktopSidebarShell({
       data-desktop-sidebar=""
       data-sidebar-ready={mounted ? "true" : undefined}
       className={cn(
-        "hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card transition-[width] duration-[200ms] ease-[var(--ease-out)] motion-reduce:transition-none md:sticky md:top-0 md:z-30 md:flex md:self-start",
+        "hidden h-dvh shrink-0 flex-col overflow-hidden border-r border-border bg-card md:sticky md:top-0 md:z-30 md:flex md:self-start",
+        isReady
+          ? "transition-[width] duration-[200ms] ease-[var(--ease-out)] motion-reduce:transition-none"
+          : "transition-none",
         isCollapsed ? "md:w-[64px]" : "md:w-[248px]",
         className
       )}

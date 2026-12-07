@@ -294,38 +294,55 @@ export function QuizForm({
     setOnlySelectedFilter(false);
   };
 
+  const handleCourseChange = (nextCourseId: string) => {
+    if (nextCourseId === courseId) return;
+    setCourseId(nextCourseId);
+    setSelectedQIds([]);
+    setPerQuestionTimers({});
+    setCourseQuestions([]);
+    setSearchQuery("");
+    resetQuestionFilters();
+  };
+
   // Fetch Questions for the selected course
   useEffect(() => {
-    if (!courseId) return;
+    if (!courseId) {
+      setCourseQuestions([]);
+      return;
+    }
 
-    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
     async function loadQuestions() {
       setLoadingQuestions(true);
       try {
         const allQuestions: QuestionBankItem[] = [];
         let offset = 0;
         const pageSize = 500;
-        while (active) {
-          const res = await fetch(`/api/admin/questions?courseId=${encodeURIComponent(courseId)}&limit=${pageSize}&offset=${offset}`);
+        while (!signal.aborted) {
+          const res = await fetch(`/api/admin/questions?courseId=${encodeURIComponent(courseId)}&limit=${pageSize}&offset=${offset}`, { signal });
+          if (signal.aborted) break;
           if (!res.ok) break;
           const data = (await res.json()) as QuestionBankItem[];
+          if (signal.aborted) break;
           if (!Array.isArray(data) || data.length === 0) break;
           allQuestions.push(...data);
           if (data.length < pageSize) break;
           offset += pageSize;
         }
-        if (active) {
+        if (!signal.aborted) {
           setCourseQuestions(allQuestions);
         }
       } catch (err) {
+        if (signal.aborted || (err instanceof Error && err.name === "AbortError")) return;
         console.error("Gagal memuat bank soal kelas:", err);
       } finally {
-        if (active) setLoadingQuestions(false);
+        if (!signal.aborted) setLoadingQuestions(false);
       }
     }
     loadQuestions();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [courseId]);
 
@@ -699,7 +716,7 @@ export function QuizForm({
                       <Label htmlFor="courseId" className="text-body-sm font-semibold text-foreground">
                         {tr("course")}
                       </Label>
-                      <Select value={courseId} onValueChange={setCourseId} disabled={isEdit}>
+                      <Select value={courseId} onValueChange={handleCourseChange} disabled={isEdit}>
                         <SelectTrigger id="courseId" className="mt-1 w-full rounded-lg h-9 text-body-sm">
                           <SelectValue placeholder={tr("selectCourse")} />
                         </SelectTrigger>
@@ -1193,7 +1210,10 @@ export function QuizForm({
               <Select
                 value={selectionMode}
                 onValueChange={(value) => {
-                  if (value === "specific" || value === "distribution") setSelectionMode(value);
+                  if (value === "specific" || value === "distribution") {
+                    if (value !== "specific") setSearchQuery("");
+                    setSelectionMode(value);
+                  }
                 }}
               >
                 <SelectTrigger variant="inline" aria-label={tr("questionSelectionMethod")} className="shrink-0">

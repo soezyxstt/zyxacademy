@@ -31,14 +31,20 @@ export function WeeklyReflection({ reflection }: WeeklyReflectionProps) {
   const t = useTranslations("student");
   const [dismissed, setDismissed] = useState(true);
 
-  useEffect(() => {
-    if (!reflection) return;
+  const reflectionWeekStart = reflection?.weekStart ?? null;
+  const reflectionCreatedAt = reflection?.createdAt ?? null;
 
-    const localStorageKey = `reflection-dismissed-${reflection.weekStart}`;
+  useEffect(() => {
+    if (!reflectionWeekStart || !reflectionCreatedAt) {
+      setDismissed(true);
+      return;
+    }
+
+    const localStorageKey = `reflection-dismissed-${reflectionWeekStart}`;
     const isDismissed = localStorage.getItem(localStorageKey) === "true";
 
     const now = new Date();
-    const createdDate = new Date(reflection.createdAt);
+    const createdDate = new Date(reflectionCreatedAt);
     const diffMs = now.getTime() - createdDate.getTime();
     const isRecent = diffMs >= 0 && diffMs <= 3 * 24 * 60 * 60 * 1000;
 
@@ -47,8 +53,10 @@ export function WeeklyReflection({ reflection }: WeeklyReflectionProps) {
 
     if (!isDismissed && (isRecent || isMonToWed)) {
       setDismissed(false);
+    } else {
+      setDismissed(true);
     }
-  }, [reflection]);
+  }, [reflectionWeekStart, reflectionCreatedAt]);
 
   if (!reflection || dismissed) return null;
 

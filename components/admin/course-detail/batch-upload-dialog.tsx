@@ -265,6 +265,7 @@ export function BatchUploadDialog({
   const completedUploadsRef = useRef<Array<{ doc: StagedBatchDocument; key: string }>>([]);
   const docsRef = useRef<StagedBatchDocument[]>([]);
   const selectionRef = useRef<Set<string>>(new Set());
+  const previewRef = useRef<PreviewState | null>(null);
 
   const sortedChapters = useMemo(
     () => [...chapters].sort((a, b) => a.orderIndex - b.orderIndex),
@@ -285,7 +286,16 @@ export function BatchUploadDialog({
     selectionRef.current = selection;
   }, [selection]);
 
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
+
   const resetAll = useCallback(() => {
+    if (previewRef.current) {
+      URL.revokeObjectURL(previewRef.current.url);
+      previewRef.current = null;
+    }
+    setPreview(null);
     setStep("category");
     setViewMode("kanban");
     setDocs([]);
@@ -441,6 +451,7 @@ export function BatchUploadDialog({
 
   const runHashAndDedup = useCallback(
     async (staged: StagedBatchDocument[]) => {
+      const stagedIdSet = new Set(staged.map((doc) => doc.id));
       setIngestPhase("hashing");
       const hashedChecksums = new Set<string>();
       await runWithConcurrency(staged, 3, async (doc) => {
@@ -479,6 +490,7 @@ export function BatchUploadDialog({
       setIngestPhase("idle");
       setDocs((prev) =>
         prev.map((d) => {
+          if (!stagedIdSet.has(d.id)) return d;
           if (d.status !== "hashing") return d;
           const dup = d.checksum ? serverDuplicates[d.checksum] : undefined;
           return {
@@ -533,13 +545,14 @@ export function BatchUploadDialog({
   const handleInputFiles = useCallback(
     async (fileList: FileList | null) => {
       if (!fileList || !fileList.length) return;
+      if (uploadRunning || ingestPhase !== "idle") return;
       const entries: IngestEntry[] = Array.from(fileList).map((file) => ({
         file,
         path: file.webkitRelativePath || file.name,
       }));
       await addStagedFiles(entries);
     },
-    [addStagedFiles]
+    [addStagedFiles, ingestPhase, uploadRunning]
   );
 
   const handleDrop = useCallback(
@@ -700,9 +713,11 @@ export function BatchUploadDialog({
 
   const openPreview = useCallback((doc: StagedBatchDocument) => {
     if (!doc.file) return;
-    if (preview) URL.revokeObjectURL(preview.url);
-    setPreview({ url: URL.createObjectURL(doc.file), name: doc.originalName });
-  }, [preview]);
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current.url);
+    const nextPreview: PreviewState = { url: URL.createObjectURL(doc.file), name: doc.originalName };
+    previewRef.current = nextPreview;
+    setPreview(nextPreview);
+  }, []);
 
   const handleCardKeyDown = useCallback(
     (event: React.KeyboardEvent, doc: StagedBatchDocument) => {
@@ -1122,6 +1137,7 @@ export function BatchUploadDialog({
                     variant="outline"
                     size="sm"
                     className="h-8 rounded-lg text-body-sm bg-card hover:bg-muted/60"
+                    disabled={uploadRunning || ingestPhase !== "idle"}
                     onClick={() => filesInputRef.current?.click()}
                   >
                     <FileText className="size-3.5 mr-1" />
@@ -1132,6 +1148,7 @@ export function BatchUploadDialog({
                     variant="outline"
                     size="sm"
                     className="h-8 rounded-lg text-body-sm bg-card hover:bg-muted/60"
+                    disabled={uploadRunning || ingestPhase !== "idle"}
                     onClick={() => folderInputRef.current?.click()}
                   >
                     <FolderOpen className="size-3.5 mr-1" />
@@ -1699,6 +1716,7 @@ export function BatchUploadDialog({
           onOpenChange={(next) => {
             if (!next && preview) {
               URL.revokeObjectURL(preview.url);
+              previewRef.current = null;
               setPreview(null);
             }
           }}

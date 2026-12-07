@@ -16,6 +16,7 @@ import {
   Square,
 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
+import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { DifficultyBadge, StatusBadge } from "@/components/admin/status-badges";
 import { AdminEmptyState } from "@/components/admin/state-panels";
@@ -175,9 +176,15 @@ export function HistoricalQuestionsClient({
     };
   }, []);
 
+  const [selectedEntries, setSelectedEntries] = useState<Map<string, HistoricalSelectionItem>>(new Map());
+  const [allMatchingItems, setAllMatchingItems] = useState<HistoricalSelectionItem[] | null>(null);
+  const [pendingBulkUpdate, setPendingBulkUpdate] = useState<{ ids: string[]; reviewStatus: ReviewActionStatus } | null>(null);
   const navigate = (changes: Partial<HistoricalQuestionQuery>, resetPage = true, delayed = false) => {
     cancelSearch();
     setDraft(coordinator.current.change(changes, resetPage));
+    setSelectedEntries(new Map());
+    setAllMatchingItems(null);
+    setPendingBulkUpdate(null);
     if (delayed) debounce.current = setTimeout(pushIntent, 300);
     else pushIntent();
   };
@@ -193,7 +200,6 @@ export function HistoricalQuestionsClient({
   const setFilterDifficulty = (value: string) => navigate({ difficulty: value as HistoricalQuestionQuery["difficulty"] });
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [selectedEntries, setSelectedEntries] = useState<Map<string, HistoricalSelectionItem>>(new Map());
   const [localQuestions, setLocalQuestions] = useState(questions);
   const [updating, setUpdating] = useState(false);
 
@@ -231,7 +237,6 @@ export function HistoricalQuestionsClient({
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const paginatedQuestions = localQuestions;
 
-  const [allMatchingItems, setAllMatchingItems] = useState<HistoricalSelectionItem[] | null>(null);
   const filterKey = JSON.stringify({ ...query, page: 1 });
   const filterKeyRef = useRef(filterKey);
   filterKeyRef.current = filterKey;
@@ -239,6 +244,11 @@ export function HistoricalQuestionsClient({
   useEffect(() => {
     setAllMatchingItems(null);
   }, [filterKey, total]);
+
+  useEffect(() => {
+    setSelectedEntries(new Map());
+    setPendingBulkUpdate(null);
+  }, [filterKey, query.page]);
 
   const reviewableOnPage = localQuestions.filter((question) => reviewActionFor(question));
   const allReviewableSelected = allMatchingItems !== null
@@ -305,6 +315,7 @@ export function HistoricalQuestionsClient({
         ? { ...question, reviewStatus, canonicalStatus }
         : question));
       setSelectedEntries(new Map());
+      setAllMatchingItems(null);
       toast.success(
         reviewStatus === "published"
           ? t("publishedToast")
@@ -317,6 +328,24 @@ export function HistoricalQuestionsClient({
       toast.error(t("connectionError"));
     } finally {
       setUpdating(false);
+    }
+  }
+
+  function requestBulkReviewUpdate(ids: string[], reviewStatus: ReviewActionStatus) {
+    if (ids.length === 0) {
+      toast.error(t("selectReviewable"));
+      return;
+    }
+    setPendingBulkUpdate({ ids: [...ids], reviewStatus });
+  }
+
+  async function executeBulkReviewUpdate() {
+    const pending = pendingBulkUpdate;
+    if (!pending) return;
+    try {
+      await updateReviewStatus(pending.ids, pending.reviewStatus);
+    } finally {
+      setPendingBulkUpdate(null);
     }
   }
 
@@ -388,17 +417,17 @@ export function HistoricalQuestionsClient({
           <span className="text-body-sm font-semibold text-foreground">{selectedEntries.size} {t("selectedCount")}</span>
           <div className="flex flex-wrap gap-2 sm:ml-auto">
             {selectedForReview.length > 0 ? (
-              <Button type="button" size="sm" variant="outline" className="rounded-lg text-body-sm" onClick={() => updateReviewStatus(selectedForReview, "reviewed")} disabled={updating}>
+              <Button type="button" size="sm" variant="outline" className="rounded-lg text-body-sm" onClick={() => requestBulkReviewUpdate(selectedForReview, "reviewed")} disabled={updating}>
                 <CheckCircle2 className="size-4" />{t("action.reviewed")}
               </Button>
             ) : null}
             {selectedForPublish.length > 0 ? (
-              <Button type="button" size="sm" variant="outline" className="rounded-lg text-body-sm" onClick={() => updateReviewStatus(selectedForPublish, "published")} disabled={updating}>
+              <Button type="button" size="sm" variant="outline" className="rounded-lg text-body-sm" onClick={() => requestBulkReviewUpdate(selectedForPublish, "published")} disabled={updating}>
                 <CheckCircle2 className="size-4" />{t("action.published")}
               </Button>
             ) : null}
             {selectedForFlag.length > 0 ? (
-              <Button type="button" size="sm" variant="outline" className="rounded-lg text-body-sm" onClick={() => updateReviewStatus(selectedForFlag, "flagged")} disabled={updating}>
+              <Button type="button" size="sm" variant="outline" className="rounded-lg text-body-sm" onClick={() => requestBulkReviewUpdate(selectedForFlag, "flagged")} disabled={updating}>
                 <Flag className="size-4" />{t("action.flagged")}
               </Button>
             ) : null}
@@ -684,6 +713,18 @@ export function HistoricalQuestionsClient({
         );
       })}
       {translatingQuestion ? <QuestionEnglishDialog question={translatingQuestion} close={() => setTranslatingQuestion(null)} /> : null}
+      <AdminConfirmDialog
+        open={pendingBulkUpdate !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingBulkUpdate(null);
+        }}
+        title={pendingBulkUpdate ? t(`action.${pendingBulkUpdate.reviewStatus}`) : ""}
+        description={`${pendingBulkUpdate?.ids.length ?? 0} ${t("selectedCount")}`}
+        confirmLabel={pendingBulkUpdate ? t(`action.${pendingBulkUpdate.reviewStatus}`) : undefined}
+        destructive={pendingBulkUpdate?.reviewStatus === "flagged"}
+        loading={updating}
+        onConfirm={executeBulkReviewUpdate}
+      />
     </div>
   );
 }

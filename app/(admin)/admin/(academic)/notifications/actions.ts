@@ -21,6 +21,10 @@ export type { NotificationHistoryRow } from "@/lib/notifications/admin-history";
 export interface BroadcastFormState {
  success?: boolean;
  error?: string;
+ // True when some recipients already received the push before a failure.
+ partial?: boolean;
+ // Number of devices that already received the push on a partial delivery.
+ sentCount?: number;
  result?: {
  attempted: number;
  succeeded: number;
@@ -75,7 +79,16 @@ export async function sendBroadcastAction(
  const result = await sendAdminBroadcast(title, body, link, resolvedTarget);
  if (result.errors.length > 0) {
   console.error("[sendBroadcastAction] Broadcast errors:", result.errors.length);
-  return { error: "Sebagian pengiriman bermasalah. Periksa riwayat pengiriman sebelum mencoba lagi." };
+  return {
+  error: "Sebagian pengiriman bermasalah. Periksa riwayat pengiriman sebelum mencoba lagi.",
+  partial: result.succeeded > 0,
+  sentCount: result.succeeded,
+  result: {
+  attempted: result.attempted,
+  succeeded: result.succeeded,
+  failedCount: result.failedTokens.length,
+  },
+  };
  }
 
  return {

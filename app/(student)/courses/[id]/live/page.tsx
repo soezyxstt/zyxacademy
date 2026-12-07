@@ -55,6 +55,7 @@ export default function LiveStudentPage() {
   const [phase, setPhase] = useState<ViewPhase>("join");
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
+  const joiningRef = useRef(false);
   const [wsFullUrl, setWsFullUrl] = useState<string | null>(null);
 
   // Student join tokens expire after 60s; re-mint a fresh signed URL on every
@@ -81,12 +82,14 @@ export default function LiveStudentPage() {
   );
 
   const handleJoin = useCallback(async () => {
+    if (joining || joiningRef.current) return;
     const trimmedCode = code.trim().toUpperCase();
     if (trimmedCode.length !== 6) {
       toast.error(t("invalidCode"));
       return;
     }
     if (experience.mode === "demo") { toast.error(t("joinFailed")); return; }
+    joiningRef.current = true;
     setJoining(true);
     try {
       const res = await fetch("/api/live/join", {
@@ -103,9 +106,10 @@ export default function LiveStudentPage() {
     } catch {
       toast.error(t("joinFailed"));
     } finally {
+      joiningRef.current = false;
       setJoining(false);
     }
-  }, [code, courseId, locale, t, experience.mode]);
+  }, [code, courseId, locale, t, experience.mode, joining]);
 
   if (!process.env.NEXT_PUBLIC_REALTIME_URL) {
     return (
@@ -136,7 +140,7 @@ export default function LiveStudentPage() {
               maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.repeat) void handleJoin(); }}
               autoFocus
             />
             <Button

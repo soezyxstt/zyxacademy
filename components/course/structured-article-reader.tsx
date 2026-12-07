@@ -78,7 +78,6 @@ import {
   buildOfflineReadingKey,
   computeScrollRatio,
   loadLatestOfflineReadingPosition,
-  loadOfflineReadingPosition,
   restoreOfflineReadingScroll,
   saveOfflineReadingPosition,
 } from "@/lib/offline/reading-position";
@@ -151,14 +150,12 @@ function StructuredArticleReaderContent({
   const offlineReadingKey =
     studentId && learnerMode ? buildOfflineReadingKey(studentId, article.courseId, article.id) : null;
 
+  // Initialize from server-known inputs only, so the first client render
+  // matches SSR. Any offline reading position is restored post-mount by the
+  // loadLatestOfflineReadingPosition effect below, which defers to an
+  // explicit ?section= request.
   const [activeSectionSlug, setActiveSectionSlug] = useState<string>(() => {
     if (requestedSlug) return requestedSlug;
-    if (offlineReadingKey) {
-      const saved = loadOfflineReadingPosition(offlineReadingKey);
-      if (saved?.sectionSlug && article.sections.some((s) => s.slug === saved.sectionSlug)) {
-        return saved.sectionSlug;
-      }
-    }
     return article.progress?.lastSectionSlug || article.sections[0]?.slug || "";
   });
   const activeSectionSlugRef = useRef(activeSectionSlug);
@@ -428,6 +425,8 @@ function StructuredArticleReaderContent({
   }, [requestedSlug, offlineReadingKey, article.progress?.lastSectionSlug]);
 
   // Restore saved reading position (localStorage + native offline store) before enabling persistence.
+  // This post-mount effect is the only place the offline section slug is
+  // applied, and it skips that slug when an explicit ?section= was requested.
   useEffect(() => {
     if (!offlineReadingKey) return;
     let cancelled = false;

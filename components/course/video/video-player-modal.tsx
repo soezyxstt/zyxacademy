@@ -358,19 +358,28 @@ export function VideoPlayerModal({
         </div>
 
         {/* Netflix-style Episodes / Available Videos Slide-over Drawer */}
-        {playlistOpen && (
+        {playlistVideos.length > 1 && (
           <>
             {/* Backdrop */}
             <div
-              className="absolute inset-0 z-40 bg-black/40 backdrop-blur-2xs transition-opacity"
+              className={cn(
+                "absolute inset-0 z-40 bg-black/40 backdrop-blur-2xs transition-[opacity,transform,translate] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+                playlistOpen ? "opacity-100" : "opacity-0 pointer-events-none"
+              )}
               onClick={() => setIsPlaylistOpen(false)}
               aria-hidden="true"
+              inert={!playlistOpen}
             />
 
             {/* Slide-over Drawer Panel */}
             <aside
-              className="absolute inset-y-0 right-0 z-50 w-full sm:w-80 md:w-96 max-w-[calc(100%-1rem)] bg-background/95 backdrop-blur-md border-l border-border/80 flex flex-col shadow-2xl animate-in slide-in-from-right duration-200 ease-out font-sans"
+              className={cn(
+                "absolute inset-y-0 right-0 z-50 w-full sm:w-80 md:w-96 max-w-[calc(100%-1rem)] bg-background/95 backdrop-blur-md border-l border-border/80 flex flex-col shadow-2xl font-sans transition-[opacity,transform,translate] duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+                playlistOpen ? "translate-x-0 opacity-100" : "translate-x-full opacity-0 pointer-events-none"
+              )}
               aria-label={t("courseVideos.videoList")}
+              aria-hidden={!playlistOpen}
+              inert={!playlistOpen}
             >
               {/* Drawer Header */}
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-3 shrink-0">

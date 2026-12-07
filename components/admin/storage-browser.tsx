@@ -216,22 +216,44 @@ export function StorageBrowser() {
   const [mediaFolders, setMediaFolders] = useState<FlatFolder[]>([]);
   const [bulkCopyOpen, setBulkCopyOpen] = useState(false);
   const [bulkCopyFolder, setBulkCopyFolder] = useState("");
+  const loadSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async (target: string) => {
+    const seq = ++loadSeqRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/media/storage?folder=${encodeURIComponent(target)}`, { cache: "no-store" });
+      const res = await fetch(`/api/admin/media/storage?folder=${encodeURIComponent(target)}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (seq !== loadSeqRef.current) return;
       if (!res.ok) throw new Error(tRef.current("storage.loadError"));
       setData(body as unknown as MediaListing);
       setFolder(target);
       setSelected([]);
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setError(tRef.current("storage.loadError"));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        if (loadAbortRef.current === controller) loadAbortRef.current = null;
+        setLoading(false);
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      loadSeqRef.current += 1;
+      loadAbortRef.current?.abort();
+      loadAbortRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
