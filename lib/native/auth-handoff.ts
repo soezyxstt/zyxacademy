@@ -52,9 +52,11 @@ export function resolveNativeAuthScheme(input: {
   hostname?: string;
 }): NativeAuthScheme | null {
   if (input.runtime === "web") return null;
+  const hostname = (input.hostname ?? "").toLowerCase();
   const isNightly =
     /nightly/i.test(input.userAgent ?? "") ||
-    (input.hostname ?? "").toLowerCase() === "staging.zyxacademy.com";
+    hostname === "staging.zyxacademy.com" ||
+    hostname === "app-staging.zyxacademy.com";
 
   if (input.runtime === "capacitor") {
     return isNightly ? "com.zyx.academy.nightly" : "com.zyx.academy";

@@ -102,9 +102,10 @@ export function textGatewaySettings(env: Environment = process.env, id: string =
   }
 
   const origin = env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "";
-  const staging = origin === "https://staging.zyxacademy.com" ||
+  const staging = ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com"].includes(origin) ||
     (env.ZYX_ENVIRONMENT === "staging" && /^https:\/\/zyx-academy-staging-edge\.[a-z0-9-]+\.workers\.dev$/.test(origin));
-  const production = env.ZYX_ENVIRONMENT === "production" && origin === "https://www.zyxacademy.com";
+  const production = env.ZYX_ENVIRONMENT === "production" &&
+    ["https://www.zyxacademy.com", "https://app.zyxacademy.com"].includes(origin);
   const productionProvider = (gatewayProvider === "openai" || gatewayProvider === "muse") &&
     enabledProviders.has(gatewayProvider);
   if (!model || !aliases.length || !env.CF_AI_GATEWAY_TOKEN ||

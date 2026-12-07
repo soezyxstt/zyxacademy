@@ -9,6 +9,8 @@ import expoStagingAppLinks from "../../packages/native-session/expo-staging-app-
 import { ANDROID_NIGHTLY_PACKAGE, ANDROID_STABLE_PACKAGE, androidPackageForSite } from "../native/android-app-registration";
 
 const CAPACITOR_NIGHTLY_ORIGIN = "https://staging.zyxacademy.com";
+const CAPACITOR_LMS_NIGHTLY_ORIGIN = "https://app-staging.zyxacademy.com";
+const CAPACITOR_NIGHTLY_ORIGINS = new Set([CAPACITOR_NIGHTLY_ORIGIN, CAPACITOR_LMS_NIGHTLY_ORIGIN]);
 // Official 0.1.0-alpha.26 Nightly APK (528107a) signing certificate, not the APK digest.
 const RELEASED_CAPACITOR_NIGHTLY_FINGERPRINT =
   "4A:7C:28:A4:21:6C:F5:B1:6C:BC:BE:54:25:30:06:4B:71:74:1C:2A:A3:A6:75:90:DA:20:4A:CE:E7:5C:09:4B";
@@ -110,8 +112,9 @@ export function buildAndroidAssetLinks(envInput: {
     envInput.stableFingerprints ?? process.env.ANDROID_APP_LINKS_SHA256_FINGERPRINTS,
   );
   const isCapacitorStaging = envInput.environment === "staging" &&
-    envInput.configuredOrigin === CAPACITOR_NIGHTLY_ORIGIN &&
-    envInput.requestOrigin === CAPACITOR_NIGHTLY_ORIGIN;
+    envInput.configuredOrigin !== undefined &&
+    envInput.configuredOrigin === envInput.requestOrigin &&
+    CAPACITOR_NIGHTLY_ORIGINS.has(envInput.configuredOrigin);
   const nightly = isCapacitorStaging ? parseSha256Fingerprints(
     envInput.nightlyFingerprints ?? process.env.ANDROID_APP_LINKS_NIGHTLY_SHA256_FINGERPRINTS ??
       RELEASED_CAPACITOR_NIGHTLY_FINGERPRINT,
@@ -138,7 +141,10 @@ export function buildAndroidAssetLinks(envInput: {
       },
     });
   }
-  if (envInput.configuredOrigin === expoStagingAppLinks.origin && envInput.requestOrigin === expoStagingAppLinks.origin &&
+  const expoStagingOrigins = new Set([expoStagingAppLinks.origin, CAPACITOR_LMS_NIGHTLY_ORIGIN]);
+  if (envInput.configuredOrigin !== undefined &&
+    envInput.configuredOrigin === envInput.requestOrigin &&
+    expoStagingOrigins.has(envInput.configuredOrigin) &&
     (envInput.environment === undefined || envInput.environment === "staging")) {
     const expo = parseSha256Fingerprints(envInput.expoStagingFingerprints ?? process.env.ANDROID_APP_LINKS_EXPO_STAGING_SHA256_FINGERPRINTS);
     if (expo.length > 0) {

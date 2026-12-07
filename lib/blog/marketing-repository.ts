@@ -92,3 +92,68 @@ export function projectPublicBlogCard(row: MarketingBlogCard): PublicBlogCard {
     readMinutes: row.readMinutes,
   };
 }
+
+export function resolvePublicBlogThumbnailUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  return value.startsWith("http") ? storage.getUrl(value) : value;
+}
+
+export type PublicBlogApiArticle = {
+  slug: string;
+  title: string;
+  summary: string;
+  category: MarketingBlogCard["category"];
+  thumbnailUrl: string | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  readMinutes: number;
+  tags: string[];
+};
+
+type PublicBlogApiRow = {
+  slug: string;
+  title: string;
+  summary: string;
+  category: MarketingBlogCard["category"];
+  thumbnailUrl: string | null;
+  publishedAt: Date | null;
+  updatedAt: Date;
+  readMinutes: number;
+  tags?: string[] | null;
+};
+
+export function projectPublicBlogApiArticle(row: PublicBlogApiRow): PublicBlogApiArticle {
+  return {
+    slug: row.slug,
+    title: row.title,
+    summary: row.summary,
+    category: row.category,
+    thumbnailUrl: resolvePublicBlogThumbnailUrl(row.thumbnailUrl),
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+    readMinutes: row.readMinutes,
+    tags: row.tags ?? [],
+  };
+}
+
+export async function readAllPublishedBlogArticles(locale: Locale = "id") {
+  const rows = await relational(db).query.blogArticles.findMany({
+    columns: { ...cardColumns, updatedAt: true, tags: true },
+    where: eq(blogArticles.status, "published"),
+    orderBy: [desc(blogArticles.publishedAt), desc(blogArticles.createdAt), desc(blogArticles.id)],
+  });
+  return rows.map(row => presentBlogArticle(row, locale));
+}
+
+export async function readPublishedBlogSlugIndex() {
+  const rows = await relational(db).query.blogArticles.findMany({
+    columns: { slug: true, publishedAt: true, updatedAt: true },
+    where: eq(blogArticles.status, "published"),
+    orderBy: [desc(blogArticles.publishedAt), desc(blogArticles.createdAt), desc(blogArticles.id)],
+  });
+  return rows.map(row => ({
+    slug: row.slug,
+    updatedAt: row.updatedAt.toISOString(),
+    publishedAt: row.publishedAt?.toISOString() ?? null,
+  }));
+}

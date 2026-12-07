@@ -24,7 +24,7 @@ public final class CourseShortcutsPlugin extends Plugin {
 
     private String channelHost() {
         String appId = getContext().getPackageName();
-        if ("com.zyx.academy.nightly".equals(appId)) return "staging.zyxacademy.com";
+        if ("com.zyx.academy.nightly".equals(appId)) return "app-staging.zyxacademy.com";
         if ("com.zyx.academy".equals(appId)) return "www.zyxacademy.com";
         return null;
     }

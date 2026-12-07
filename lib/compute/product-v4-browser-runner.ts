@@ -41,7 +41,7 @@ export function validateVerificationBaseUrl(value: string): string {
 }
 export function validateDeployedVerificationBaseUrl(value: string): string {
   const url = new URL(value);
-  if (!["https://staging.zyxacademy.com", "https://www.zyxacademy.com", "https://zyx-neon-migration.vercel.app"].includes(url.origin) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("VERIFICATION_BASE_ORIGIN_INVALID");
+  if (!["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com", "https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyx-neon-migration.vercel.app"].includes(url.origin) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("VERIFICATION_BASE_ORIGIN_INVALID");
   return url.origin;
 }
 export async function authenticateVerificationBrowser(context: BrowserContext, accessUrl: string, baseUrl: string): Promise<void> {

@@ -12,11 +12,12 @@ mock.module("@/lib/pricing-settings", () => ({
 }));
 const { GET } = await import("@/app/api/pricing/route");
 
-test("pricing route returns discounts as no-store JSON", async () => {
+test("pricing route returns discounts as publicly cacheable CORS JSON", async () => {
   failing = false;
   const response = await GET();
   expect(response.status).toBe(200);
-  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("cache-control")).toBe("public, s-maxage=300, stale-while-revalidate=3600");
+  expect(response.headers.get("access-control-allow-origin")).toBe("*");
   expect(await response.json()).toEqual(fixture);
 });
 

@@ -1,0 +1,86 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "types": [
+      "node",
+      "bun"
+    ],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/lib/env": [
+        "./lib/env.ts"
+      ],
+      "@/lib/i18n/server": [
+        "./lib/i18n-server.ts"
+      ],
+      "@/lib/i18n/client": [
+        "./lib/i18n-client.ts"
+      ],
+      "@/lib/i18n/preferences": [
+        "./lib/i18n-preferences.ts"
+      ],
+      "@/lib/i18n/actions": [
+        "./lib/i18n-actions.ts"
+      ],
+      "@/lib/site": [
+        "./lib/site.ts"
+      ],
+      "@/lib/site-metadata": [
+        "./lib/site-metadata.ts"
+      ],
+      "@/lib/seo-jsonld": [
+        "./lib/seo-jsonld.ts"
+      ],
+      "@/components/providers/locale-provider": [
+        "./components/locale-provider.tsx"
+      ],
+      "@/components/footer": [
+        "./components/footer.tsx"
+      ],
+      "@/hooks/use-pricing-discounts": [
+        "./hooks/use-pricing-discounts.ts"
+      ],
+      "@zyx/*": [
+        "../../*"
+      ],
+      "@/*": [
+        "../../*"
+      ],
+      "@marketing/*": [
+        "./*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    "**/*.mts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

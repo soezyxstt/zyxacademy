@@ -90,7 +90,10 @@
     "check:affected:static": "python3 scripts/ci/local-check.py --mode static",
     "check:affected:tests": "python3 scripts/ci/local-check.py --mode tests",
     "docs:check": "python3 scripts/ci/check-docs-index.py",
-    "build:native-offline": "node scripts/build-native-offline.mjs"
+    "build:native-offline": "node scripts/build-native-offline.mjs",
+    "dev:marketing": "bun --cwd=apps/marketing run dev",
+    "build:marketing": "bun --cwd=apps/marketing run build",
+    "typecheck:marketing": "bun --cwd=apps/marketing run typecheck"
   },
   "dependencies": {
     "@ai-sdk/openai": "3.0.147",
@@ -207,5 +210,8 @@
   "trustedDependencies": [
     "sharp",
     "unrs-resolver"
+  ],
+  "workspaces": [
+    "apps/marketing"
   ]
 }

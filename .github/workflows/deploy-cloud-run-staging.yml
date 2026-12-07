@@ -224,7 +224,7 @@ jobs:
         run: bun build scripts/authoring/probe-v4-browser.ts --target=node --format=esm --packages=external --outfile=artifacts/fly-preflight/probe.mjs
       - name: Verify the staging authoring preview through Fly CDP
         env:
-          NEXT_PUBLIC_APP_URL: https://staging.zyxacademy.com
+          NEXT_PUBLIC_APP_URL: https://app-staging.zyxacademy.com
           AUTHORING_VERIFICATION_BROWSER_PROVIDER: fly
           AUTHORING_VERIFICATION_FLY_BROWSER_VERSION: ${{ vars.AUTHORING_VERIFICATION_FLY_BROWSER_VERSION }}
           FLY_BROWSER_URL: https://zyx-browser-staging.fly.dev

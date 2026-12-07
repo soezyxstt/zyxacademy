@@ -119,6 +119,12 @@ class ScopeTest(unittest.TestCase):
         self.assertFalse(result['worker'])
         self.assertFalse(result['typecheck'])
 
+    def test_marketing_changes_select_marketing_scope(self):
+        result = self.plan('apps/marketing/app/page.tsx')
+        self.assertTrue(result['marketing'])
+        self.assertFalse(result['worker'])
+        self.assertFalse(result['cloud_run'])
+
     def test_plans_and_android_do_not_build_application(self):
         for path in ['plans/example.md', 'android/app/build.gradle']:
             self.assertFalse(any(self.plan(path)[key] for key in ci.SCOPES))

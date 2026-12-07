@@ -35,7 +35,7 @@ export function createServerApp({ secret = process.env.PYTHON_RUNTIME_TOKEN_SECR
     if (supplied.length !== expected.length || !timingSafeEqual(expected, supplied)) return false;
     let ticket; try { ticket = JSON.parse(Buffer.from(body, "base64url").toString("utf8")); } catch { return false; }
     const now = Math.floor(Date.now() / 1000);
-    const audience = ["https://www.zyxacademy.com", "https://zyxacademy.com"].includes(requestOrigin) ? "zyx-python-production" : "zyx-python-staging";
+    const audience = ["https://www.zyxacademy.com", "https://zyxacademy.com", "https://app.zyxacademy.com"].includes(requestOrigin) ? "zyx-python-production" : "zyx-python-staging";
     if (ticket.aud !== audience || !Number.isSafeInteger(ticket.exp) || ticket.exp <= now || ticket.exp > now + 90 || typeof ticket.jti !== "string" || !/^[A-Za-z0-9_-]{22,80}$/.test(ticket.jti)) return false;
     for (const [jti, exp] of nonces) if (exp <= now) nonces.delete(jti);
     if (nonces.has(ticket.jti) || nonces.size >= 10000) return false;

@@ -16,9 +16,11 @@ import { getCapacitor, type CapacitorPluginListenerHandle } from "./runtime";
 
 export const ALLOWED_APP_LINK_HOSTS = [
   "www.zyxacademy.com",
+  "app.zyxacademy.com",
   "zyxacademy.com",
   "zyx.academy",
   "staging.zyxacademy.com",
+  "app-staging.zyxacademy.com",
 ] as const;
 
 const ALLOWED_HOST_SET = new Set<string>(ALLOWED_APP_LINK_HOSTS);

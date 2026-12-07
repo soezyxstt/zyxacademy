@@ -227,7 +227,7 @@ mod tests {
     }
     #[test]
     fn expired_or_foreign_snapshots_never_open() {
-        let origin = "https://staging.zyxacademy.com";
+        let origin = "https://app-staging.zyxacademy.com";
         let library = json!({"schemaVersion":2,"userId":"u","locale":"id","environment":origin,"scopeKey":json!([origin,"u","id"]).to_string(),"lastVerifiedAt":1000,"accessValidUntil":2000,"courses":[{"id":"math","chapterIds":["intro"],"accessValidUntil":1800}]});
         let mut reading = library.clone(); reading["contentVersion"] = json!("v1"); reading["assetsComplete"] = json!(true); reading["courseId"] = json!("math"); reading["chapterIds"] = json!(["intro"]);
         assert!(readable(&reading,Some(&library),origin,1500));

@@ -11,6 +11,12 @@ test("Vercel production tier does not turn the staging application into producti
  configure("https://staging.zyxacademy.com"); process.env.VERCEL_ENV = "production";
  expect(mcpEnvironmentIdentity()).toEqual({ environment: "staging", origin: "https://staging.zyxacademy.com", resource: "https://staging.zyxacademy.com/api/mcp/authoring" });
 });
+test("LMS hosts map to staging and production alongside legacy hosts", () => {
+ configure("https://app-staging.zyxacademy.com");
+ expect(mcpEnvironmentIdentity()).toEqual({ environment: "staging", origin: "https://app-staging.zyxacademy.com", resource: "https://app-staging.zyxacademy.com/api/mcp/authoring" });
+ configure("https://app.zyxacademy.com");
+ expect(mcpEnvironmentIdentity()).toEqual({ environment: "production", origin: "https://app.zyxacademy.com", resource: "https://app.zyxacademy.com/api/mcp/authoring" });
+});
 test("contradictory environment configuration fails closed", () => {
  configure("https://www.zyxacademy.com", "staging"); expect(() => mcpEnvironmentIdentity()).toThrow("MCP_ENVIRONMENT_CONFIG_MISMATCH");
  configure("https://staging.zyxacademy.com"); process.env.NEXT_PUBLIC_APP_URL = "https://www.zyxacademy.com";

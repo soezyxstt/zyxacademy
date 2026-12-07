@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { createHmac } from "node:crypto";
 
 let allowed = true;
+mock.module("server-only", () => ({}));
 mock.module("@/lib/coding/server-access", () => ({
   assertCodingSameOrigin() {},
   async requireCodingAccess() { if (!allowed) throw new Error("CODING_FORBIDDEN"); return { userId: "test", courseId: "course" }; },
@@ -26,8 +27,15 @@ describe("Python terminal ticket", () => {
     expect(JSON.stringify(result)).not.toContain(secret);
     const other = await (await POST(request({ courseId: "course" }))).json(); expect(other.ticket).not.toBe(result.ticket);
   });
+  test("issues staging tickets for the LMS staging origin", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://app-staging.zyxacademy.com";
+    const response = await POST(request({ courseId: "course" }, "https://app-staging.zyxacademy.com"));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(JSON.parse(Buffer.from(result.ticket.split(".")[0], "base64url").toString()).aud).toBe("zyx-python-staging");
+  });
   test("issues production tickets for both public production origins", async () => {
-    for (const origin of ["https://www.zyxacademy.com", "https://zyxacademy.com"]) {
+    for (const origin of ["https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyxacademy.com"]) {
       process.env.NEXT_PUBLIC_APP_URL = origin;
       const response = await POST(request({ courseId: "course" }, origin));
       expect(response.status).toBe(200);

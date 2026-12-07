@@ -59,8 +59,10 @@ export function buildSkillArtifact(source: string, output: string, provenance: S
     const frontmatter = parseSkillFrontmatter(bytes);
     if (frontmatter.name !== name) throw new Error("Skill directory and name differ");
     const connection = bytes.toString("utf8");
-    const endpoint = provenance.environment === "production" ? "https://www.zyxacademy.com/api/mcp/authoring" : "https://staging.zyxacademy.com/api/mcp/authoring";
-    if (!connection.includes(`endpoint \`${endpoint}\``)) throw new Error("Skill environment mismatch");
+    const endpoints = provenance.environment === "production"
+      ? ["https://www.zyxacademy.com/api/mcp/authoring", "https://app.zyxacademy.com/api/mcp/authoring"]
+      : ["https://staging.zyxacademy.com/api/mcp/authoring", "https://app-staging.zyxacademy.com/api/mcp/authoring"];
+    if (!endpoints.some((endpoint) => connection.includes(`endpoint \`${endpoint}\``))) throw new Error("Skill environment mismatch");
     const resources = paths.map((path) => {
       const content = readFileSync(safeSkillPath(root, path));
       const target = `all/${name}/${path}`;

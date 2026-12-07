@@ -10,7 +10,7 @@ This shared staging and production worker runs CPython 3.13.11 WASI with Wasmtim
 - Required variables: `PYTHON_RUNTIME_ORIGIN` (comma-separated exact HTTPS origins), `PYTHON_RUNTIME_TOKEN_SECRET`, `DAYTONA_API_KEY`, and `DAYTONA_SANDBOX_ID`. The ticket secret must contain at least 32 cryptographically random bytes encoded as unpadded base64url. Never expose credentials to browsers or the sandbox.
 - `/health` reports `execution: disabled` when variables are missing or startup reconciliation fails. `ready` confirms startup reconciliation succeeded, not ongoing Daytona availability.
 
-The staging and production applications issue short-lived tickets after checking course access. Configure `PYTHON_RUNTIME_ORIGIN=https://staging.zyxacademy.com,https://www.zyxacademy.com,https://zyxacademy.com` to share this worker. Set the same `PYTHON_RUNTIME_TOKEN_SECRET` in the worker, Cloud Run staging, GitHub Environment staging, and Vercel Production. Rotate these together, then verify new tickets; active connections can be interrupted by the worker deployment.
+The staging and production applications issue short-lived tickets after checking course access. Configure `PYTHON_RUNTIME_ORIGIN=https://app-staging.zyxacademy.com,https://staging.zyxacademy.com,https://www.zyxacademy.com,https://app.zyxacademy.com,https://zyxacademy.com` to share this worker. `app-staging` uses the staging audience; `app` uses the production audience alongside `www`. Set the same `PYTHON_RUNTIME_TOKEN_SECRET` in the worker, Cloud Run staging, GitHub Environment staging, and Vercel Production. Rotate these together, then verify new tickets; active connections can be interrupted by the worker deployment.
 
 ## Protocol
 

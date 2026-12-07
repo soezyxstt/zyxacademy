@@ -37,6 +37,8 @@ export const auth = betterAuth({
    "http://localhost:3000",
    "http://127.0.0.1:3000",
    "https://staging.zyxacademy.com",
+   "https://app-staging.zyxacademy.com",
+   "https://app.zyxacademy.com",
    "https://zyx.academy",
    "https://zyxacademy.com",
    "https://www.zyxacademy.com",

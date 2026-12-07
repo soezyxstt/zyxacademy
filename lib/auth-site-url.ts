@@ -9,3 +9,10 @@ export function resolveAuthBaseUrl(): string {
   if (pub) return pub;
   return "http://localhost:3000";
 }
+
+export {
+  isSplitMarketingOrigin,
+  normalizeOriginUrl,
+  resolveConfiguredLmsBaseUrl,
+  resolveConfiguredMarketingBaseUrl,
+} from "@/lib/public-origin";

@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { stripPublicLocalePrefix } from "@/lib/public-locale-routes";
 import { LOCALE_COOKIE_NAME } from "@/lib/i18n/shared";
 import { normalizeLocale, resolveLocale } from "@/lib/i18n/locale";
+import { resolveConfiguredMarketingBaseUrl } from "@/lib/public-origin";
 import {
   DASHBOARD_ENTRY_COOKIE_NAME,
   DASHBOARD_ENTRY_COOLDOWN_SECONDS,
@@ -13,6 +14,15 @@ import {
   isNativeMarketingRedirectPath,
   isNativeUserAgent,
 } from "@/lib/auth/dashboard-entry";
+
+const SPLIT_MARKETING_ROUTES = new Set([
+  "/about",
+  "/testimonial",
+  "/privacy",
+  "/terms",
+  "/download",
+  "/plans",
+]);
 
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -46,6 +56,36 @@ export function proxy(request: NextRequest) {
       return NextResponse.rewrite(destination, { request: { headers: requestHeaders } });
     }
     return NextResponse.redirect(new URL("/sign-in", request.url));
+  }
+
+  // Split deployment: this host serves only the LMS. Pure marketing routes
+  // redirect to the marketing origin, and the LMS root enters the app.
+  // Unset or same origin marketing configuration skips this entirely.
+  const marketingOrigin = resolveConfiguredMarketingBaseUrl();
+  if (
+    marketingOrigin &&
+    marketingOrigin !== request.nextUrl.origin &&
+    isDocumentGetNavigation(request)
+  ) {
+    if (isMarketingRoot) {
+      if (!sessionToken) {
+        return NextResponse.redirect(new URL("/sign-in", request.url));
+      }
+      const destination = new URL(request.url);
+      destination.pathname = ENTRY_REDIRECT_ROUTE;
+      destination.search = "";
+      destination.searchParams.set("returnTo", getSafeEntryReturnPath(pathname));
+      return NextResponse.redirect(destination);
+    }
+    const strippedPath = explicitPublicLocale?.path ?? pathname;
+    const normalizedPath = strippedPath.length > 1
+      ? strippedPath.replace(/\/+$/, "") || "/"
+      : strippedPath;
+    if (SPLIT_MARKETING_ROUTES.has(normalizedPath)) {
+      return NextResponse.redirect(
+        `${marketingOrigin}${pathname}${request.nextUrl.search}`,
+      );
+    }
   }
 
   // First visit in a while with an active session: rewrite to the server entry
