@@ -34,7 +34,7 @@ function resolveChannel(explicitArg) {
 
 const [command = "dev", channelArg = "auto", ...rest] = process.argv.slice(2);
 const channel = resolveChannel(channelArg === "auto" ? "" : channelArg);
-const defaultOrigin = channel === "nightly" ? "https://staging.zyxacademy.com" : "https://www.zyxacademy.com";
+const defaultOrigin = channel === "nightly" ? "https://app-staging.zyxacademy.com" : "https://www.zyxacademy.com";
 writeFileSync(new URL("../dist/offline-origin.js", import.meta.url), `window.__ZYX_NATIVE_SERVER_ORIGIN__=${JSON.stringify(defaultOrigin)};\n`);
 
 const tauriArgs = [command];
@@ -53,7 +53,7 @@ if (explicitVersion && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(explicitVersio
 const updaterPubkey = process.env.TAURI_UPDATER_PUBKEY?.trim();
 const defaultUpdaterEndpoints =
   channel === "nightly"
-    ? ["https://staging.zyxacademy.com/api/app/updater?channel=nightly"]
+    ? ["https://app-staging.zyxacademy.com/api/app/updater?channel=nightly"]
     : [
         "https://www.zyxacademy.com/api/app/updater?channel=stable",
         "https://github.com/soezyxstt/zyxacademy/releases/latest/download/latest.json",
@@ -87,7 +87,7 @@ tauriArgs.push(...rest);
 console.log(
   `[Zyx Desktop] Running "tauri ${command}" on channel "${channel}" (${
     channel === "nightly"
-      ? "https://staging.zyxacademy.com"
+      ? "https://app-staging.zyxacademy.com"
       : "https://www.zyxacademy.com"
   })${explicitVersion ? ` v${explicitVersion}` : ""}${
     updaterPubkey ? " [signed updater enabled]" : " [installer fallback updater]"

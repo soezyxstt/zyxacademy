@@ -23,6 +23,30 @@ test("production routing rejects staging origins and preserves the apex redirect
   assert.equal((await worker.fetch(new Request(publicUrl), { ...env, CLOUD_RUN_ORIGIN: production.CLOUD_RUN_ORIGIN }, ctx)).status, 503);
 });
 
+test("staging LMS origin and production app origin route without the apex redirect", async (t) => {
+  setup(t, async () => new Response("ok", { headers: { "Cache-Control": "no-store" } }));
+  const ctx = { waitUntil() {} };
+  const stagingApp = { ...env, ZYX_ENVIRONMENT: "staging", PUBLIC_ORIGIN: "https://app-staging.zyxacademy.com" };
+  assert.equal((await worker.fetch(new Request("https://app-staging.zyxacademy.com/"), stagingApp, ctx)).status, 200);
+  const stagingMarketing = {
+    ...env,
+    ZYX_ENVIRONMENT: "staging",
+    PUBLIC_ORIGIN: "https://staging.zyxacademy.com",
+    CLOUD_RUN_ORIGIN: "https://zyx-academy-staging-marketing-123.asia-southeast3.run.app",
+  };
+  assert.equal((await worker.fetch(new Request("https://staging.zyxacademy.com/"), stagingMarketing, ctx)).status, 200);
+  assert.equal((await worker.fetch(new Request("https://staging.zyxacademy.com/"), { ...stagingMarketing, CLOUD_RUN_ORIGIN: "https://zyx-academy-production-marketing-123.asia-southeast3.run.app" }, ctx)).status, 503);
+  assert.equal((await worker.fetch(new Request("https://staging.zyxacademy.com/"), { ...env, PUBLIC_ORIGIN: "https://staging.zyxacademy.com" }, ctx)).status, 200);
+  assert.equal((await worker.fetch(new Request("https://app-staging.zyxacademy.com/"), { ...stagingApp, CLOUD_RUN_ORIGIN: "https://zyx-academy-production-web-123.asia-southeast3.run.app" }, ctx)).status, 503);
+  const productionApp = { ...env, ZYX_ENVIRONMENT: "production", PUBLIC_ORIGIN: "https://app.zyxacademy.com",
+    CLOUD_RUN_ORIGIN: "https://zyx-academy-production-web-123.asia-southeast3.run.app" };
+  assert.equal((await worker.fetch(new Request("https://app.zyxacademy.com/"), productionApp, ctx)).status, 200);
+  // Apex redirect only applies when PUBLIC_ORIGIN is www; on the app host it is a host mismatch.
+  assert.equal((await worker.fetch(new Request("https://zyxacademy.com/"), productionApp, ctx)).status, 421);
+  assert.equal((await worker.fetch(new Request("https://app-staging.zyxacademy.com/"), productionApp, ctx)).status, 421);
+  assert.equal((await worker.fetch(new Request("https://app.zyxacademy.com/"), stagingApp, ctx)).status, 421);
+});
+
 function setup(t, upstream) {
   const entries = new Map();
   const puts = [];

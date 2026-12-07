@@ -94,6 +94,8 @@ All environment variables are validated at startup by `lib/env.ts` (`@t3-oss/env
 | `DATABASE_URL` | Yes | PostgreSQL connection URL (Neon pooled URL in staging/prod) |
 | `BETTER_AUTH_SECRET` | Yes | 32+ char high-entropy secret (`openssl rand -base64 32`) |
 | `BETTER_AUTH_URL` | Yes | Canonical public app origin for OAuth callbacks |
+| `NEXT_PUBLIC_MARKETING_URL` | Optional | Marketing origin for split LMS deployments (`staging.zyxacademy.com` staging, `www.zyxacademy.com` production). Unset keeps single origin behavior. Public blog and pricing data are read through `/api/public/blog`, `/api/public/blog/[slug]`, and `/api/pricing` with no database secrets on marketing. |
+| `NEXT_PUBLIC_LMS_URL` | Optional | LMS origin for split marketing deployments (`app-staging.zyxacademy.com` staging, `app.zyxacademy.com` production). Unset keeps single origin behavior. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Yes | Google Web application OAuth credentials |
 | `GOOGLE_REFRESH_TOKEN` | Optional | Shared Google Workspace host token (Meet, Forms, Sheets, Drive, Calendar) |
 | `RESEND_API_KEY` | Yes | Transactional email API key |

@@ -8,6 +8,7 @@ import { validateSourcePack, type ValidatedSourcePack } from "@/lib/authoring/so
 import { evaluateSourcePackQuality, type SourcePackQualityReport } from "@/lib/authoring/quality/source-pack";
 import { ZipSecurityError } from "@/lib/bundle/zip-reader";
 import { resolveAuthSecret } from "@/lib/auth-secret";
+import { mcpEnvironmentIdentity } from "@/lib/authoring/mcp-environment";
 import { authoringValidationSnapshot, ideaV3SchemaDocuments, productV4SchemaDocuments, productV5SchemaDocuments } from "@/lib/authoring/mcp-contract-revision";
 import { interactiveVisualGuidance } from "@/lib/authoring/interactive-visual-guidance";
 import { LEGACY_DIKTAT_PDF_TOOL, MCP_TOOL_NAMING, portableMcpToolName } from "@/lib/authoring/mcp-tool-names";
@@ -89,7 +90,12 @@ const bootstrapContextSchema = z.object({
 });
 
 function bootstrapAudience(): string {
-  const environment = resolveAuthoringMcpEnvironment();
+  const identity = mcpEnvironmentIdentity();
+  if (identity.environment === "local") return "urn:zyx-authoring:local";
+  return identity.resource;
+}
+
+function legacyBootstrapAudience(environment: McpBootstrapContext["environment"]): string {
   if (environment === "production") return "https://www.zyxacademy.com/api/mcp/authoring";
   if (environment === "staging") return "https://staging.zyxacademy.com/api/mcp/authoring";
   return "urn:zyx-authoring:local";
@@ -813,7 +819,7 @@ function verifyBootstrapIdentity(context: McpBootstrapContext, options: { actorI
   if (options.actorId && context.actorId !== options.actorId) throw new Error("AUTHORING_MCP_BOOTSTRAP_PRINCIPAL_MISMATCH");
   if (options.sessionId && context.sessionId !== options.sessionId) throw new Error("AUTHORING_MCP_BOOTSTRAP_SESSION_MISMATCH");
   if (context.environment !== resolveAuthoringMcpEnvironment()) throw new Error("AUTHORING_MCP_BOOTSTRAP_ENVIRONMENT_MISMATCH");
-  if (context.audience !== bootstrapAudience()) throw new Error("AUTHORING_MCP_BOOTSTRAP_AUDIENCE_MISMATCH");
+  if (context.audience !== bootstrapAudience() && context.audience !== legacyBootstrapAudience(context.environment)) throw new Error("AUTHORING_MCP_BOOTSTRAP_AUDIENCE_MISMATCH");
 }
 
 function validateBootstrapContextAgainstActiveServer(

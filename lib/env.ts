@@ -157,6 +157,10 @@ export const env = createEnv({
  client: {
  /** Absolute origin for better-auth client (e.g. https://app.example.com). Falls back for local dev. */
  NEXT_PUBLIC_APP_URL: publicAppUrlSchema,
+ /** Marketing origin for LMS deployments. Unset keeps single origin behavior. */
+ NEXT_PUBLIC_MARKETING_URL: z.string().url().optional(),
+ /** LMS origin for marketing deployments. Unset keeps single origin behavior. */
+ NEXT_PUBLIC_LMS_URL: z.string().url().optional(),
  /** Sentry DSN for client error reporting and tracing */
  NEXT_PUBLIC_SENTRY_DSN: z.string().url().optional(),
  /** Desmos API key from https://www.desmos.com/my-api ; embeds the graphing calculator on the landing lab when set. */
@@ -177,6 +181,8 @@ export const env = createEnv({
   },
   runtimeEnv: {
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+  NEXT_PUBLIC_MARKETING_URL: process.env.NEXT_PUBLIC_MARKETING_URL,
+  NEXT_PUBLIC_LMS_URL: process.env.NEXT_PUBLIC_LMS_URL,
   NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN || undefined,
   NEXT_PUBLIC_DESMOS_API_KEY: process.env.NEXT_PUBLIC_DESMOS_API_KEY,
   NEXT_PUBLIC_WHATSAPP_NUMBER: process.env.NEXT_PUBLIC_WHATSAPP_NUMBER,

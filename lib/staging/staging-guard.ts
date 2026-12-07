@@ -71,7 +71,7 @@ const PRODUCTION_ALIASES: Record<StagingResourceKey, string[]> = {
 };
 
 const STAGING_ALLOWLIST: Partial<Record<StagingResourceKey, string[]>> = {
-  authUrl: ["https://staging.zyxacademy.com", "http://localhost:3000"],
+  authUrl: ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com", "http://localhost:3000"],
   r2Bucket: ["zyx-staging"],
   vectorizeWorker: ["https://zyx-vector-api-staging.16922204.workers.dev"],
 };

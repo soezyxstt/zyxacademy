@@ -1,7 +1,16 @@
 import type { MetadataRoute } from "next";
-import { getSiteBaseUrl } from "@/lib/site";
+import { getSiteBaseUrl, isSplitSiteDeployment } from "@/lib/site";
 
 export default function robots(): MetadataRoute.Robots {
+  // On the LMS host in split deployments, marketing owns indexing.
+  if (isSplitSiteDeployment()) {
+    return {
+      rules: {
+        userAgent: "*",
+        disallow: "/",
+      },
+    };
+  }
   const baseUrl = getSiteBaseUrl();
   return {
     rules: {

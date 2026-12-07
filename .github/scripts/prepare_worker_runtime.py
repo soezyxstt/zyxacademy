@@ -21,6 +21,8 @@ TARGETS = {
         "host": "ep-quiet-math-azyey0mb-pooler.c-3.ap-southeast-1.aws.neon.tech",
         "branch": "br-wandering-butterfly-azi11h8r",
         "bucket": "zyx-production",
+        # Production stays on www until the LMS cutover; app. is accepted as
+        # an input alias so the cutover only flips this pin.
         "origin": "https://www.zyxacademy.com",
         "queueEnvironment": "production-1bedaa8a",
         "renderer": PRODUCTION_FLY_ORIGIN,
@@ -29,10 +31,17 @@ TARGETS = {
         "host": "ep-sparkling-lab-azrp3ymj-pooler.c-3.ap-southeast-1.aws.neon.tech",
         "branch": "br-gentle-scene-azq0gp91",
         "bucket": "zyx-staging",
-        "origin": "https://staging.zyxacademy.com",
+        "origin": "https://app-staging.zyxacademy.com",
         "queueEnvironment": "staging-40f1da25",
         "renderer": STAGING_FLY_ORIGIN,
     },
+}
+# Origins accepted as NEXT_PUBLIC_APP_URL input per environment. Output is
+# always the canonical TARGETS origin above. The legacy staging marketing
+# host stays accepted during the transition off it.
+ACCEPTED_ORIGINS = {
+    "production": ("https://www.zyxacademy.com", "https://app.zyxacademy.com"),
+    "staging": ("https://app-staging.zyxacademy.com", "https://staging.zyxacademy.com"),
 }
 EXPO_IOS_APNS_KEYS = tuple(f"APNS_EXPO_IOS_{environment}_{field}"
                           for environment in ("DEVELOPMENT", "PRODUCTION")
@@ -64,7 +73,8 @@ def prepare_worker_runtime(environment, secrets, variables):
         for marker in ("ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT"):
             if source.get(marker) not in (None, "", environment):
                 raise ValueError("WORKER_ENVIRONMENT_MISMATCH")
-        if source.get("NEXT_PUBLIC_APP_URL") not in (None, "", target["origin"], target["origin"] + "/"):
+        accepted = ACCEPTED_ORIGINS[environment]
+        if source.get("NEXT_PUBLIC_APP_URL") not in (None, "", *accepted, *(value + "/" for value in accepted)):
             raise ValueError("WORKER_APP_ORIGIN_MISMATCH")
     if variables.get("DATABASE_URL") and variables["DATABASE_URL"] != secrets.get("DATABASE_URL"):
         raise ValueError("WORKER_DATABASE_CREDENTIALS_CONFLICT")

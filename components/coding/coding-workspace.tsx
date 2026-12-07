@@ -35,7 +35,7 @@ import type { codingSurfaceSchema } from "@/lib/coding/http-contracts";
 type Feedback = ReturnType<typeof publicCodingFeedback>;
 const runtimeDiagnosticLabels: Record<ExecutionResult["status"], string> = { completed: "Eksekusi selesai", syntax_error: "Periksa penulisan kode", runtime_error: "Terjadi error saat menjalankan kode", timeout: "Eksekusi melewati batas waktu", stopped: "Eksekusi dihentikan", unavailable: "Python belum tersedia. Coba lagi." };
 const clampSplit = (value: number) => Math.min(75, Math.max(25, value));
-const useRemoteTerminal = ["https://staging.zyxacademy.com", "https://www.zyxacademy.com", "https://zyxacademy.com"].includes(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "");
+const useRemoteTerminal = ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com", "https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyxacademy.com"].includes(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "");
 const subscribeHydration = () => () => {};
 
 export function CodingWorkspace(props: Omit<Parameters<typeof CodingWorkspaceContent>[0], "account">) {

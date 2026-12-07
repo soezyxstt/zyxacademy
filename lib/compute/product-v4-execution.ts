@@ -23,15 +23,15 @@ export function productV4ExecutionCapability(purpose: ProductV4VerificationPurpo
     const url = new URL(env.BETTER_AUTH_URL || env.NEXT_PUBLIC_APP_URL || "http://localhost:3000");
     if (url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error();
     origin = url.origin;
-    environment = origin === "https://staging.zyxacademy.com" ? "staging"
-      : ["https://www.zyxacademy.com", "https://zyxacademy.com"].includes(origin) ? "production"
+    environment = ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com"].includes(origin) ? "staging"
+      : ["https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyxacademy.com"].includes(origin) ? "production"
       : url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? "local" : "unknown";
     for (const declared of [env.ZYX_ENVIRONMENT, env.ZYX_MCP_ENVIRONMENT]) if (declared && declared !== environment) environment = "unknown";
     if (env.BETTER_AUTH_URL && env.NEXT_PUBLIC_APP_URL && new URL(env.NEXT_PUBLIC_APP_URL).origin !== origin) environment = "unknown";
   } catch { environment = "unknown"; }
   const local = provider === "local_playwright";
   const supportedEnvironments = configurationFailure ? [] : local ? ["production"] : ["staging", "production"];
-  const available = supportedEnvironments.includes(environment) && (!local || origin === "https://www.zyxacademy.com");
+  const available = supportedEnvironments.includes(environment) && (!local || ["https://www.zyxacademy.com", "https://app.zyxacademy.com"].includes(origin ?? ""));
   return {
     purpose, provider, environment, origin, mode: local ? "local_operator" as const : "server_job" as const,
     supportedEnvironments, available, health: "not_checked" as const,

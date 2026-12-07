@@ -93,12 +93,14 @@ public class ZyxOfflineStorePlugin extends Plugin {
 
     private String serverOrigin() {
         String fallback = getContext().getPackageName().endsWith(".nightly")
-            ? "https://staging.zyxacademy.com" : "https://www.zyxacademy.com";
+            ? "https://app-staging.zyxacademy.com" : "https://www.zyxacademy.com";
         String configured = getConfig().getString("serverOrigin", fallback);
         try {
             URI origin = URI.create(configured);
-            if ("https".equals(origin.getScheme()) && ("staging.zyxacademy.com".equals(origin.getHost())
-                || "www.zyxacademy.com".equals(origin.getHost()) || "zyxacademy.com".equals(origin.getHost()))) {
+            if ("https".equals(origin.getScheme()) && ("app-staging.zyxacademy.com".equals(origin.getHost())
+                || "staging.zyxacademy.com".equals(origin.getHost())
+                || "www.zyxacademy.com".equals(origin.getHost()) || "app.zyxacademy.com".equals(origin.getHost())
+                || "zyxacademy.com".equals(origin.getHost()))) {
                 return origin.getScheme() + "://" + origin.getHost();
             }
         } catch (IllegalArgumentException ignored) {}

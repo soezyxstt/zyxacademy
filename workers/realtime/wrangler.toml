@@ -16,5 +16,9 @@ new_sqlite_classes = ["LiveQuizRoom"]
 
 # LIVE_HMAC_SECRET must be configured with Wrangler's secret store:
 #   wrangler secret put LIVE_HMAC_SECRET
+# Default (production) callback origin. Staging deployments must override
+# NEXT_APP_URL to https://app-staging.zyxacademy.com for the staging worker
+# (for example with a per-environment vars section); never point the
+# production default at the LMS app host before the production cutover.
 [vars]
 NEXT_APP_URL = "https://www.zyxacademy.com"

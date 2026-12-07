@@ -5,8 +5,10 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:www.zyxacademy.com</string>
+		<string>applinks:app.zyxacademy.com</string>
 		<string>applinks:zyxacademy.com</string>
 		<string>applinks:zyx.academy</string>
+		<string>applinks:app-staging.zyxacademy.com</string>
 		<string>applinks:staging.zyxacademy.com</string>
 	</array>
 </dict>

@@ -8,7 +8,7 @@ export function mcpEnvironmentIdentity() {
   const host = url.hostname.toLowerCase();
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(host);
   if (!local && url.protocol !== "https:") throw new Error("MCP_ENVIRONMENT_CONFIG_INVALID");
-  const inferred: McpEnvironment | undefined = local ? "local" : host === "staging.zyxacademy.com" ? "staging" : ["zyxacademy.com", "www.zyxacademy.com", "zyx.id", "www.zyx.id"].includes(host) ? "production" : undefined;
+  const inferred: McpEnvironment | undefined = local ? "local" : ["staging.zyxacademy.com", "app-staging.zyxacademy.com"].includes(host) ? "staging" : ["zyxacademy.com", "www.zyxacademy.com", "app.zyxacademy.com", "zyx.id", "www.zyx.id"].includes(host) ? "production" : undefined;
   const declared = process.env.ZYX_MCP_ENVIRONMENT?.trim().toLowerCase();
   if (declared && !["staging", "production", "local"].includes(declared)) throw new Error("MCP_ENVIRONMENT_CONFIG_INVALID");
   if (declared && inferred && declared !== inferred) throw new Error("MCP_ENVIRONMENT_CONFIG_MISMATCH");

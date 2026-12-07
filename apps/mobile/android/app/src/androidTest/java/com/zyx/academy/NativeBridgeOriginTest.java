@@ -24,7 +24,9 @@ public class NativeBridgeOriginTest {
     private static final String OFFLINE = "https://localhost/index.html?zyx-recovery=1";
     private static final String PATH = "/__android_bridge_contract";
     private static final String STABLE = "https://www.zyxacademy.com";
-    private static final String NIGHTLY = "https://staging.zyxacademy.com";
+    // Also bridge-allowed for the stable flavor ahead of the LMS cutover.
+    private static final String STABLE_APP = "https://app.zyxacademy.com";
+    private static final String NIGHTLY = "https://app-staging.zyxacademy.com";
     private static final String ONLINE_HTML =
         "<!doctype html><body data-result='missing'>"
         + "<script>"
@@ -77,7 +79,13 @@ public class NativeBridgeOriginTest {
             assertDocument(scenario, online, "document.body?.dataset.result", "native");
 
             String other = origin.get().equals(NIGHTLY) ? STABLE : NIGHTLY;
-            for (String url : new String[] {other, "https://accounts.google.com", origin.get() + ":8443"}) {
+            // The nightly bridge must also reject the production app host;
+            // the stable bridge accepts STABLE_APP by design, so it is only
+            // asserted as foreign from the nightly flavor.
+            java.util.List<String> foreign = new java.util.ArrayList<>(
+                java.util.List.of(other, "https://accounts.google.com", origin.get() + ":8443"));
+            if (origin.get().equals(NIGHTLY)) foreign.add(STABLE_APP);
+            for (String url : foreign) {
                 navigate(scenario, url + PATH);
                 assertDocument(scenario, url + PATH, "document.body?.dataset.result", "no-bridge");
             }

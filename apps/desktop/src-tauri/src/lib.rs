@@ -474,7 +474,7 @@ fn desktop_platform() -> &'static str {
 
 fn default_server_url() -> &'static str {
     if build_channel() == "nightly" {
-        "https://staging.zyxacademy.com"
+        "https://app-staging.zyxacademy.com"
     } else {
         "https://www.zyxacademy.com"
     }
@@ -1342,10 +1342,10 @@ mod tests {
 
     #[test]
     fn resolves_nightly_deep_link_to_staging_origin() {
-        let origin = Url::parse("https://staging.zyxacademy.com").unwrap();
+        let origin = Url::parse("https://app-staging.zyxacademy.com").unwrap();
         let link = Url::parse("zyxacademy-nightly:///dashboard").unwrap();
         let target = resolve_deep_link_target(&origin, &link, "zyxacademy-nightly").unwrap();
-        assert_eq!(target.as_str(), "https://staging.zyxacademy.com/dashboard");
+        assert_eq!(target.as_str(), "https://app-staging.zyxacademy.com/dashboard");
     }
 
     #[test]

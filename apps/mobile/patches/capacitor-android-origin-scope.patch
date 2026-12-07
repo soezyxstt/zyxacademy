@@ -22,9 +22,10 @@
 +        switch (context.getPackageName()) {
 +            case "com.zyx.academy":
 +                allowedOriginRules.add("https://www.zyxacademy.com");
++                allowedOriginRules.add("https://app.zyxacademy.com");
 +                break;
 +            case "com.zyx.academy.nightly":
-+                allowedOriginRules.add("https://staging.zyxacademy.com");
++                allowedOriginRules.add("https://app-staging.zyxacademy.com");
 +                break;
 +            default:
 +                break;

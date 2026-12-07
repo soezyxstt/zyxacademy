@@ -3,7 +3,7 @@ import unittest
 from cloud_run_runtime import prepare_runtime
 
 
-ORIGIN = "https://staging.zyxacademy.com"
+ORIGIN = "https://app-staging.zyxacademy.com"
 HOST = "ep-staging.example.neon.tech"
 DATABASE = "postgresql://user:dummy@" + HOST + "/neondb?sslmode=verify-full"
 ENDPOINT = "https://br-staging.storage.c-3.ap-southeast-1.aws.neon.tech"
@@ -83,6 +83,8 @@ class RuntimeSettingsTest(unittest.TestCase):
                 prepare_runtime(self.service, {**self.secrets, key: value}, VARIABLES, ORIGIN)
         with self.assertRaises(ValueError):
             prepare_runtime(self.service, self.secrets, VARIABLES, "https://www.zyxacademy.com")
+        with self.assertRaises(ValueError):
+            prepare_runtime(self.service, self.secrets, VARIABLES, "https://app.zyxacademy.com")
 
     def test_neon_and_optional_runtime_values_are_copied(self):
         keys = ("QUEUE_ENVIRONMENT", "CF_BROWSER_API_TOKEN", "AUTHORING_VERIFICATION_ACCESS_URL")
@@ -131,6 +133,19 @@ class RuntimeSettingsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             prepare_runtime(self.service, {k: v for k, v in self.secrets.items() if k != "DATABASE_URL"},
                             {**VARIABLES, "DATABASE_URL": DATABASE}, ORIGIN)
+
+    def test_split_deployment_public_urls_and_mcp_environment_are_allowlisted(self):
+        split_vars = {
+            **VARIABLES,
+            "NEXT_PUBLIC_MARKETING_URL": "https://staging.zyxacademy.com",
+            "NEXT_PUBLIC_LMS_URL": "https://app-staging.zyxacademy.com",
+            "NEXT_PUBLIC_RELEASE_CHANNEL": "nightly",
+        }
+        plain, _ = prepare_runtime(self.service, self.secrets, split_vars, ORIGIN)
+        self.assertEqual(plain["NEXT_PUBLIC_MARKETING_URL"], "https://staging.zyxacademy.com")
+        self.assertEqual(plain["NEXT_PUBLIC_LMS_URL"], "https://app-staging.zyxacademy.com")
+        self.assertEqual(plain["NEXT_PUBLIC_RELEASE_CHANNEL"], "nightly")
+        self.assertEqual(plain["ZYX_MCP_ENVIRONMENT"], "staging")
 
 
 if __name__ == "__main__":

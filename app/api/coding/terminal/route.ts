@@ -8,8 +8,8 @@ export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
     const publicOrigin = new URL(process.env.NEXT_PUBLIC_APP_URL || "http://localhost").origin;
-    const audience = publicOrigin === "https://staging.zyxacademy.com" ? "zyx-python-staging"
-      : ["https://www.zyxacademy.com", "https://zyxacademy.com"].includes(publicOrigin) ? "zyx-python-production" : null;
+    const audience = ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com"].includes(publicOrigin) ? "zyx-python-staging"
+      : ["https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyxacademy.com"].includes(publicOrigin) ? "zyx-python-production" : null;
     if (!audience) throw new Error("CODING_RUNTIME_CONFIGURATION_REQUIRED");
     if (origin && origin !== publicOrigin) throw new Error("CODING_FORBIDDEN");
     const input = await request.json().catch(() => null);

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { normalizeOriginUrl } from "@/lib/public-origin";
 import { resolveQueueProvider } from "./provider";
 
 export interface QueueEvent {
@@ -52,6 +53,19 @@ function isQueueEnvironment(value: unknown): value is keyof typeof workerBranche
   return value === "production" || value === "staging";
 }
 
+/**
+ * Relay origin for the Neon compute runtime. A configured app origin wins,
+ * then the split LMS hosts, keeping legacy hosts only via explicit config.
+ */
+export function resolveQueueRelayOrigin(
+  environment: keyof typeof workerBranches,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return normalizeOriginUrl(env.BETTER_AUTH_URL) ??
+    normalizeOriginUrl(env.NEXT_PUBLIC_APP_URL) ??
+    (environment === "staging" ? "https://app-staging.zyxacademy.com" : "https://app.zyxacademy.com");
+}
+
 export async function enqueueTask(event: QueueEvent) {
   const provider = resolveQueueProvider();
   if (process.env.NODE_ENV === "test" || process.env.GITHUB_EVENT_NAME === "pull_request" || provider === "noop" || provider === "memory") {
@@ -63,7 +77,7 @@ export async function enqueueTask(event: QueueEvent) {
   if (process.env.ZYX_COMPUTE_RUNTIME === "neon") {
     const secret = process.env.COMPUTE_SERVICE_SECRET;
     if (!secret) throw new Error("QUEUE_RELAY_AUTH_REQUIRED");
-    const origin = environment === "staging" ? "https://staging.zyxacademy.com" : "https://www.zyxacademy.com";
+    const origin = resolveQueueRelayOrigin(environment);
     const response = await fetch(`${origin}/api/internal/queue`, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(20000),
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },

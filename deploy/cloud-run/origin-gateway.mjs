@@ -4,15 +4,26 @@ import { createServer, request as httpRequest } from "node:http";
 import { connect, isIP } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const { CLOUD_RUN_ORIGIN_TOKEN: token, BETTER_AUTH_URL: publicUrl, PORT = "8080" } = process.env;
+const {
+  CLOUD_RUN_ORIGIN_TOKEN: token,
+  BETTER_AUTH_URL,
+  NEXT_PUBLIC_SITE_URL,
+  NEXT_PUBLIC_APP_URL,
+  NEXT_SERVER_ENTRY = "server.js",
+  PORT = "8080",
+} = process.env;
 if (!token || !/^[A-Za-z0-9_-]{43,}$/.test(token)) {
   throw new Error("CLOUD_RUN_ORIGIN_TOKEN must contain at least 43 URL-safe characters");
 }
 
+const publicUrl = BETTER_AUTH_URL || NEXT_PUBLIC_SITE_URL || NEXT_PUBLIC_APP_URL;
 const publicOrigin = new URL(publicUrl);
 if (publicOrigin.protocol !== "https:" || publicOrigin.href !== publicOrigin.origin + "/") {
-  throw new Error("BETTER_AUTH_URL must be a canonical HTTPS origin");
+  throw new Error("Public origin (BETTER_AUTH_URL, NEXT_PUBLIC_SITE_URL, or NEXT_PUBLIC_APP_URL) must be a canonical HTTPS origin");
 }
+
+const serverEntry = NEXT_SERVER_ENTRY.trim();
+if (!serverEntry) throw new Error("NEXT_SERVER_ENTRY must be a non-empty path");
 
 const port = Number(PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
@@ -124,7 +135,7 @@ const gateway = createServer((incoming, outgoing) => {
 gateway.on("upgrade", (_request, socket) => socket.destroy());
 gateway.on("connect", (_request, socket) => socket.destroy());
 
-const child = spawn(process.execPath, ["server.js"], { env: childEnv, stdio: "inherit" });
+const child = spawn(process.execPath, [serverEntry], { env: childEnv, stdio: "inherit" });
 let stopping = false;
 let startupDeadline;
 

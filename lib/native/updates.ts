@@ -273,8 +273,11 @@ export function parseInstalledAppMetaFromUa(input: {
   const ua = input.userAgent || "";
   const versionMatch = /Zyx(?:Mobile|Desktop)App\/([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/i.exec(ua);
   const buildMatch = /build=([a-z0-9]+)/i.exec(ua);
+  const hostname = input.hostname.toLowerCase();
   const isNightly =
-    /nightly/i.test(ua) || input.hostname.toLowerCase() === "staging.zyxacademy.com";
+    /nightly/i.test(ua) ||
+    hostname === "staging.zyxacademy.com" ||
+    hostname === "app-staging.zyxacademy.com";
 
   let platform: AppUpdatePlatform = "unknown";
   if (input.runtime === "capacitor") {

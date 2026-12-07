@@ -101,7 +101,8 @@ for unsafe in [fixture("staging"), source | {"NEXT_PUBLIC_APP_URL": "https://evi
     try: settings(unsafe, {})
     except ValueError: pass
     else: raise AssertionError("cross-environment runtime accepted")
-for origin in ["https://staging.zyxacademy.com", "https://www.zyxacademy.com/path", "https://www.zyxacademy.com@evil.invalid"]:
+assert public_config('{"NEXT_PUBLIC_APP_URL":"https://app.zyxacademy.com"}')["NEXT_PUBLIC_APP_URL"] == "https://app.zyxacademy.com"
+for origin in ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com", "https://www.zyxacademy.com/path", "https://app.zyxacademy.com/path", "https://www.zyxacademy.com@evil.invalid"]:
     try: public_config('{"NEXT_PUBLIC_APP_URL":"' + origin + '"}')
     except ValueError: pass
     else: raise AssertionError("invalid production origin accepted")

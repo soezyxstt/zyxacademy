@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getAuthSession } from "@/lib/auth-session";
 import { resolveAuthBaseUrl } from "@/lib/auth-site-url";
+import { isSplitMarketingOrigin } from "@/lib/public-origin";
 import {
   DASHBOARD_ENTRY_COOKIE_NAME,
   DASHBOARD_ENTRY_COOLDOWN_SECONDS,
@@ -51,7 +52,11 @@ export async function GET(request: NextRequest) {
     console.error("[entry-redirect] Failed to resolve role dashboard:", error);
   }
 
-  const fallbackPath = isNative ? "/sign-in" : returnTo;
+  // In split deployments the LMS root is not a marketing page, so a stale
+  // session must fall back to sign-in instead of looping back to the root.
+  const fallbackPath = isNative || isSplitMarketingOrigin(publicOrigin.origin)
+    ? "/sign-in"
+    : returnTo;
   const fallback = NextResponse.redirect(new URL(fallbackPath, publicOrigin));
   fallback.headers.set("Cache-Control", "no-store");
   if (!isNative) {

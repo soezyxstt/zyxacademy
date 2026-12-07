@@ -14,7 +14,7 @@ from deploy_cloud_run_staging import (
 )
 
 
-CONFIG = {"NEXT_PUBLIC_APP_URL": "https://staging.zyxacademy.com"}
+CONFIG = {"NEXT_PUBLIC_APP_URL": "https://app-staging.zyxacademy.com"}
 CANDIDATE = "zyx-academy-staging-web-r123a1"
 PREVIOUS = "zyx-academy-staging-web-r122a1"
 
@@ -138,7 +138,7 @@ class CloudRunStagingTest(unittest.TestCase):
                 "GITHUB_SHA": sha,
                 "CLOUD_RUN_WORKLOAD_IDENTITY_PROVIDER": "projects/1/locations/global/workloadIdentityPools/staging/providers/github",
                 "CLOUD_RUN_PREFLIGHT_DATABASE_VERSION": "1",
-                "CLOUD_RUN_PUBLIC_CONFIG": '{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com"}',
+                "CLOUD_RUN_PUBLIC_CONFIG": '{"NEXT_PUBLIC_APP_URL":"https://app-staging.zyxacademy.com"}',
                 "RUNNER_TEMP": temp,
             }
             with patch.dict("os.environ", env, clear=True), patch("deploy_cloud_run_staging.command", return_value=sha):
@@ -152,15 +152,18 @@ class CloudRunStagingTest(unittest.TestCase):
                                     prepare()
 
     def test_rejects_non_staging_or_unlisted_build_settings(self):
-        self.assertEqual(public_config('{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com"}'), CONFIG)
-        for origin in ("https://www.zyxacademy.com", "https://staging.zyxacademy.com@untrusted.com",
-                       "https://staging.zyxacademy.com/anything", "https://arbitrary.workers.dev"):
+        self.assertEqual(public_config('{"NEXT_PUBLIC_APP_URL":"https://app-staging.zyxacademy.com"}'), CONFIG)
+        # Legacy staging marketing host stays accepted during the transition.
+        self.assertEqual(public_config('{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com"}')["NEXT_PUBLIC_APP_URL"],
+                         "https://staging.zyxacademy.com")
+        for origin in ("https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://app-staging.zyxacademy.com@untrusted.com",
+                       "https://app-staging.zyxacademy.com/anything", "https://arbitrary.workers.dev"):
             with self.subTest(origin=origin), self.assertRaises(ValueError):
                 public_config(f'{{"NEXT_PUBLIC_APP_URL":"{origin}"}}')
         with self.assertRaises(ValueError):
-            public_config('{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com","DATABASE_URL":"value"}')
+            public_config('{"NEXT_PUBLIC_APP_URL":"https://app-staging.zyxacademy.com","DATABASE_URL":"value"}')
         with self.assertRaises(ValueError):
-            public_config('{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com","NEXT_PUBLIC_STAGING_MEDIA_ORIGIN":"https://cdn.zyxacademy.com"}')
+            public_config('{"NEXT_PUBLIC_APP_URL":"https://app-staging.zyxacademy.com","NEXT_PUBLIC_STAGING_MEDIA_ORIGIN":"https://cdn.zyxacademy.com"}')
 
     def test_requires_exact_staging_runtime_and_pinned_scoped_secrets(self):
         original = spec()
@@ -349,7 +352,7 @@ class CloudRunStagingTest(unittest.TestCase):
                 "CLOUD_RUN_REVISION": "",
                 "CLOUD_RUN_WORKLOAD_IDENTITY_PROVIDER": "projects/1/locations/global/workloadIdentityPools/staging/providers/github",
                 "CLOUD_RUN_PREFLIGHT_DATABASE_VERSION": "1",
-                "CLOUD_RUN_PUBLIC_CONFIG": '{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com"}',
+                "CLOUD_RUN_PUBLIC_CONFIG": '{"NEXT_PUBLIC_APP_URL":"https://app-staging.zyxacademy.com"}',
                 "RUNNER_TEMP": temp,
                 "QUEUE_PROVIDER": "inngest",
             }
@@ -367,7 +370,7 @@ class CloudRunStagingTest(unittest.TestCase):
 
     def test_fly_browser_identity_and_steel_to_fly_transition(self):
         fly_config = public_config(
-            '{"NEXT_PUBLIC_APP_URL":"https://staging.zyxacademy.com","AUTHORING_VERIFICATION_BROWSER_PROVIDER":"fly","AUTHORING_VERIFICATION_FLY_BROWSER_VERSION":"151.0.7922.34"}'
+            '{"NEXT_PUBLIC_APP_URL":"https://app-staging.zyxacademy.com","AUTHORING_VERIFICATION_BROWSER_PROVIDER":"fly","AUTHORING_VERIFICATION_FLY_BROWSER_VERSION":"151.0.7922.34"}'
         )
         self.assertEqual(fly_config["AUTHORING_VERIFICATION_BROWSER_PROVIDER"], "fly")
         self.assertEqual(fly_config["AUTHORING_VERIFICATION_FLY_BROWSER_VERSION"], "151.0.7922.34")
@@ -467,6 +470,36 @@ class CloudRunStagingTest(unittest.TestCase):
         refs = validate_template(fly_inherited, CONFIG | fly_settings)
         self.assertEqual(refs["FLY_BROWSER_SECRET"], {"name": "zyx-staging-web-fly-browser-secret", "key": "1"})
         self.assertEqual(steel_live, original)
+
+    def test_split_deployment_public_config_and_existing_staging_transition(self):
+        split_config = public_config(
+            '{"NEXT_PUBLIC_APP_URL":"https://app-staging.zyxacademy.com",'
+            '"NEXT_PUBLIC_MARKETING_URL":"https://staging.zyxacademy.com",'
+            '"NEXT_PUBLIC_LMS_URL":"https://app-staging.zyxacademy.com",'
+            '"NEXT_PUBLIC_RELEASE_CHANNEL":"nightly"}'
+        )
+        self.assertEqual(split_config["NEXT_PUBLIC_MARKETING_URL"], "https://staging.zyxacademy.com")
+        self.assertEqual(split_config["NEXT_PUBLIC_LMS_URL"], "https://app-staging.zyxacademy.com")
+        self.assertEqual(split_config["NEXT_PUBLIC_RELEASE_CHANNEL"], "nightly")
+
+        # Existing pre-split staging revision passes preflight/rollback transition,
+        # while a fresh candidate without split keys fails strict validation.
+        legacy_live = spec()
+        for entry in legacy_live["containers"][0]["env"]:
+            if entry["name"] in ("NEXT_PUBLIC_APP_URL", "BETTER_AUTH_URL"):
+                entry["value"] = "https://staging.zyxacademy.com"
+        validate_template(legacy_live, split_config, allow_browser_transition=True, existing_revision=True)
+        with self.assertRaisesRegex(ValueError, "BETTER_AUTH_URL"):
+            validate_template(legacy_live, split_config)
+
+        # Fresh candidate with split keys and updated BETTER_AUTH_URL passes strict validation.
+        candidate_spec = spec()
+        candidate_spec["containers"][0]["env"].extend([
+            {"name": "NEXT_PUBLIC_MARKETING_URL", "value": "https://staging.zyxacademy.com"},
+            {"name": "NEXT_PUBLIC_LMS_URL", "value": "https://app-staging.zyxacademy.com"},
+            {"name": "NEXT_PUBLIC_RELEASE_CHANNEL", "value": "nightly"},
+        ])
+        validate_template(candidate_spec, split_config)
 
 
 if __name__ == "__main__":

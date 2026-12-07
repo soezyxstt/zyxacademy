@@ -567,7 +567,8 @@ describe("Item #7: Direct deep links, safe redirects, and .well-known config", (
     expect(manifest).toContain('android:host="${zyxAppLinkPrimaryHost}"');
     const gradleSource = readFileSync(join(root, "apps/mobile/android/app/build.gradle"), "utf8");
     expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "www.zyxacademy.com"');
-    expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "staging.zyxacademy.com"');
+    expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "app-staging.zyxacademy.com"');
+    expect(gradleSource).toContain('zyxAppLinkAliasHostTwo: "staging.zyxacademy.com"');
     expect(manifest).toContain('android:path="/dashboard/schedule"');
     expect(manifest).toContain('android:pathPrefix="/courses"');
     expect(manifest).toContain('android:pathPrefix="/discussions"');
@@ -581,6 +582,8 @@ describe("Item #7: Direct deep links, safe redirects, and .well-known config", (
     );
     expect(entitlements).toContain("com.apple.developer.associated-domains");
     expect(entitlements).toContain("applinks:www.zyxacademy.com");
+    expect(entitlements).toContain("applinks:app.zyxacademy.com");
+    expect(entitlements).toContain("applinks:app-staging.zyxacademy.com");
     expect(entitlements).toContain("applinks:staging.zyxacademy.com");
 
     const pbxproj = readFileSync(
