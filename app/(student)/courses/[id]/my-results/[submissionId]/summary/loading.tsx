@@ -3,7 +3,7 @@ import { QuizAnalyticsLoadingSkeleton } from "@/components/course/quiz-analytics
 
 export default function CourseMyResultSummaryLoading() {
   return (
-    <CourseRouteLoadingShell slimBar="back">
+    <CourseRouteLoadingShell>
       <QuizAnalyticsLoadingSkeleton announce={false} />
     </CourseRouteLoadingShell>
   );

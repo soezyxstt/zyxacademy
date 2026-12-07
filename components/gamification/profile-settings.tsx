@@ -19,7 +19,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 const profileFields = COSMETIC_FIELDS.filter(field => field.slot !== "pet_action" && field.slot !== "pet_suit");
 
-export function ProfileSettings({ initial, badges, rewards, name, image, academicForm, completeness }: { initial: StudentSocialSettings; badges: AchievementBadge[]; rewards: GamificationReward[]; name: string; image: string | null; academicForm?: ReactNode; completeness?: ReactNode }) {
+export function ProfileSettings({ initial, badges, rewards, name, image, academicForm, completeness, headerAction }: { initial: StudentSocialSettings; badges: AchievementBadge[]; rewards: GamificationReward[]; name: string; image: string | null; academicForm?: ReactNode; completeness?: ReactNode; headerAction?: ReactNode }) {
  const t = useTranslations("student"); const router = useRouter();
  const [settings, setSettings] = useState(initial);
  const [pending, start] = useTransition();
@@ -44,12 +44,12 @@ export function ProfileSettings({ initial, badges, rewards, name, image, academi
  const rewardOptions = (slot: CosmeticSlot) => [{ value: "none", label: t("profileCustomization.none") }, ...rewards.filter(item => item.owned && item.slot === slot).map(item => ({ value: item.id, label: cosmeticNameKeys[item.id] ? t(`gamificationUi.${cosmeticNameKeys[item.id]}`) : item.name }))];
 
  return <div className="space-y-(--group-gap)">
-  <div className="flex flex-wrap items-center justify-between gap-(--related-gap) border-b pb-(--group-gap)">
+  <div className="flex flex-wrap items-center justify-between gap-(--related-gap) border-b border-border/40 pb-3">
    <div className="flex min-w-0 items-center gap-(--related-gap)">
     <StudentAvatar name={settings.displayName || name} image={image} size={88} frameId={equipped.frame === "none" ? null : equipped.frame} themeId={equipped.theme} />
     <div className="min-w-0 space-y-1"><p className="break-words font-heading text-body-base font-bold">{settings.displayName || name}</p><p className="text-body-xs text-muted-foreground">{t("profileCustomization.photoSource")}</p></div>
    </div>
-   {completeness}
+   {(completeness || headerAction) && <div className="flex flex-wrap items-center justify-end gap-(--related-gap)">{completeness}{headerAction}</div>}
   </div>
   <Tabs defaultValue={academicForm ? "academic" : "privacy"} paramKey="section">
    <TabsList flush={false} aria-label={t("profile.editTitle")}>
@@ -67,7 +67,7 @@ export function ProfileSettings({ initial, badges, rewards, name, image, academi
       <div className="space-y-(--related-gap)">{(["showMajor", "showFaculty", "allowFollows", "leaderboardOptIn"] as const).map(key => <label key={key} className="flex items-center gap-2 text-body-sm"><Checkbox checked={settings[key]} onCheckedChange={checked => { setResult(null); setSettings({ ...settings, [key]: checked === true }); }} />{t(`profileCustomization.${key}`)}</label>)}<p className="text-body-xs text-muted-foreground">{t("profileCustomization.privacyEffect")}</p></div>
       <fieldset className="space-y-(--compact-gap)"><legend className="mb-2 text-body-sm font-semibold">{t("profileCustomization.featured")}</legend>{earned.length === 0 && <p className="text-body-xs text-muted-foreground">{t("profileCustomization.noBadges")}</p>}{earned.map(item => <label key={item.family} className="flex items-center gap-2 text-body-sm"><Checkbox checked={settings.featuredBadgeIds.includes(item.family)} disabled={!settings.featuredBadgeIds.includes(item.family) && settings.featuredBadgeIds.length >= 3} onCheckedChange={checked => { setResult(null); setSettings({ ...settings, featuredBadgeIds: checked ? [...settings.featuredBadgeIds, item.family] : settings.featuredBadgeIds.filter(id => id !== item.family) }); }} />{t(`profileCustomization.families.${item.family}`)}</label>)}</fieldset>
      </fieldset>
-     <div className="flex flex-wrap items-center gap-(--compact-gap) border-t pt-(--related-gap)"><Button type="submit" disabled={pending}>{pending ? t("profile.saving") : t("profileCustomization.savePrivacy")}</Button>{feedback("privacy")}</div>
+     <div className="flex flex-wrap items-center gap-(--compact-gap) border-t border-border/40 pt-(--related-gap)"><Button type="submit" disabled={pending}>{pending ? t("profile.saving") : t("profileCustomization.savePrivacy")}</Button>{feedback("privacy")}</div>
     </form>
    </TabsContent>
    <TabsContent value="appearance" forceMount className="data-[state=inactive]:hidden">
@@ -78,7 +78,7 @@ export function ProfileSettings({ initial, badges, rewards, name, image, academi
      </fieldset>
      <p className="text-body-xs text-muted-foreground">{t("profileCustomization.ownedOnly")}</p>
      {equipped.zyra_avatar !== "none" && <div className="flex justify-center"><ZyraMascot3D cosmeticId={equipped.zyra_avatar} size={240} /></div>}
-     <div className="flex flex-wrap items-center gap-(--compact-gap) border-t pt-(--related-gap)"><Button type="submit" disabled={pending}>{pending ? t("profile.saving") : t("profileCustomization.saveAppearance")}</Button>{feedback("appearance")}</div>
+     <div className="flex flex-wrap items-center gap-(--compact-gap) border-t border-border/40 pt-(--related-gap)"><Button type="submit" disabled={pending}>{pending ? t("profile.saving") : t("profileCustomization.saveAppearance")}</Button>{feedback("appearance")}</div>
     </form>
    </TabsContent>
   </Tabs>
