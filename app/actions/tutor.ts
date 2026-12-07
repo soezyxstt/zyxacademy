@@ -47,6 +47,7 @@ import {
   serializeTutorMessageSources,
 } from "@/lib/zyra/canvas";
 import { sanitizeAnswer } from "@/lib/tutor/answer-sanitizer";
+import { truncateMiddle } from "@/lib/text-truncate";
 
 /** Thrown when a signed-in user has no access to the requested course. */
 const NOT_ENROLLED = "NOT_ENROLLED";
@@ -501,7 +502,7 @@ export async function askTutorRagAction(
     user.id,
     courseId,
     sessionId,
-    normalizedQuestion.slice(0, 100) || "General Chat",
+    truncateMiddle(normalizedQuestion, 100) || "General Chat",
     { createNewWhenLatestNonEmpty: true, inlineConversationId },
   );
   const startTime = Date.now();

@@ -23,13 +23,13 @@ import {
   MoreVertical,
   Pencil,
   Plus,
-  Search,
   Trash2,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SearchBar } from "@/components/ui/search-bar";
 import {
@@ -273,21 +273,20 @@ function DocumentPreview({ material }: { material: CourseMaterial }) {
 
   return (
     <div className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden bg-muted/15 select-none sm:aspect-[4/3]">
-      {(!hasThumbnail || !imageLoaded) && (
-        <div
-          className={cn(
-            "absolute inset-0 z-0 flex items-center justify-center transition-opacity duration-200",
-            imageLoaded && "pointer-events-none opacity-0"
-          )}
-        >
-          <DocumentPlaceholder
-            kind={material.kind}
-            docCategory={material.docCategory}
-            subcategory={material.subcategory}
-            isLoading={hasThumbnail && !imageLoaded}
-          />
-        </div>
-      )}
+      <div
+        aria-hidden={imageLoaded || undefined}
+        className={cn(
+          "absolute inset-0 z-0 flex items-center justify-center transition-opacity duration-200",
+          imageLoaded && "pointer-events-none opacity-0"
+        )}
+      >
+        <DocumentPlaceholder
+          kind={material.kind}
+          docCategory={material.docCategory}
+          subcategory={material.subcategory}
+          isLoading={hasThumbnail && !imageLoaded}
+        />
+      </div>
 
       {hasThumbnail && (
         <div className="relative z-10 size-full p-2.5">
@@ -368,7 +367,7 @@ function FilterGroup({
               checked={selected.has(option.value)}
               onCheckedChange={() => onToggle(option.value)}
             />
-            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            <MiddleTruncate className="min-w-0 flex-1" text={option.label} />
             {typeof option.count === "number" ? (
               <span className="text-body-xs text-muted-foreground">{option.count}</span>
             ) : null}
@@ -470,11 +469,9 @@ export function DocumentListClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchExpanded, setSearchExpanded] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const searchTriggerRef = useRef<HTMLButtonElement>(null);
   const viewportMode = useViewportMode();
   const { isTopNavActive } = useMobileChrome();
   const delegateSearchToTopNav = viewportMode === "mobile" && isTopNavActive;
-  const isSearchOpen = !delegateSearchToTopNav && (searchExpanded || searchQuery.length > 0);
 
   useMobileTopNavSearch(
     delegateSearchToTopNav
@@ -511,17 +508,16 @@ export function DocumentListClient({
     }
   };
 
-  useEffect(() => {
-    if (searchExpanded) {
-      searchInputRef.current?.focus();
-    }
-  }, [searchExpanded]);
-
   const closeSearch = (restoreFocus = false) => {
     setSearchQuery("");
     setSearchExpanded(false);
     if (restoreFocus) {
-      requestAnimationFrame(() => searchTriggerRef.current?.focus());
+      requestAnimationFrame(() => {
+        const trigger = searchInputRef.current
+          ?.closest('[data-slot="search-bar"]')
+          ?.querySelector<HTMLButtonElement>("button[aria-expanded]");
+        trigger?.focus({ preventScroll: true });
+      });
     }
   };
 
@@ -651,74 +647,60 @@ export function DocumentListClient({
       {/* Unified Toolbar: SearchBar, Filter Popover, Grid/List Toggle */}
       <div className="group/document-toolbar flex flex-wrap items-center justify-end gap-2">
 
-        <div className="flex min-w-fit flex-1 items-center justify-end gap-1 group-has-[[data-search-expanded=true]]/document-toolbar:min-w-44">
-          {delegateSearchToTopNav ? null : isSearchOpen ? (
-            <div data-search-expanded="true" className="min-w-0 flex-1 max-w-sm">
-              <SearchBar
-                ref={searchInputRef}
-                size="sm"
-                variant="bordered"
-                mobileTopNav={false}
-                value={searchQuery}
-                onSearch={setSearchQuery}
-                onClear={() => closeSearch(true)}
-                onBlur={(event) => {
-                  if (!searchQuery.trim() && !event.currentTarget.parentElement?.contains(event.relatedTarget as Node | null)) {
-                    setSearchExpanded(false);
-                  }
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    event.stopPropagation();
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+          {delegateSearchToTopNav ? null : (
+            <SearchBar
+              ref={searchInputRef}
+              size="sm"
+              variant="bordered"
+              collapsible
+              expanded={searchExpanded}
+              onExpandedChange={setSearchExpanded}
+              containerClassName="max-w-sm"
+              mobileTopNav={false}
+              value={searchQuery}
+              onSearch={setSearchQuery}
+              onClear={() => closeSearch(true)}
+              onBlur={(event) => {
+                if (!searchQuery.trim() && !event.currentTarget.parentElement?.contains(event.relatedTarget as Node | null)) {
+                  setSearchExpanded(false);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (searchExpanded || searchQuery.length > 0) {
                     closeSearch(true);
                   }
-                }}
-                rightSection={
-                  searchQuery.length === 0 ? (
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            data-search-close=""
-                            aria-label={tSearch("closeSearch")}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => closeSearch(true)}
-                          >
-                            <X aria-hidden />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{tSearch("closeSearch")}</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  ) : undefined
                 }
-                aria-label={searchLabel}
-                placeholder={searchLabel}
-              />
-            </div>
-          ) : (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    ref={searchTriggerRef}
-                    type="button"
-                    variant="ghost"
-                    size="icon-lg"
-                    aria-label={searchLabel}
-                    aria-expanded={false}
-                    onClick={() => setSearchExpanded(true)}
-                  >
-                    <Search aria-hidden />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{searchLabel}</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+              }}
+              rightSection={
+                searchQuery.length === 0 && searchExpanded ? (
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          tabIndex={searchExpanded ? 0 : -1}
+                          data-search-close=""
+                          aria-label={tSearch("closeSearch")}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => closeSearch(true)}
+                        >
+                          <X aria-hidden />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>{tSearch("closeSearch")}</TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                ) : undefined
+              }
+              aria-label={searchLabel}
+              placeholder={searchLabel}
+            />
           )}
 
           {/* Filter Popover */}
@@ -994,12 +976,13 @@ export function DocumentListClient({
                     </div>
                   )}
                   </div>
-                  <p
-                    className="mt-1 line-clamp-3 break-words text-body-sm font-medium leading-tight text-foreground group-hover:text-primary"
+                  <MiddleTruncate
+                    as="p"
+                    text={cleanTitle}
+                    lines={3}
                     title={material.title}
-                  >
-                    {cleanTitle}
-                  </p>
+                    className="mt-1 break-words text-body-sm font-medium leading-tight text-foreground group-hover:text-primary"
+                  />
                 </div>
 
                 {/* Body (Preview or Placeholder) */}

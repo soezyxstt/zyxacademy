@@ -6,6 +6,7 @@ import { useTranslations } from "@/lib/i18n/client";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -703,9 +704,7 @@ export function MaterialsTab({
                     return (
                       <tr key={m.id} className="hover:bg-muted/20 transition-colors">
                         <td className="px-3 py-2.5 font-semibold text-foreground max-w-xs">
-                          <span className="truncate block" title={m.title}>
-                            {m.title}
-                          </span>
+                          <MiddleTruncate text={m.title} className="flex" />
                         </td>
                         <td className="px-3 py-2.5">
                           <Badge

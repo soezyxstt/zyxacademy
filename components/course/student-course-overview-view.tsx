@@ -19,6 +19,7 @@ import { CoursePageShell } from "@/components/course/course-page-shell";
 import { EnrollmentForm } from "@/components/enrollment-form";
 import { Reveal } from "@/components/ui/reveal";
 import { TranslatedText } from "@/components/i18n/translated-text";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 export function StudentCourseOverviewView({ href = (path: string) => path, course, hasFullContentAccess, highlights, chapterOutline }: { href?: (path: string) => string;
   course: { id: string; title: string; description: string | null; pricing?: CoursePricing };
@@ -31,55 +32,55 @@ export function StudentCourseOverviewView({ href = (path: string) => path, cours
       id: "video",
       href: href(`/courses/${course.id}/video`),
       icon: Video,
-      label: <TranslatedText namespace="student.navigation" messageKey="video" />,
+      label: <TranslatedText namespace="student.navigation" messageKey="video" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "flashcard",
       href: href(`/courses/${course.id}/flashcard`),
       icon: Layers,
-      label: <TranslatedText namespace="student.navigation" messageKey="flashcard" />,
+      label: <TranslatedText namespace="student.navigation" messageKey="flashcard" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "tryout",
       href: href(`/courses/${course.id}/tryout`),
       icon: ClipboardList,
-      label: <TranslatedText namespace="student.navigation" messageKey="tryout" />,
+      label: <TranslatedText namespace="student.navigation" messageKey="tryout" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "path",
       href: href(`/courses/${course.id}/path`),
       icon: Compass,
-      label: <TranslatedText namespace="student.mobile" messageKey="studyPathShort" />,
+      label: <TranslatedText namespace="student.mobile" messageKey="studyPathShort" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "mastery",
       href: href(`/courses/${course.id}/mastery`),
       icon: Target,
-      label: <TranslatedText namespace="student.navigation" messageKey="mastery" />,
+      label: <TranslatedText namespace="student.navigation" messageKey="mastery" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "progress",
       href: href(`/courses/${course.id}/progress`),
       icon: TrendingUp,
-      label: <TranslatedText namespace="student.navigation" messageKey="progress" />,
+      label: <TranslatedText namespace="student.navigation" messageKey="progress" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "leaderboard",
       href: href(`/courses/${course.id}/leaderboard`),
       icon: Trophy,
-      label: <TranslatedText namespace="student.navigation" messageKey="leaderboard" />,
+      label: <TranslatedText namespace="student.navigation" messageKey="leaderboard" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "results",
       href: href(`/courses/${course.id}/my-results`),
       icon: Award,
-      label: <TranslatedText namespace="student.mobile" messageKey="examResultsShort" />,
+      label: <TranslatedText namespace="student.mobile" messageKey="examResultsShort" as="middle-truncate" className="min-w-0 flex-1" />,
     },
     {
       id: "playground",
       href: href(`/courses/${course.id}/playground`),
       icon: Terminal,
-      label: "Playground",
+      label: <MiddleTruncate text="Playground" className="min-w-0 flex-1" />,
     },
   ];
 
@@ -114,7 +115,7 @@ export function StudentCourseOverviewView({ href = (path: string) => path, cours
                     <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/80 text-muted-foreground">
                       <Icon className="size-3.5" aria-hidden="true" />
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                    {item.label}
                   </Link>
                 );
               })}

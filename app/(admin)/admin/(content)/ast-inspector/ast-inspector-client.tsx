@@ -27,6 +27,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useTranslations } from "@/lib/i18n/client";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 
 // Demos
 import { DEMO_TEMPLATES } from "@/packages/native-parity/operations/evaluation-ast-templates";
@@ -38,9 +40,10 @@ export function ASTInspectorClient() {
   const [activeTab, setActiveTab] = useUrlTab("tab", "preview");
   const [expandedBlocks, setExpandedBlocks] = useState<Record<string, boolean>>({});
 
-  const handleCompile = () => {
+  const handleCompile = (sourceMarkdown?: string) => {
+    const source = sourceMarkdown ?? markdown;
     try {
-      const res = compileMarkdown(markdown, "chapter-debug", "course-debug");
+      const res = compileMarkdown(source, "chapter-debug", "course-debug");
       setResult(res);
     } catch (err: any) {
       console.error(err);
@@ -85,7 +88,7 @@ export function ASTInspectorClient() {
           if (imported.compilerResult) {
             setResult(imported.compilerResult);
           } else {
-            handleCompile();
+            handleCompile(imported.markdown);
           }
         } else if (imported.blocks) {
           // It's a raw AST
@@ -262,7 +265,7 @@ export function ASTInspectorClient() {
 
               <Button size="sm"
                 type="button"
-                onClick={handleCompile}
+                onClick={() => handleCompile()}
                 className="ms-auto min-h-9"
               >
                 <Play className="size-3" />
@@ -325,6 +328,7 @@ export function ASTInspectorClient() {
                       const isCanonical = ![
                         "p", "h", "list", "blockquote", "table", "code", "hr"
                       ].includes(block.type);
+                      const summary = getBlockSummary(block);
 
                       return (
                         <div
@@ -335,7 +339,7 @@ export function ASTInspectorClient() {
                             onClick={() => toggleBlock(block.id)}
                             className="flex items-center justify-between px-4 py-3 hover:bg-muted/30 cursor-pointer select-none"
                           >
-                            <div className="flex items-center gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
                               <span className="font-mono text-body-xs text-muted-foreground w-8">
                                 [{block.globalOrderIndex}]
                               </span>
@@ -347,11 +351,15 @@ export function ASTInspectorClient() {
                               )}>
                                 {block.type}
                               </span>
-                              <span className="text-body-sm font-semibold text-foreground truncate max-w-md">
-                                <MathText as="span">{getBlockSummary(block)}</MathText>
-                              </span>
+                              {canUseMiddleTruncate(summary) ? (
+                                <MiddleTruncate text={summary} className="text-body-sm font-semibold text-foreground max-w-md" />
+                              ) : (
+                                <span className="text-body-sm font-semibold text-foreground truncate max-w-md">
+                                  <MathText as="span">{summary}</MathText>
+                                </span>
+                              )}
                             </div>
-                            <span className="text-body-xs text-muted-foreground">
+                            <span className="shrink-0 text-body-xs text-muted-foreground">
                               {isExpanded ? t("astInspectorUI.hide") : t("astInspectorUI.showJson")}
                             </span>
                           </div>

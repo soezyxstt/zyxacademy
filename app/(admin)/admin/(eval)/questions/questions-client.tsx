@@ -155,9 +155,15 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     window.addEventListener("popstate", restore);
     return () => { cancelSearch(); window.removeEventListener("popstate", restore); };
   }, []);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [allMatchingIds, setAllMatchingIds] = useState<string[] | null>(null);
+  const [bulkConfirmStatus, setBulkConfirmStatus] = useState<ReviewStatus | null>(null);
   const navigate = (changes: Partial<QuestionQuery>, resetPage = true, delayed = false) => {
     cancelSearch();
     setDraft(coordinator.current.change(changes, resetPage));
+    setSelected(new Set());
+    setAllMatchingIds(null);
+    setBulkConfirmStatus(null);
     if (delayed) debounce.current = setTimeout(pushIntent, 300);
     else pushIntent();
   };
@@ -173,7 +179,6 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const setFilterOrigin = (value: QuestionQuery["origin"]) => navigate({ origin: value });
   const setFilterQuestionType = (value: QuestionQuery["type"]) => navigate({ type: value });
   const setFilterDifficulty = (value: QuestionQuery["difficulty"]) => navigate({ difficulty: value });
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [updating, setUpdating] = useState(false);
   const [localQuestions, setLocalQuestions] = useState(() => questions.filter((question) => question.origin !== "historical_reference"));
 
@@ -229,11 +234,11 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const paginatedQuestions = localQuestions;
-  const [allMatchingIds, setAllMatchingIds] = useState<string[] | null>(null);
   const filterKey = JSON.stringify({ ...query, page: 1 });
   const filterKeyRef = useRef(filterKey);
   filterKeyRef.current = filterKey;
   useEffect(() => { setAllMatchingIds(null); }, [filterKey, total]);
+  useEffect(() => { setSelected(new Set()); setBulkConfirmStatus(null); }, [filterKey, query.page]);
   const allSelected = allMatchingIds !== null
     ? allMatchingIds.length > 0 && allMatchingIds.every((id) => selected.has(id))
     : total > 0 && total === localQuestions.length && localQuestions.every((question) => selected.has(question.id));
@@ -275,7 +280,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     }
   }
 
-  async function bulkUpdate(status: ReviewStatus) {
+  function bulkUpdate(status: ReviewStatus) {
     if (selected.size === 0) {
       toast.error(t("selectAtLeastOne"));
       return;
@@ -284,12 +289,23 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       toast.error(t("historicalReviewTabOnly"));
       return;
     }
+    setBulkConfirmStatus(status);
+  }
+
+  async function executeBulkUpdate() {
+    const status = bulkConfirmStatus;
+    if (!status || selected.size === 0) {
+      setBulkConfirmStatus(null);
+      return;
+    }
+    const ids = [...selected];
+    const selectedIds = new Set(ids);
     setUpdating(true);
     try {
       const res = await fetch("/api/admin/questions", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: [...selected], reviewStatus: status }),
+        body: JSON.stringify({ ids, reviewStatus: status }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -298,12 +314,14 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       }
       toast.success(t("updatedCount", { count: data.updated, status: t(status) }));
       setLocalQuestions((prev) =>
-        prev.map((q) => (selected.has(q.id) ? { ...q, reviewStatus: status } : q)),
+        prev.map((q) => (selectedIds.has(q.id) ? { ...q, reviewStatus: status } : q)),
       );
       setSelected(new Set());
+      setAllMatchingIds(null);
       router.refresh();
     } finally {
       setUpdating(false);
+      setBulkConfirmStatus(null);
     }
   }
 
@@ -1351,6 +1369,20 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
           )}
         </DialogContent>
       </Dialog>
+
+      {/* BULK UPDATE CONFIRM DIALOG */}
+      <AdminConfirmDialog
+        open={bulkConfirmStatus !== null}
+        onOpenChange={(open) => {
+          if (!open) setBulkConfirmStatus(null);
+        }}
+        title={bulkConfirmStatus ? t(`bulkReviewAction.${bulkConfirmStatus}`) : ""}
+        description={`${selected.size} ${t("selectedCountLabel")}`}
+        confirmLabel={bulkConfirmStatus ? t(`bulkReviewAction.${bulkConfirmStatus}`) : undefined}
+        destructive={bulkConfirmStatus === "retired"}
+        loading={updating}
+        onConfirm={executeBulkUpdate}
+      />
 
       {/* DELETE DIALOG */}
       <AdminConfirmDialog

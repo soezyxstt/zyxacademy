@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils";
 import { MathText } from "@/components/course/math-text";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -171,7 +172,7 @@ export function PublicFormViewer({
     if (activeFocusRef.current) {
       const el = activeFocusRef.current;
       try {
-        el.focus();
+        el.focus({ preventScroll: true });
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
           if (typeof el.value === "string") {
             const len = el.value.length;
@@ -192,7 +193,7 @@ export function PublicFormViewer({
       activeFocusRef.current = el;
       requestAnimationFrame(() => {
         try {
-          el.focus();
+          el.focus({ preventScroll: true });
         } catch {
           // Ignore
         }
@@ -852,9 +853,7 @@ export function PublicFormViewer({
           />
         </div>
         <div className="mx-auto flex min-h-11 max-w-2xl items-center justify-between gap-3 px-(--page-gutter) text-body-xs font-semibold text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-            {form.title}
-          </span>
+          <MiddleTruncate text={form.title} className="min-w-0 flex-1 font-medium text-foreground" />
           <div className="flex items-center gap-2 shrink-0">
             {currentStep?.kind === "page" && <span>{t("publicForm.sectionProgress", { current: stepIndex + 1, total: steps.length })}</span>}
             {currentStep?.kind === "question" && (

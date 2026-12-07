@@ -8,6 +8,7 @@ import { useTranslations } from "@/lib/i18n/client";
 import { useLocale } from "next-intl";
 import { explainBundleError } from "@/lib/bundle/admin-errors";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -265,6 +266,7 @@ export function BatchUploadDialog({
   const completedUploadsRef = useRef<Array<{ doc: StagedBatchDocument; key: string }>>([]);
   const docsRef = useRef<StagedBatchDocument[]>([]);
   const selectionRef = useRef<Set<string>>(new Set());
+  const previewRef = useRef<PreviewState | null>(null);
 
   const sortedChapters = useMemo(
     () => [...chapters].sort((a, b) => a.orderIndex - b.orderIndex),
@@ -285,7 +287,16 @@ export function BatchUploadDialog({
     selectionRef.current = selection;
   }, [selection]);
 
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
+
   const resetAll = useCallback(() => {
+    if (previewRef.current) {
+      URL.revokeObjectURL(previewRef.current.url);
+      previewRef.current = null;
+    }
+    setPreview(null);
     setStep("category");
     setViewMode("kanban");
     setDocs([]);
@@ -441,6 +452,7 @@ export function BatchUploadDialog({
 
   const runHashAndDedup = useCallback(
     async (staged: StagedBatchDocument[]) => {
+      const stagedIdSet = new Set(staged.map((doc) => doc.id));
       setIngestPhase("hashing");
       const hashedChecksums = new Set<string>();
       await runWithConcurrency(staged, 3, async (doc) => {
@@ -479,6 +491,7 @@ export function BatchUploadDialog({
       setIngestPhase("idle");
       setDocs((prev) =>
         prev.map((d) => {
+          if (!stagedIdSet.has(d.id)) return d;
           if (d.status !== "hashing") return d;
           const dup = d.checksum ? serverDuplicates[d.checksum] : undefined;
           return {
@@ -533,13 +546,14 @@ export function BatchUploadDialog({
   const handleInputFiles = useCallback(
     async (fileList: FileList | null) => {
       if (!fileList || !fileList.length) return;
+      if (uploadRunning || ingestPhase !== "idle") return;
       const entries: IngestEntry[] = Array.from(fileList).map((file) => ({
         file,
         path: file.webkitRelativePath || file.name,
       }));
       await addStagedFiles(entries);
     },
-    [addStagedFiles]
+    [addStagedFiles, ingestPhase, uploadRunning]
   );
 
   const handleDrop = useCallback(
@@ -700,9 +714,11 @@ export function BatchUploadDialog({
 
   const openPreview = useCallback((doc: StagedBatchDocument) => {
     if (!doc.file) return;
-    if (preview) URL.revokeObjectURL(preview.url);
-    setPreview({ url: URL.createObjectURL(doc.file), name: doc.originalName });
-  }, [preview]);
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current.url);
+    const nextPreview: PreviewState = { url: URL.createObjectURL(doc.file), name: doc.originalName };
+    previewRef.current = nextPreview;
+    setPreview(nextPreview);
+  }, []);
 
   const handleCardKeyDown = useCallback(
     (event: React.KeyboardEvent, doc: StagedBatchDocument) => {
@@ -1026,6 +1042,7 @@ export function BatchUploadDialog({
   );
 
   const hashingCount = docs.filter((d) => d.status === "hashing").length;
+  const isDropzoneBusy = uploadRunning || ingestPhase !== "idle";
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -1085,9 +1102,14 @@ export function BatchUploadDialog({
               {/* Dropzone with enhanced contrast */}
               <div
                 role="button"
-                tabIndex={0}
-                onClick={() => filesInputRef.current?.click()}
+                aria-disabled={isDropzoneBusy || undefined}
+                tabIndex={isDropzoneBusy ? -1 : 0}
+                onClick={() => {
+                  if (isDropzoneBusy) return;
+                  filesInputRef.current?.click();
+                }}
                 onKeyDown={(e) => {
+                  if (isDropzoneBusy) return;
                   if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                     e.preventDefault();
                     filesInputRef.current?.click();
@@ -1099,10 +1121,14 @@ export function BatchUploadDialog({
                 }}
                 onDragLeave={() => setDragActive(false)}
                 onDrop={handleDrop}
-                className={`relative overflow-hidden flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  dragActive
+                className={`relative overflow-hidden flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  isDropzoneBusy ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+                } ${
+                  dragActive && !isDropzoneBusy
                     ? "border-brand-primary bg-brand-primary/10 ring-2 ring-brand-primary/30"
-                    : "border-border/80 bg-muted/20 hover:bg-muted/40 hover:border-brand-primary/50"
+                    : isDropzoneBusy
+                      ? "border-border/80 bg-muted/20"
+                      : "border-border/80 bg-muted/20 hover:bg-muted/40 hover:border-brand-primary/50"
                 }`}
               >
                 <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary border border-primary/20">
@@ -1122,6 +1148,7 @@ export function BatchUploadDialog({
                     variant="outline"
                     size="sm"
                     className="h-8 rounded-lg text-body-sm bg-card hover:bg-muted/60"
+                    disabled={isDropzoneBusy}
                     onClick={() => filesInputRef.current?.click()}
                   >
                     <FileText className="size-3.5 mr-1" />
@@ -1132,6 +1159,7 @@ export function BatchUploadDialog({
                     variant="outline"
                     size="sm"
                     className="h-8 rounded-lg text-body-sm bg-card hover:bg-muted/60"
+                    disabled={isDropzoneBusy}
                     onClick={() => folderInputRef.current?.click()}
                   >
                     <FolderOpen className="size-3.5 mr-1" />
@@ -1613,9 +1641,7 @@ export function BatchUploadDialog({
                               <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-brand-primary/15 text-brand-primary border border-brand-primary/30 shrink-0">
                                 B{ch.orderIndex}
                               </span>
-                              <span className="font-heading text-body-sm font-bold text-foreground truncate" title={t("documents.batch.chapterWithTitle", { number: ch.orderIndex, title: ch.title })}>
-                                {ch.title}
-                              </span>
+                              <MiddleTruncate text={ch.title} title={t("documents.batch.chapterWithTitle", { number: ch.orderIndex, title: ch.title })} className="font-heading text-body-sm font-bold text-foreground" />
                             </div>
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-muted/60 text-muted-foreground border border-border shrink-0">
                               {chapterDocs.length}
@@ -1699,6 +1725,7 @@ export function BatchUploadDialog({
           onOpenChange={(next) => {
             if (!next && preview) {
               URL.revokeObjectURL(preview.url);
+              previewRef.current = null;
               setPreview(null);
             }
           }}
@@ -1787,12 +1814,11 @@ function StagedCard({
           className="shrink-0"
         />
         <GripVertical className="size-3 shrink-0 text-muted-foreground/60 cursor-grab" />
-        <span
-          className="min-w-0 flex-1 truncate font-mono text-body-xs font-semibold text-foreground"
+        <MiddleTruncate
+          text={doc.generatedName}
           title={t("documents.batch.fileNameTitle", { target: doc.generatedName, original: doc.originalName })}
-        >
-          {doc.generatedName}
-        </span>
+          className="min-w-0 flex-1 font-mono text-body-xs font-semibold text-foreground"
+        />
         <span className="shrink-0 font-mono text-[10px] text-muted-foreground font-medium">{formatBytes(doc.size, locale)}</span>
         <Button
           type="button"
@@ -2000,13 +2026,9 @@ function ChapterKanbanCard({
         />
         <GripVertical className="size-3 shrink-0 text-muted-foreground/60 mt-0.5 cursor-grab" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-body-xs font-semibold text-foreground" title={doc.generatedName}>
-            {doc.generatedName}
-          </p>
+          <MiddleTruncate as="p" text={doc.generatedName} className="font-mono text-body-xs font-semibold text-foreground" />
           {doc.title && (
-            <p className="truncate text-[10px] text-muted-foreground" title={doc.title}>
-              {doc.title}
-            </p>
+            <MiddleTruncate as="p" text={doc.title} className="text-[10px] text-muted-foreground" />
           )}
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold border capitalize ${catTheme.badgeBg}`}>
@@ -2261,9 +2283,7 @@ function ChapterTableView({
                   />
                 </td>
                 <td className="px-3.5 py-2.5 max-w-[260px]">
-                  <p className="truncate font-mono text-body-xs font-semibold text-foreground" title={doc.generatedName}>
-                    {doc.generatedName}
-                  </p>
+                  <MiddleTruncate as="p" text={doc.generatedName} className="font-mono text-body-xs font-semibold text-foreground" />
                   <p className="truncate text-[10px] text-muted-foreground mt-0.5" title={t("documents.batch.fileNameTitle", { target: doc.title, original: doc.originalName })}>
                     {doc.title ? `${doc.title} (${doc.originalName})` : doc.originalName}
                   </p>

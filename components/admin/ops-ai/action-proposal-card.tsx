@@ -18,9 +18,9 @@ import {
   XCircle,
   Copy,
   Check,
-  ChevronDown,
   ChevronRight,
 } from "lucide-react";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { toast } from "@/components/ui/toast";
 import { hapticError, hapticMedium, hapticSuccess } from "@/lib/native/haptics";
 import { cn } from "@/lib/utils";
@@ -616,11 +616,13 @@ export function ActionProposalCard({
                 aria-expanded={showRawJson}
                 className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-body-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
               >
-                {showRawJson ? (
-                  <ChevronDown className="size-3.5" aria-hidden="true" />
-                ) : (
-                  <ChevronRight className="size-3.5" aria-hidden="true" />
-                )}
+                <ChevronRight
+                  className={cn(
+                    "size-3.5 transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+                    showRawJson && "rotate-90"
+                  )}
+                  aria-hidden="true"
+                />
                 <span>{t("details")}</span>
               </SdkButton>
 
@@ -671,8 +673,10 @@ export function ActionProposalCard({
       )}
 
       {/* Collapsible Raw JSON Payload */}
-      {showRawJson && rawJsonBlocks.length > 0 && (
-        <div className="space-y-1.5 pt-0.5">
+      {rawJsonBlocks.length > 0 && (
+        <Collapsible open={showRawJson}>
+          <CollapsibleContent>
+            <div className="space-y-1.5 pt-0.5">
           {rawJsonBlocks.map((block, idx) => (
             <div key={`${block.label}-${idx}`} className="space-y-1">
               {rawJsonBlocks.length > 1 && (
@@ -688,7 +692,9 @@ export function ActionProposalCard({
               </pre>
             </div>
           ))}
-        </div>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </div>
   );

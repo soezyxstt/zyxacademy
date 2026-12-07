@@ -7,7 +7,7 @@
  * Uses React's useActionState for progressive-enhancement form submission.
  */
 
-import { useActionState, useState, useEffect } from "react";
+import { useActionState, useState, useEffect, useRef } from "react";
 import { sendBroadcastAction, type BroadcastFormState } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,23 +42,57 @@ export function NotificationBroadcastForm({ courses }: Props) {
  // Controlled fields for live preview
  const [title, setTitle] = useState("");
  const [body, setBody] = useState("");
+ const [link, setLink] = useState("");
  const [target, setTarget] = useState("all");
  const [targetId, setTargetId] = useState("");
 
+ const formRef = useRef<HTMLFormElement>(null);
+ const handledStateRef = useRef<BroadcastFormState | null>(null);
+ const lastSubmittedRef = useRef("");
+ // Fingerprint of the content that was partially delivered. Submit stays
+ // blocked while the fields still match it, so an unchanged resend cannot
+ // duplicate the push to recipients who already received it. Editing any
+ // field changes the fingerprint and re-enables submit.
+ const [partialFingerprint, setPartialFingerprint] = useState<string | null>(null);
+ const [partialSentCount, setPartialSentCount] = useState(0);
+
+ const currentFingerprint = JSON.stringify({ title, body, link, target, targetId });
+ const isPartialBlocked = partialFingerprint !== null && partialFingerprint === currentFingerprint;
+
  // Toast feedback on result
  useEffect(() => {
+ if (handledStateRef.current === state) return;
+ handledStateRef.current = state;
  if (state.success) {
  toast.success(
  t("notificationUI.sentTo", { count: state.result?.succeeded ?? 0 }),
  { description: t("notificationUI.failedTokens", { count: state.result?.failedCount ?? 0 }) }
  );
+ // Clear the broadcast so another submit cannot resend the same message.
+ setTitle("");
+ setBody("");
+ setLink("");
+ setTargetId("");
+ formRef.current?.reset();
  } else if (state.error) {
  toast.error(t("notificationUI.sendFailure"));
+ const sentCount = state.sentCount ?? state.result?.succeeded ?? 0;
+ if (state.partial || sentCount > 0) {
+ setPartialFingerprint(lastSubmittedRef.current || currentFingerprint);
+ setPartialSentCount(sentCount);
  }
- }, [state, t]);
+ }
+ }, [state, t, currentFingerprint]);
 
  return (
- <form action={formAction} className="space-y-3">
+ <form
+ ref={formRef}
+ action={formAction}
+ onSubmit={() => {
+ lastSubmittedRef.current = currentFingerprint;
+ }}
+ className="space-y-3"
+ >
  {/* Hidden target fields (controlled by Select components) */}
  <input type="hidden" name="target" value={target} />
  <input type="hidden" name="targetId" value={targetId} />
@@ -159,6 +193,8 @@ export function NotificationBroadcastForm({ courses }: Props) {
  id="notif-link"
  name="link"
  type="text"
+ value={link}
+ onChange={(e) => setLink(e.target.value)}
  placeholder={t("notificationUI.linkPlaceholder")}
  className="rounded-md"
  />
@@ -208,9 +244,23 @@ export function NotificationBroadcastForm({ courses }: Props) {
  </div>
  )}
 
+ {isPartialBlocked && (
+ <div className="flex items-center gap-2 rounded-md border border-status-warning/30 bg-status-warning/8 px-4 py-3">
+ <AlertCircle className="size-4 text-status-warning shrink-0" />
+ <p className="text-body-sm text-status-warning">
+ {t("notificationUI.partial")}: {t("notificationUI.sentTo", { count: partialSentCount })}
+ {(state.result?.failedCount ?? 0) > 0 && (
+ <span className="text-muted-foreground ml-1">
+ {t("notificationUI.failedTokens", { count: state.result?.failedCount ?? 0 })}
+ </span>
+ )}
+ </p>
+ </div>
+ )}
+
  <Button
  type="submit"
- disabled={!title || !body}
+ disabled={!title || !body || isPartialBlocked}
  isLoading={isPending}
  className="gap-2 rounded-lg"
  id="send-notification-btn"

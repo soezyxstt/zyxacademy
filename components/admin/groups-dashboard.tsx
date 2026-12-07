@@ -18,6 +18,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -1019,7 +1020,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                         }}
                         className="shrink-0"
                       />
-                      <span className="truncate">{c.title}</span>
+                      <MiddleTruncate text={c.title} className="min-w-0 flex-1" />
                     </label>
                   );
                 })}
@@ -1226,7 +1227,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                         }}
                         className="shrink-0"
                       />
-                      <span className="truncate">{c.title}</span>
+                      <MiddleTruncate text={c.title} className="min-w-0 flex-1" />
                     </label>
                   );
                 })}
@@ -1378,6 +1379,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                   </label>
                   <SearchBar
                     size="sm"
+                    expandable={false}
                     id="group-member-search"
                     placeholder={translate("groupsUI.studentSearchPlaceholder")}
                     value={memberSearchQuery}

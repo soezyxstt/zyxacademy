@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   CheckCircle2,
@@ -191,8 +191,16 @@ export function SessionDetailDrawer({
   const [moveStart, setMoveStart] = useState("");
   const [moveEnd, setMoveEnd] = useState("");
 
+  const lastBookingIdRef = useRef<string | null>(null);
+
   useEffect(() => {
     setResources({ pre: resourcesFor(booking, "pre"), post: resourcesFor(booking, "post") });
+  }, [booking]);
+
+  useEffect(() => {
+    const bookingId = booking?.id ?? null;
+    if (lastBookingIdRef.current === bookingId) return;
+    lastBookingIdRef.current = bookingId;
     setMoveDate(booking?.sessionDate || ""); setMoveStart(booking?.startTime || ""); setMoveEnd(booking?.endTime || "");
     setTopic(booking?.topic || "");
     setStudentNote(booking?.preSessionNotes || "");

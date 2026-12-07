@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ContinueReadingData } from "@/types/course-learning";
 import { studentSectionClass } from "@/components/course/course-surfaces";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { MathText } from "@/components/course/math-text";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
 
@@ -54,6 +56,8 @@ export function ContinueReadingCard({
   }
 
   const isEmpty = !data;
+  const chapterTitle = data?.chapterTitle || t("course.continueReading.startOfMaterial");
+  const lastSectionText = `${t("course.continueReading.lastSection")} ${chapterTitle}`;
 
   return (
     <div className={cn(studentSectionClass(), "flex flex-col justify-between gap-3")}>
@@ -66,12 +70,24 @@ export function ContinueReadingCard({
         {!isEmpty ? (
           <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
             <div>
-              <p className="text-body-sm font-semibold text-foreground truncate" title={data.materialTitle}>
-                <MathText as="span">{data.materialTitle}</MathText>
-              </p>
-              <p className="text-body-xs text-muted-foreground mt-0.5 truncate" title={data.chapterTitle}>
-                {t("course.continueReading.lastSection")} <MathText as="span">{data.chapterTitle || t("course.continueReading.startOfMaterial")}</MathText>
-              </p>
+              {canUseMiddleTruncate(data.materialTitle) ? (
+                <MiddleTruncate as="p" text={data.materialTitle} className="text-body-sm font-semibold text-foreground" />
+              ) : (
+                <p className="text-body-sm font-semibold text-foreground truncate" title={data.materialTitle}>
+                  <MathText as="span">{data.materialTitle}</MathText>
+                </p>
+              )}
+              {canUseMiddleTruncate(lastSectionText) ? (
+                <MiddleTruncate
+                  as="p"
+                  text={lastSectionText}
+                  className="text-body-xs text-muted-foreground mt-0.5"
+                />
+              ) : (
+                <p className="text-body-xs text-muted-foreground mt-0.5 truncate" title={lastSectionText}>
+                  {t("course.continueReading.lastSection")} <MathText as="span">{chapterTitle}</MathText>
+                </p>
+              )}
             </div>
             <div className="space-y-1">
               <div className="h-1.5 w-full overflow-hidden rounded bg-muted" role="progressbar" aria-valuenow={data.completionPercent} aria-valuemin={0} aria-valuemax={100}>

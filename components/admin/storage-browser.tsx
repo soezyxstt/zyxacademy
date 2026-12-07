@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { DocumentViewer } from "@/components/admin/document-viewer";
 import { flattenTree, FolderPicker, type FlatFolder } from "@/components/admin/folder-picker";
@@ -138,7 +139,7 @@ function TreeItem({
           <span className="w-4 shrink-0" aria-hidden />
         )}
         <Folder className={cn("size-4 shrink-0", isCurrent ? "text-brand-primary" : "text-muted-foreground")} aria-hidden />
-        <span className="truncate">{label}</span>
+        <MiddleTruncate text={label} className="min-w-0 flex-1" />
       </div>
       {hasChildren && isOpen && (
         <div className="ml-3">
@@ -216,22 +217,44 @@ export function StorageBrowser() {
   const [mediaFolders, setMediaFolders] = useState<FlatFolder[]>([]);
   const [bulkCopyOpen, setBulkCopyOpen] = useState(false);
   const [bulkCopyFolder, setBulkCopyFolder] = useState("");
+  const loadSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async (target: string) => {
+    const seq = ++loadSeqRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/media/storage?folder=${encodeURIComponent(target)}`, { cache: "no-store" });
+      const res = await fetch(`/api/admin/media/storage?folder=${encodeURIComponent(target)}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (seq !== loadSeqRef.current) return;
       if (!res.ok) throw new Error(tRef.current("storage.loadError"));
       setData(body as unknown as MediaListing);
       setFolder(target);
       setSelected([]);
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setError(tRef.current("storage.loadError"));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        if (loadAbortRef.current === controller) loadAbortRef.current = null;
+        setLoading(false);
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      loadSeqRef.current += 1;
+      loadAbortRef.current?.abort();
+      loadAbortRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -394,11 +417,11 @@ export function StorageBrowser() {
               type="button"
               onClick={() => !last && navigate(path)}
               className={cn(
-                "max-w-[180px] cursor-pointer truncate font-medium transition-colors",
+                "max-w-[180px] min-w-0 cursor-pointer font-medium transition-colors",
                 last ? "text-foreground" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {label}
+              <MiddleTruncate text={label} />
             </button>
           </Fragment>
         );
@@ -490,7 +513,7 @@ export function StorageBrowser() {
             )}
           >
             <FolderOpen className={cn("size-4 shrink-0", !folder ? "text-brand-primary" : "text-muted-foreground")} aria-hidden />
-            <span className="truncate">{t("storage.title")}</span>
+            <MiddleTruncate text={t("storage.title")} className="min-w-0 flex-1" />
           </button>
           <div className="mt-1">
             {(data?.tree ?? []).map((f) => (
@@ -580,7 +603,7 @@ export function StorageBrowser() {
                         </PopoverContent>
                       </Popover>
                     </div>
-                    <p className="mt-2 line-clamp-2 text-body-sm font-medium leading-snug text-foreground">{domainLabel(f.name)}</p>
+                    <MiddleTruncate as="p" lines={2} text={domainLabel(f.name)} className="mt-2 text-body-sm font-medium leading-snug text-foreground" />
                     <p className="text-muted-foreground mt-1 text-body-xs">{t("media.folder")}</p>
                   </div>
                 );
@@ -638,7 +661,7 @@ export function StorageBrowser() {
                         </PopoverContent>
                       </Popover>
                     </div>
-                    <p className="mt-2 line-clamp-2 text-body-sm font-medium leading-snug text-foreground">{file.name}</p>
+                    <MiddleTruncate as="p" lines={2} text={file.name} className="mt-2 text-body-sm font-medium leading-snug text-foreground" />
                     <p className="text-muted-foreground mt-1 text-body-xs">{formatBytes(file.size, locale)}</p>
                   </div>
                 );

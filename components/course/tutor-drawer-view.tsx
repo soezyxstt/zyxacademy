@@ -57,6 +57,8 @@ import {
 } from "@/components/course/article-parts";
 import type { ArticlePart } from "@/lib/materials/article-parts";
 import { MathText } from "@/components/course/math-text";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { clampTutorPanelWidth, DEFAULT_TUTOR_PANEL_WIDTH, MAX_TUTOR_PANEL_WIDTH, MIN_TUTOR_PANEL_WIDTH } from "@/lib/tutor-panel-layout";
@@ -646,7 +648,7 @@ function TutorDrawerContent({
       setInputVal(initialQuestion);
       onClearInitialQuestion?.();
       if (!quotedContext) setTimeout(() => {
-        textareaRef.current?.focus();
+        textareaRef.current?.focus({ preventScroll: true });
       }, 100);
     }
   }, [initialQuestion, onClearInitialQuestion, quotedContext]);
@@ -1621,6 +1623,7 @@ function TutorDrawerContent({
   if (!shouldRender) return null;
 
   const targetPanelWidth = sidebarWidth;
+  const activeQuotedContextTitle = activeQuotedContext ? `${activeQuotedContext.title || t("tutorDrawer.materialQuote")}${activeQuotedContext.sectionTitle ? ` · ${activeQuotedContext.sectionTitle}` : ""}:` : "";
 
   return (
     <>
@@ -1702,11 +1705,9 @@ function TutorDrawerContent({
               onClick={() => setShowMenu((prev) => !prev)}
               aria-expanded={showMenu}
               aria-label={t("tutorDrawer.topicMenu")}
-              className="flex items-center gap-1.5 text-left text-body-sm font-semibold text-foreground hover:text-brand-primary transition-colors cursor-pointer truncate max-w-full group"
+              className="flex items-center gap-1.5 text-left text-body-sm font-semibold text-foreground hover:text-brand-primary transition-colors cursor-pointer max-w-full group"
             >
-              <span className="truncate max-w-[220px] sm:max-w-[300px]">
-                {currentTitle}
-              </span>
+              <MiddleTruncate text={currentTitle} className="max-w-[220px] sm:max-w-[300px]" />
               <ChevronDown className="size-3.5 text-muted-foreground group-hover:text-brand-primary transition-transform shrink-0" />
             </SdkButton>
 
@@ -1759,7 +1760,7 @@ function TutorDrawerContent({
                             onClick={() => handleSelectSession(sess.id)}
                             className="min-w-0 flex-1 text-left"
                           >
-                            <p className="truncate text-body-xs font-medium">{sess.title}</p>
+                            <MiddleTruncate as="p" text={sess.title} className="text-body-xs font-medium" />
                             <span className="text-[10px] text-muted-foreground">
                               {t("tutorDrawer.messageCount", { count: sess.id === sessionId ? Math.max(sess.messageCount, Math.min(100, messages.filter((message) => message.id !== "chat-welcome" && message.persisted !== false && (message.content.trim() || message.pythonStatus || message.attachments?.length) && !message.isError).length)) : sess.messageCount })}{sess.lastMessageAt ? ` • ${formatSessionDate(sess.lastMessageAt, locale, { justNow: t("tutorDrawer.justNow"), minutes: t("tutorDrawer.minutesAgo"), hours: t("tutorDrawer.hoursAgo"), days: t("tutorDrawer.daysAgo") })}` : ""}
                             </span>
@@ -1873,21 +1874,22 @@ function TutorDrawerContent({
 
                 if (isStudent) {
                   const attachmentSessionId = msg.sessionId ?? sessionId;
+                  const quotedContextTitle = msg.quotedContext ? `${msg.quotedContext.title || t("tutorDrawer.materialQuote")}${msg.quotedContext.sectionTitle ? ` · ${msg.quotedContext.sectionTitle}` : ""}` : "";
                   return (
                     <TutorStudentMessage key={msg.id || index}>
                         {msg.quotedContext && (
                           <div className="border-l-2 border-brand-primary/60 pl-2.5 py-0.5 text-body-xs space-y-0.5 text-muted-foreground">
-                            <p className="font-medium text-foreground text-body-xs truncate">
-                              <MathText className="normal-case">
-                                {msg.quotedContext.title || t("tutorDrawer.materialQuote")}
-                              </MathText>
-                              {msg.quotedContext.sectionTitle ? (
-                                <>
-                                  {" · "}
-                                  <MathText className="normal-case">{msg.quotedContext.sectionTitle}</MathText>
-                                </>
-                              ) : ""}
-                            </p>
+                            {canUseMiddleTruncate(quotedContextTitle) ? (
+                              <MiddleTruncate
+                                as="p"
+                                text={quotedContextTitle}
+                                className="font-medium text-foreground text-body-xs"
+                              />
+                            ) : (
+                              <p className="truncate font-medium text-foreground text-body-xs" title={quotedContextTitle}>
+                                <MathText className="normal-case">{quotedContextTitle}</MathText>
+                              </p>
+                            )}
                             <p className="line-clamp-2 italic text-body-xs">
                               &ldquo;<MathText className="normal-case">{msg.quotedContext.snippet}</MathText>&rdquo;
                             </p>
@@ -2098,19 +2100,18 @@ function TutorDrawerContent({
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
                   <Quote className="size-3.5 shrink-0 text-brand-primary" aria-hidden="true" />
-                  <p className="min-w-0 flex-1 truncate text-body-xs">
-                    <span className="font-semibold text-foreground">
-                      <MathText className="normal-case">
-                        {activeQuotedContext.title || t("tutorDrawer.materialQuote")}
-                      </MathText>
-                      {activeQuotedContext.sectionTitle ? (
-                        <>
-                          {" · "}
-                          <MathText className="normal-case">{activeQuotedContext.sectionTitle}</MathText>
-                        </>
-                      ) : ""}:
-                    </span>{" "}
-                    <span className="italic text-muted-foreground">
+                  <p className="flex min-w-0 flex-1 items-baseline gap-1.5 text-body-xs">
+                    {canUseMiddleTruncate(activeQuotedContextTitle) ? (
+                      <MiddleTruncate
+                        text={activeQuotedContextTitle}
+                        className="font-semibold text-foreground"
+                      />
+                    ) : (
+                      <span className="min-w-0 truncate font-semibold text-foreground" title={activeQuotedContextTitle}>
+                        <MathText as="span" className="normal-case">{activeQuotedContextTitle}</MathText>
+                      </span>
+                    )}
+                    <span className="min-w-0 shrink truncate italic text-muted-foreground">
                       &ldquo;<MathText className="normal-case">{activeQuotedContext.snippet}</MathText>&rdquo;
                     </span>
                   </p>

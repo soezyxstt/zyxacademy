@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { hapticLight, hapticSelection } from "@/lib/native/haptics";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { useMobileChrome } from "@/components/navigation/mobile-chrome-context";
 import { OpenInstalledAppLink } from "@/components/native/open-installed-app-action";
@@ -473,20 +474,16 @@ export function MobileTopNavbar({
               {leftContent}
               {resolvedTitle ? (
                 <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden text-left">
-                  <span
-                    title={resolvedTitle}
-                    className="block min-w-0 truncate font-heading text-body-sm font-semibold leading-tight tracking-tight text-foreground"
-                  >
-                    {resolvedTitle}
-                  </span>
+                  <MiddleTruncate
+                    text={resolvedTitle}
+                    className="min-w-0 font-heading text-body-sm font-semibold leading-tight tracking-tight text-foreground"
+                  />
                   {resolvedSubtitle ? (
-                    <span
-                      title={resolvedSubtitle}
+                    <MiddleTruncate
+                      text={resolvedSubtitle}
                       data-mobile-navbar-subtitle=""
-                      className="block min-w-0 truncate text-body-2xs font-medium leading-tight text-muted-foreground"
-                    >
-                      {resolvedSubtitle}
-                    </span>
+                      className="min-w-0 text-body-2xs font-medium leading-tight text-muted-foreground"
+                    />
                   ) : null}
                 </div>
               ) : null}
@@ -572,7 +569,7 @@ export function MobileTopNavbar({
               onClick={() => closeSearch(true)}
               tabIndex={activeSearchExpanded ? 0 : -1}
               aria-label={labels.close}
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-[color,background-color,border-color,scale] duration-150 hover:bg-muted/80 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none motion-reduce:active:scale-100"
             >
               <X className="size-4" aria-hidden="true" />
             </button>

@@ -7,12 +7,12 @@ import {
   Plus,
   Trash2,
   Pencil,
-  ChevronDown,
   ChevronRight,
   FolderPlus,
   MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { truncateMiddle } from "@/lib/text-truncate";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,7 +41,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { StatusBadge } from "@/components/admin/status-badges";
 import { AdminEmptyState } from "@/components/admin/state-panels";
@@ -550,19 +552,28 @@ export function FlashcardsTab({
             const updatedAt = set.updatedAt;
             const isExpanded = expandedSets.has(set.id);
             return (
-              <section key={set.id}>
+              <Collapsible
+                key={set.id}
+                asChild
+                open={isExpanded}
+                onOpenChange={(open) => {
+                  if (open !== isExpanded) toggleSetExpanded(set.id);
+                }}
+              >
+                <section>
                 <div className="flex items-start justify-between gap-2 py-1">
+                  <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    onClick={() => toggleSetExpanded(set.id)}
-                    aria-expanded={isExpanded}
                     className="flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-md py-2 text-left hover:bg-muted/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    {isExpanded ? (
-                      <ChevronDown className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    ) : (
-                      <ChevronRight className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    )}
+                    <ChevronRight
+                      className={cn(
+                        "mt-0.5 size-4 shrink-0 transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none",
+                        isExpanded && "rotate-90"
+                      )}
+                      aria-hidden
+                    />
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="min-w-0 wrap-anywhere font-heading text-body-sm font-bold text-foreground">
@@ -598,6 +609,7 @@ export function FlashcardsTab({
                       </span>
                     </span>
                   </button>
+                  </CollapsibleTrigger>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon" aria-label={`${t("courses.actions")} · ${set.title}`} className="shrink-0">
@@ -623,7 +635,7 @@ export function FlashcardsTab({
                 </div>
 
                 {/* Cards Container */}
-                {isExpanded && (
+                <CollapsibleContent>
                   <div className="ml-6 border-t border-border/60 py-(--compact-gap)">
                     {set.cards.length === 0 ? (
                       <AdminEmptyState
@@ -679,7 +691,7 @@ export function FlashcardsTab({
                                         onSelect={() => setDeleteTarget({
                                           type: "card",
                                           id: card.id,
-                                          title: card.front.slice(0, 40) + "...",
+                                          title: truncateMiddle(card.front, 43),
                                           setId: set.id,
                                         })}
                                       >
@@ -726,8 +738,9 @@ export function FlashcardsTab({
                       </div>
                     )}
                   </div>
-                )}
-              </section>
+                </CollapsibleContent>
+                </section>
+              </Collapsible>
             );
           })}
         </div>

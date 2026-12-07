@@ -2,7 +2,7 @@
 
 import { VoucherListSkeleton } from "@/components/admin/content-loading-skeletons";
 
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import {
   AlertCircle,
@@ -57,6 +57,7 @@ export function VoucherManagementTab({
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const fetchSequenceRef = useRef(0);
 
   // Create form state
   const [code, setCode] = useState("");
@@ -76,16 +77,26 @@ export function VoucherManagementTab({
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const fetchVouchers = useCallback(async () => {
+    const sequence = ++fetchSequenceRef.current;
     setLoading(true);
     setError(null);
-    const res = await getDiscountVouchers();
-    if (res.success && res.data) {
-      setLoadedAt(Date.now());
-      setVouchers(res.data);
-    } else {
+    try {
+      const res = await getDiscountVouchers();
+      if (sequence !== fetchSequenceRef.current) return;
+      if (res.success && res.data) {
+        setLoadedAt(Date.now());
+        setVouchers(res.data);
+      } else {
+        setError(t("voucher.loadError"));
+      }
+    } catch {
+      if (sequence !== fetchSequenceRef.current) return;
       setError(t("voucher.loadError"));
+    } finally {
+      if (sequence === fetchSequenceRef.current) {
+        setLoading(false);
+      }
     }
-    setLoading(false);
   }, [t]);
 
   useEffect(() => {
@@ -144,16 +155,22 @@ export function VoucherManagementTab({
     setActionError(null);
     setIsDeleting(true);
 
-    const res = await deleteDiscountVoucher(deleteTarget.id);
-    setIsDeleting(false);
+    try {
+      const res = await deleteDiscountVoucher(deleteTarget.id);
 
-    if (res.success) {
-      setDeleteTarget(null);
-      fetchVouchers();
-      onVouchersUpdated?.();
-    } else {
+      if (res.success) {
+        setDeleteTarget(null);
+        fetchVouchers();
+        onVouchersUpdated?.();
+      } else {
+        setDeleteError(t("voucher.deleteError"));
+        setActionError(t("voucher.deleteError"));
+      }
+    } catch {
       setDeleteError(t("voucher.deleteError"));
       setActionError(t("voucher.deleteError"));
+    } finally {
+      setIsDeleting(false);
     }
   };
 

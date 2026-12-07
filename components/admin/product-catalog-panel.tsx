@@ -16,6 +16,7 @@ import {
   Eye,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Badge } from "@/components/ui/badge";
 import { SearchBar } from "@/components/ui/search-bar";
 import {
@@ -223,9 +224,11 @@ function ProductCatalogContent({ courseLabels = {}, lockedCourse, userId }: Prop
                     )}
                   </div>
 
-                  <h3 className="truncate font-heading text-body-base font-semibold text-foreground">
-                    {item.title}
-                  </h3>
+                  <MiddleTruncate
+                    as="h3"
+                    text={item.title}
+                    className="font-heading text-body-base font-semibold text-foreground"
+                  />
 
                   <div className="flex flex-wrap items-center gap-2 text-body-xs text-muted-foreground">
                     <span>{courseText}</span>

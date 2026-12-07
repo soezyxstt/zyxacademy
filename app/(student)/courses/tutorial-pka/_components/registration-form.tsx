@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
 import Image from "next/image";
@@ -39,10 +39,18 @@ export function PkaRegistrationForm({
   const [instagram, setInstagram] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+  }, []);
 
   const handleFile = (file: File | null) => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
     if (!file) {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
       setProofFile(null);
       setPreviewUrl(null);
       return;
@@ -55,8 +63,11 @@ export function PkaRegistrationForm({
       toast.error(t("fileTooLarge"));
       return;
     }
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    const nextPreviewUrl = URL.createObjectURL(file);
+    previewUrlRef.current = nextPreviewUrl;
     setProofFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewUrl(nextPreviewUrl);
   };
 
   const clearFile = () => {

@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -321,7 +322,7 @@ export function CollaborativeBookingModal({
         <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-12">
           <DialogTitle className="flex items-center gap-2 font-heading text-body-base font-bold">
             <CalendarDays className="size-4 shrink-0 text-brand-primary" aria-hidden />
-            <span className="truncate">{t("booking.title")}</span>
+            <MiddleTruncate text={t("booking.title")} className="min-w-0 flex-1" />
           </DialogTitle>
         </DialogHeader>
 
@@ -380,9 +381,7 @@ export function CollaborativeBookingModal({
                 </Select>
               ) : (
                 <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/20 px-3 py-2 text-body-sm text-foreground">
-                  <span className="min-w-0 truncate">
-                    {activeGroup?.name || t("booking.groupUnavailable")}
-                  </span>
+                  <MiddleTruncate text={activeGroup?.name || t("booking.groupUnavailable")} className="min-w-0 flex-1" />
                   {activeGroup ? (
                     <span
                       className={cn(

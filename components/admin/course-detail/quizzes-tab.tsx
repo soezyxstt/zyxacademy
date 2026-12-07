@@ -2,7 +2,7 @@
 
 import { QuizPreviewSkeleton } from "@/components/admin/content-loading-skeletons";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "@/components/ui/toast";
@@ -105,6 +105,7 @@ export function QuizzesTab({
   const [previewQuiz, setPreviewQuiz] = useState<CourseQuiz | null>(null);
   const [previewQuestions, setPreviewQuestions] = useState<any[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const previewSeqRef = useRef(0);
 
   // Delete Dialog State
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -112,23 +113,36 @@ export function QuizzesTab({
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handlePreviewQuiz = async (quiz: CourseQuiz) => {
+    const seq = ++previewSeqRef.current;
     setPreviewQuiz(quiz);
     setPreviewLoading(true);
     setPreviewQuestions([]);
     setPreviewOpen(true);
     try {
       const res = await getQuizTemplatePreviewAction(courseId, quiz.id);
+      if (seq !== previewSeqRef.current) return;
       if (res.success) {
         setPreviewQuestions(res.questions);
       } else {
         toast.error(t("courseDetail.quizzes.errors.preview"));
       }
     } catch (err: unknown) {
+      if (seq !== previewSeqRef.current) return;
       const message = err instanceof Error ? err.message : t("courseDetail.quizzes.errors.preview");
       toast.error(message);
     } finally {
+      if (seq === previewSeqRef.current) {
+        setPreviewLoading(false);
+      }
+    }
+  };
+
+  const handlePreviewOpenChange = (open: boolean) => {
+    if (!open) {
+      previewSeqRef.current += 1;
       setPreviewLoading(false);
     }
+    setPreviewOpen(open);
   };
 
   const handleDeleteStart = (quiz: CourseQuiz) => {
@@ -376,7 +390,7 @@ export function QuizzesTab({
       />
 
       {/* Preview Quiz Dialog */}
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+      <Dialog open={previewOpen} onOpenChange={handlePreviewOpenChange}>
         <DialogContent className="flex max-h-[85dvh] max-w-3xl flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b border-border/60 py-(--compact-gap) pr-12 pl-(--panel-padding)">
             <DialogTitle className="wrap-anywhere text-body-base">
@@ -456,7 +470,7 @@ export function QuizzesTab({
           </div>
 
           <DialogFooter className="p-4 border-t border-border bg-muted/10 shrink-0">
-            <Button onClick={() => setPreviewOpen(false)} className="rounded-md bg-brand-primary text-primary-foreground hover:bg-brand-primary/90">
+            <Button onClick={() => handlePreviewOpenChange(false)} className="rounded-md bg-brand-primary text-primary-foreground hover:bg-brand-primary/90">
               {t("common.close")}
             </Button>
           </DialogFooter>

@@ -67,6 +67,8 @@ import {
 import { AiMessageRenderer } from "@/components/course/ai-message-renderer";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { toast } from "@/components/ui/toast";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { truncateMiddle } from "@/lib/text-truncate";
 import { cn } from "@/lib/utils";
 import { useOpsAiChat } from "./use-ops-ai-chat";
 import { OPS_AI_POLICY_BOUNDS } from "@/lib/admin-ops-ai/contracts";
@@ -214,6 +216,26 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   const panelRef = useRef<HTMLElement>(null);
   usePanelViewport(panelRef, isVisible);
   const isDraggingRef = useRef(false);
+  const [suppressWidthTransition, setSuppressWidthTransition] = useState(false);
+  const suppressWidthTimerRef = useRef<number | null>(null);
+  const suppressWidthTransitionBriefly = useCallback((durationMs: number) => {
+    setSuppressWidthTransition(true);
+    if (suppressWidthTimerRef.current !== null) {
+      window.clearTimeout(suppressWidthTimerRef.current);
+    }
+    suppressWidthTimerRef.current = window.setTimeout(() => {
+      suppressWidthTimerRef.current = null;
+      setSuppressWidthTransition(false);
+    }, durationMs);
+  }, []);
+  useEffect(
+    () => () => {
+      if (suppressWidthTimerRef.current !== null) {
+        window.clearTimeout(suppressWidthTimerRef.current);
+      }
+    },
+    []
+  );
   const dragStartRef = useRef<{ startX: number; startWidth: number; latestWidth: number }>({
     startX: 0,
     startWidth: 480,
@@ -350,7 +372,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   // Focus textarea when panel opens without causing mobile horizontal page shift
   useEffect(() => {
     if (isOpen && !showSessionsDropdown) {
-      const timer = window.setTimeout(() => textareaRef.current?.focus(), 100);
+      const timer = window.setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 100);
       return () => window.clearTimeout(timer);
     }
   }, [isOpen, showSessionsDropdown]);
@@ -404,19 +426,23 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
     (e: React.KeyboardEvent) => {
       if (e.key === "ArrowLeft") {
         e.preventDefault();
+        suppressWidthTransitionBriefly(200);
         setWidth((prev) => clampOpsAiWidth(prev + 20, window.innerWidth));
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
+        suppressWidthTransitionBriefly(200);
         setWidth((prev) => clampOpsAiWidth(prev - 20, window.innerWidth));
       } else if (e.key === "Home") {
         e.preventDefault();
+        suppressWidthTransitionBriefly(200);
         setWidth(OPS_AI_MIN_WIDTH);
       } else if (e.key === "End") {
         e.preventDefault();
+        suppressWidthTransitionBriefly(200);
         setWidth(maxWidth);
       }
     },
-    [setWidth, maxWidth]
+    [setWidth, maxWidth, suppressWidthTransitionBriefly]
   );
 
   // Drag resize: direct DOM mutation on the captured handle, window fallback only without capture
@@ -608,6 +634,10 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   };
 
   const handleToggleExpandWidth = () => {
+    // Suppress the width transition for this render so the sticky to fixed
+    // mode swap and min-w change do not fight a 300ms width animation.
+    // Transform and opacity transitions stay intact for open and close.
+    suppressWidthTransitionBriefly(350);
     setIsFullWidth((prev) => !prev);
   };
 
@@ -683,7 +713,10 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   const activeTitle =
     currentSession && !hasDefaultSessionTitle(currentSession)
       ? currentSession.title
-      : messages.find(message => message.role === "user")?.content.trim().slice(0, 48) || "Zyx Ops AI";
+      : truncateMiddle(
+          messages.find((message) => message.role === "user")?.content.trim() ?? "",
+          48,
+        ) || "Zyx Ops AI";
 
   const capabilityPreset = getCapabilityOverviewPreset(presetText);
   const dynamicPresets = resolveDynamicOpsPresets({
@@ -740,7 +773,9 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
         } as React.CSSProperties}
         className={cn(
           "flex flex-col overflow-hidden border-border bg-background select-text relative min-w-0",
-          "transition-[transform,translate,width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+          suppressWidthTransition
+            ? "transition-[transform,translate,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            : "transition-[transform,translate,width,opacity,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
           "fixed inset-y-0 left-0 right-0 z-50 w-full top-[var(--panel-visible-top,0px)] h-[var(--panel-visible-height,100dvh)]",
           !isFullWidth && "sm:border-l sm:left-auto sm:w-[480px] sm:shadow-2xl lg:sticky lg:self-start lg:shrink-0 lg:z-40 lg:shadow-none",
           isVisible
@@ -788,12 +823,12 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
               onClick={() => setShowSessionsDropdown((prev) => !prev)}
               aria-expanded={showSessionsDropdown}
               aria-label={t("sessionList")}
-              className="flex items-center gap-2 text-left text-body-sm font-semibold text-foreground hover:text-primary transition-colors cursor-pointer truncate max-w-full group rounded-md py-0.5 pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="flex items-center gap-2 text-left text-body-sm font-semibold text-foreground hover:text-primary transition-colors cursor-pointer max-w-full group rounded-md py-0.5 pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                 <SquareTerminal className="size-3.5" aria-hidden="true" />
               </span>
-              <span className="truncate max-w-[220px]">{activeTitle}</span>
+              <MiddleTruncate text={activeTitle} className="max-w-[220px]" />
               <ChevronDown
                 className={cn(
                   "size-3.5 text-muted-foreground group-hover:text-primary transition-transform shrink-0",
@@ -846,7 +881,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                             className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-body-sm cursor-pointer"
                           >
                             <MessageSquare className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
-                            <span className="truncate">{sessionTitle}</span>
+                            <MiddleTruncate text={sessionTitle} className="min-w-0 flex-1" />
                           </SdkButton>
 
                           <div className="flex items-center gap-1 shrink-0">

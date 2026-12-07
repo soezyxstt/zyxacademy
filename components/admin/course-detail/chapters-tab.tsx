@@ -80,6 +80,7 @@ export function ChaptersTab({
   const [chapters, setChapters] = useState<Chapter[]>(initialChapters);
   const [loading, setLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [reordering, setReordering] = useState(false);
 
   useEffect(() => {
     setChapters(initialChapters);
@@ -174,25 +175,35 @@ export function ChaptersTab({
   };
 
   const handleMove = async (index: number, direction: "up" | "down") => {
+    if (reordering) return;
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= chapters.length) return;
 
+    const previousChapters = chapters;
     const newOrder = [...chapters];
     const [moved] = newOrder.splice(index, 1);
     newOrder.splice(targetIndex, 0, moved);
 
     setChapters(newOrder);
+    setReordering(true);
     setActionLoadingId(moved.id);
 
-    const reorderRes = await reorderChapters(courseId, newOrder.map((c) => c.id));
-    setActionLoadingId(null);
+    try {
+      const reorderRes = await reorderChapters(courseId, newOrder.map((c) => c.id));
 
-    if (reorderRes.success) {
-      toast.success(t("courseDetail.chapters.success.reorder"));
-      router.refresh();
-    } else {
+      if (reorderRes.success) {
+        toast.success(t("courseDetail.chapters.success.reorder"));
+        router.refresh();
+      } else {
+        toast.error(t("courseDetail.chapters.errors.reorder"));
+        setChapters(previousChapters);
+      }
+    } catch {
       toast.error(t("courseDetail.chapters.errors.reorder"));
-      setChapters(initialChapters);
+      setChapters(previousChapters);
+    } finally {
+      setActionLoadingId(null);
+      setReordering(false);
     }
   };
 
@@ -334,7 +345,7 @@ export function ChaptersTab({
                           size="icon"
                           variant="ghost"
                           className="size-7 rounded"
-                          disabled={idx === 0 || actionLoadingId === ch.id}
+                          disabled={idx === 0 || actionLoadingId === ch.id || reordering}
                           onClick={() => handleMove(idx, "up")}
                           aria-label={t("courseDetail.chapters.moveUp")}
                           title={t("courseDetail.chapters.moveUp")}
@@ -346,7 +357,7 @@ export function ChaptersTab({
                           size="icon"
                           variant="ghost"
                           className="size-7 rounded"
-                          disabled={idx === chapters.length - 1 || actionLoadingId === ch.id}
+                          disabled={idx === chapters.length - 1 || actionLoadingId === ch.id || reordering}
                           onClick={() => handleMove(idx, "down")}
                           aria-label={t("courseDetail.chapters.moveDown")}
                           title={t("courseDetail.chapters.moveDown")}
@@ -441,7 +452,7 @@ export function ChaptersTab({
                               size="icon"
                               variant="ghost"
                               className="size-6 rounded"
-                              disabled={idx === 0 || actionLoadingId === ch.id}
+                              disabled={idx === 0 || actionLoadingId === ch.id || reordering}
                               onClick={() => handleMove(idx, "up")}
                               title={t("courseDetail.chapters.moveUp")}
                             >
@@ -452,7 +463,7 @@ export function ChaptersTab({
                               size="icon"
                               variant="ghost"
                               className="size-6 rounded"
-                              disabled={idx === chapters.length - 1 || actionLoadingId === ch.id}
+                              disabled={idx === chapters.length - 1 || actionLoadingId === ch.id || reordering}
                               onClick={() => handleMove(idx, "down")}
                               title={t("courseDetail.chapters.moveDown")}
                             >

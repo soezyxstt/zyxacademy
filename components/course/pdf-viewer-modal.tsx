@@ -7,6 +7,7 @@ import { Download, ExternalLink, FileText, X } from "lucide-react";
 import { Dialog as DialogNs } from "radix-ui";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { CourseMaterial } from "@/lib/student-course-fixtures";
 import { getViewablePdfUrl } from "@/lib/pdf-utils";
 
@@ -48,12 +49,10 @@ export function PdfViewerModal({
               {/* Left: Icon, Title, Year */}
               <div className="flex min-w-0 items-center gap-2">
                 <FileText className="size-3.5 shrink-0 text-[#ea4335]" aria-hidden />
-                <span
-                  className="truncate text-body-xs font-semibold text-foreground max-w-[240px] sm:max-w-md md:max-w-xl"
-                  title={material.title}
-                >
-                  {material.title}
-                </span>
+                <MiddleTruncate
+                  text={material.title}
+                  className="text-body-xs font-semibold text-foreground max-w-[240px] sm:max-w-md md:max-w-xl"
+                />
                 {material.year ? (
                   <span className="hidden text-body-2xs text-muted-foreground sm:inline">
                     · {material.year}

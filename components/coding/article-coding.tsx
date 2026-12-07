@@ -103,20 +103,23 @@ export function ArticleCodingExercise({ part }: { part: Extract<ArticlePart, { k
   const t = useTranslations("ui.coding");
   const locale = useLocale();
   const context = useContext(Context);
-  const [problem, setProblem] = useState<CodingProblemPublic | null>(null), [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const requestKey = JSON.stringify([context?.courseId ?? null, context?.articleId ?? null, context?.articleVersion ?? null, part.id, part.problem.problemId, part.problem.version, locale, retry]);
+  const [loaded, setLoaded] = useState<{ key: string; problem: CodingProblemPublic } | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   useEffect(() => {
     if (!context?.enabled) return;
-    const abort = new AbortController(); setError(false);
+    const abort = new AbortController();
     void fetch(`/api/coding/problems/${encodeURIComponent(part.problem.problemId)}?${new URLSearchParams({ courseId: context.courseId, version: String(part.problem.version), locale })}`, { signal: abort.signal }).then(async (response) => {
       const body = await response.json();
       if (!response.ok) throw new Error("EXERCISE_UNAVAILABLE");
-      if (!abort.signal.aborted) setProblem(codingProblemPublicSchema.parse(body.problem));
-    }).catch(() => { if (!abort.signal.aborted) setError(true); });
+      if (!abort.signal.aborted) { setLoaded({ key: requestKey, problem: codingProblemPublicSchema.parse(body.problem) }); setFailedKey(null); }
+    }).catch(() => { if (!abort.signal.aborted) setFailedKey(requestKey); });
     return () => abort.abort();
-  }, [context, part.problem.problemId, part.problem.version, retry, locale]);
+  }, [context, part.problem.problemId, part.problem.version, retry, locale, requestKey]);
+  const activeProblem = loaded?.key === requestKey ? loaded.problem : null;
   if (!context?.enabled) return <p className="text-body-sm text-muted-foreground">{t("exerciseReference", { id: part.problem.problemId, version: part.problem.version })}</p>;
-  if (error) return <div role="alert" className="space-y-2 rounded-lg border border-border p-3 text-body-sm"><p>{t("exerciseUnavailable")}</p><Button variant="outline" className="text-body-sm" onClick={() => setRetry((value) => value + 1)}>{t("retry")}</Button></div>;
-  if (!problem) return <p role="status" className="text-body-sm text-muted-foreground">{t("exerciseLoading")}</p>;
-  return <CodingWorkspace key={`${context.articleId}:${context.articleVersion}:${part.id}:${problem.problemId}:${problem.version}`} courseId={context.courseId} draftKey={`exercise:${context.articleId}:${context.articleVersion}:${part.id}`} problem={problem} surface={{ kind: "article", articleId: context.articleId, articleVersion: context.articleVersion, partId: part.id }} playgroundLink />;
+  if (failedKey === requestKey) return <div role="alert" className="space-y-2 rounded-lg border border-border p-3 text-body-sm"><p>{t("exerciseUnavailable")}</p><Button variant="outline" className="text-body-sm" onClick={() => setRetry((value) => value + 1)}>{t("retry")}</Button></div>;
+  if (!activeProblem) return <p role="status" className="text-body-sm text-muted-foreground">{t("exerciseLoading")}</p>;
+  return <CodingWorkspace key={`${context.articleId}:${context.articleVersion}:${part.id}:${activeProblem.problemId}:${activeProblem.version}`} courseId={context.courseId} draftKey={`exercise:${context.articleId}:${context.articleVersion}:${part.id}`} problem={activeProblem} surface={{ kind: "article", articleId: context.articleId, articleVersion: context.articleVersion, partId: part.id }} playgroundLink />;
 }

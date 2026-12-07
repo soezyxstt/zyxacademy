@@ -39,6 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AdminEmptyState, AdminErrorState } from "@/components/admin/state-panels";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { ClampedMarquee } from "@/components/ui/clamped-marquee";
 import { AdminTable, AdminTableHead } from "@/components/admin/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -358,13 +359,20 @@ export function IdeaBundleReviewDetail({ detailId, backHref }: DetailProps) {
   const [confirmIdeaRefresh, setConfirmIdeaRefresh] = useState(false);
 
   const [confirmAction, setConfirmAction] = useState<"discard" | "withdraw" | null>(null);
+  const detailIdRef = useRef(detailId);
+  detailIdRef.current = detailId;
+  const loadRequestRef = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestRef.current;
+    const requestedDetailId = detailId;
+    const isCurrentRequest = () => loadRequestRef.current === requestId && detailIdRef.current === requestedDetailId;
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/bundles/idea/${encodeURIComponent(detailId)}`, { cache: "no-store" });
+      const response = await fetch(`/api/admin/bundles/idea/${encodeURIComponent(requestedDetailId)}`, { cache: "no-store" });
       const nextPayload = await response.json() as IdeaDetailPayload & { error?: string };
+      if (!isCurrentRequest()) return;
       if (!response.ok || !nextPayload.bundle || !nextPayload.preview) throw new Error(nextPayload.error || "IDEA_BUNDLE_DETAIL_FAILED");
       setPayload(nextPayload);
       setIdeaRevisionConflict(false);
@@ -374,11 +382,33 @@ export function IdeaBundleReviewDetail({ detailId, backHref }: DetailProps) {
       setSelectedIdeaId((current) => nextPayload.preview.ideas.some((idea) => idea.id === current) ? current : nextPayload.preview.ideas[0]?.id ?? null);
       setReviewNote(nextPayload.bundle.currentReview?.notes ?? "");
     } catch (loadError) {
+      if (!isCurrentRequest()) return;
       setError(explainBundleError(loadError instanceof Error ? loadError.message : "IDEA_BUNDLE_DETAIL_FAILED", (key) => adminT(key)));
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
   }, [detailId, adminT]);
+
+  useEffect(() => {
+    detailIdRef.current = detailId;
+    loadRequestRef.current += 1;
+    setPayload(null);
+    setDraft(null);
+    setSelectedIdeaId(null);
+    setSearchQuery("");
+    setDrawerOpen(false);
+    setStatusFilter("all");
+    setIdeaReviewNotes({});
+    setReviewNote("");
+    setEditing(false);
+    setError(null);
+    setConfirmContentSave(false);
+    setIdeaRevisionConflict(false);
+    setConfirmIdeaRefresh(false);
+    setConfirmAction(null);
+    setLoading(true);
+    return () => { if (detailIdRef.current === detailId) detailIdRef.current = ""; };
+  }, [detailId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -614,6 +644,7 @@ export function IdeaBundleReviewDetail({ detailId, backHref }: DetailProps) {
               <div className="mt-2">
                 <SearchBar
                   size="sm"
+                  expandable={false}
                   value={searchQuery}
                   onSearch={setSearchQuery}
                   onClear={() => setSearchQuery("")}
@@ -2479,8 +2510,8 @@ function ProductBundleMetadataPanel({
                       {t(`editor.productTypes.${preview.productType}`)}
                     </Badge>
                   </td>
-                  <td className="p-3 font-medium text-foreground max-w-[220px] truncate" title={preview.title}>
-                    {preview.title || "-"}
+                  <td className="p-3 font-medium text-foreground max-w-[220px]">
+                    <MiddleTruncate text={preview.title || "-"} />
                   </td>
                   <td className="p-3 font-mono text-muted-foreground">
                     <span className="truncate block max-w-[200px]" title={preview.id}>{preview.id}</span>
@@ -3133,6 +3164,7 @@ export function ProductBundleReviewDetail({ detailId, courseLabels = {}, backHre
                     <div className="mt-2">
                       <SearchBar
                         size="sm"
+                        expandable={false}
                         value={searchQuery}
                         onSearch={setSearchQuery}
                         onClear={() => setSearchQuery("")}

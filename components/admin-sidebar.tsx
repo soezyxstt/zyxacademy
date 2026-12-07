@@ -44,6 +44,7 @@ import {
 import { useSession } from "@/lib/auth-client";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { OpsAiTrigger } from "@/components/admin/ops-ai/ops-ai-trigger";
 import { getCourseNavContext, getCourses } from "@/app/(admin)/admin/(academic)/courses/actions";
 
@@ -503,7 +504,7 @@ function AdminSidebarInner({
                               isCurrent && "bg-brand-primary/10 text-brand-primary"
                             )}
                           >
-                            <span className="truncate">{course.title}</span>
+                            <MiddleTruncate text={course.title} />
                             {isCurrent && <Check className="size-4 shrink-0 text-brand-primary" />}
                           </DropdownMenuItem>
                         );
@@ -526,9 +527,11 @@ function AdminSidebarInner({
               </div>
             ) : courseNav?.isNotFound ? (
               <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-left">
-                <p className="truncate text-body-xs font-bold text-destructive font-heading leading-tight">
-                  {t("courseMissing")}
-                </p>
+                <MiddleTruncate
+                  as="p"
+                  text={t("courseMissing")}
+                  className="text-body-xs font-bold text-destructive font-heading leading-tight"
+                />
                 <p className="truncate text-body-2xs text-muted-foreground uppercase tracking-widest font-semibold mt-0.5">
                   {courseSlug}
                 </p>
@@ -543,9 +546,10 @@ function AdminSidebarInner({
                       className="group flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2 text-left transition-colors hover:bg-muted/60 hover:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                     >
                       <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-body-sm font-semibold text-foreground font-heading leading-tight">
-                          {courseTitleText}
-                        </span>
+                        <MiddleTruncate
+                          text={courseTitleText}
+                          className="text-body-sm font-semibold text-foreground font-heading leading-tight"
+                        />
                         {courseMetaText ? (
                           <span className="truncate font-mono text-body-xs text-muted-foreground">
                             {courseMetaText}
@@ -591,7 +595,7 @@ function AdminSidebarInner({
                               isCurrent && "bg-brand-primary/10 text-brand-primary"
                             )}
                           >
-                            <span className="truncate">{course.title}</span>
+                            <MiddleTruncate text={course.title} />
                             {isCurrent && <Check className="size-4 shrink-0 text-brand-primary" />}
                           </DropdownMenuItem>
                         );
@@ -825,9 +829,10 @@ function AdminSidebarInner({
                           className="flex items-center gap-2 flex-1 min-w-0 text-left"
                         >
                           <tab.icon className="size-3.5 shrink-0" />
-                          <span className={cn("truncate", active && "text-brand-primary font-semibold")}>
-                            {tabLabel(tab)}
-                          </span>
+                          <MiddleTruncate
+                            text={tabLabel(tab)}
+                            className={cn(active && "text-brand-primary font-semibold")}
+                          />
                           {tab.badge && (
                             <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-none select-none shrink-0 border border-border/60 bg-muted/60 text-muted-foreground">
                               {tab.badge}

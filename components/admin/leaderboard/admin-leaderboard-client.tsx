@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { SearchBar } from "@/components/ui/search-bar";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { AdminEmptyState, AdminErrorState } from "@/components/admin/state-panels";
@@ -412,9 +413,11 @@ function AdminLeaderboardContent({
                           {student.rank}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-body-sm font-semibold text-foreground">
-                            {student.studentName}
-                          </p>
+                          <MiddleTruncate
+                            as="p"
+                            text={student.studentName}
+                            className="text-body-sm font-semibold text-foreground"
+                          />
                           <p className="truncate text-body-xs text-muted-foreground">
                             {student.studentEmail}
                           </p>
@@ -524,9 +527,11 @@ function AdminLeaderboardContent({
                               </div>
                             )}
                             <div className="min-w-0">
-                              <p className="font-semibold text-foreground truncate">
-                                {student.studentName}
-                              </p>
+                              <MiddleTruncate
+                                as="p"
+                                text={student.studentName}
+                                className="font-semibold text-foreground"
+                              />
                               <p className="text-body-xs text-muted-foreground truncate">
                                 {student.studentEmail}
                               </p>

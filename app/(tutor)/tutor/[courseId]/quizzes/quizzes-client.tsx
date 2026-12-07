@@ -8,6 +8,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
+import { truncateMiddle } from "@/lib/text-truncate";
 import Link from "next/link";
 import { Plus, Edit2, Trash2, ClipboardList, HelpCircle, Loader2, Tag, Layers, Check, CheckSquare, Eye, Clock, FileSpreadsheet, UserCheck, MoreHorizontal, ChevronLeft, ChevronRight, ChevronDown } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -488,7 +489,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
                         <Collapsible>
                           <CollapsibleTrigger asChild>
                             <Button variant="ghost" size="sm" className="group">
-                              <ChevronDown aria-hidden className="group-aria-expanded:rotate-180" />
+                              <ChevronDown aria-hidden className="transition-transform duration-200 motion-reduce:transition-none group-aria-expanded:rotate-180" />
                               {tr("selectedQuestions", { count: rules.fixedQuestionIds.length })}
                             </Button>
                           </CollapsibleTrigger>
@@ -848,7 +849,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
       <Dialog open={deleteQId !== null} onOpenChange={(open) => !open && setDeleteQId(null)}>
         <DialogContent className="max-w-md rounded-2xl border-border bg-card">
           <DialogHeader>
-            <DialogTitle className="font-heading text-body-base font-bold text-foreground">{tr("deleteQuestionTitle", { question: questionToDelete?.prompt.slice(0, 80) ?? "" })}</DialogTitle>
+            <DialogTitle className="font-heading text-body-base font-bold text-foreground">{tr("deleteQuestionTitle", { question: truncateMiddle(questionToDelete?.prompt ?? "", 80) })}</DialogTitle>
             <DialogDescription className="text-body-xs text-muted-foreground">
               {tr("deleteQuestionDescription")}
             </DialogDescription>

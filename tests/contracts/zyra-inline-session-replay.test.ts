@@ -11,6 +11,7 @@ import { learningUiVisibleText, parseSafeLearningUiSpec } from "@/lib/assessment
 import { finalizeTutorFollowups, safeFollowups } from "@/lib/zyra/followup-safety";
 import { validateTutorOutput } from "@/lib/assessment-assistance-policy";
 import { pythonHistoryReply } from "@/lib/coding/python-reply";
+import { truncateMiddle } from "@/lib/text-truncate";
 
 let database: Awaited<ReturnType<typeof createPostgresTestDb>>;
 let actionSource: string;
@@ -46,7 +47,7 @@ async function harness() {
     and, asc, desc, eq, gt, inArray, isNull, or, randomUUID, affectedRows, tutorHistoryMessageId,
     inlineConversationIdSchema, inlineTutorRequestKey, inlineTutorSessionId, inlineTurnFingerprint, inlineTutorReceiptSchema,
     deserializeTutorMessageSources, serializeTutorMessageSources, learningUiVisibleText,
-    finalizeTutorFollowups, safeFollowups, validateTutorOutput, pythonHistoryReply,
+    finalizeTutorFollowups, safeFollowups, validateTutorOutput, pythonHistoryReply, truncateMiddle,
     CHAT_SESSION_ACCESS_DENIED: "CHAT_SESSION_ACCESS_DENIED", COURSE_SCOPE_REQUIRED: "COURSE_SCOPE_REQUIRED", FREE_TEXT_ONLY: "FREE_TEXT_ONLY",
     FREE_ALLOWANCE_IDEMPOTENCY_PREFIX: "zyra-free:", CODING_TUTOR_INSTRUCTIONS: "Explain Python.",
     zyraRuntimeEnv: { FEATURE_ZYRA_IMAGE_INPUT_V1: true }, zyraLiveTextStream: { enterWith: () => {} },

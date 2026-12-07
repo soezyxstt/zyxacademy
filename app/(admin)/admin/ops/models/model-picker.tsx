@@ -10,6 +10,7 @@ import { getSelectableModelOption, type FeatureModelSettingView } from "@/lib/ai
 import { modelDisplayName } from "@/lib/ai/provider/recent-models";
 import { getTextProfile, isTextProfile, type ModelId } from "@/lib/ai/provider/model-registry";
 import { medianModelLatency, sortModelsByDate } from "@/lib/ai/provider/model-observations";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 const providerLogos: Partial<Record<string, string>> = {
   Google: "gemini",
@@ -51,7 +52,7 @@ export function ModelPicker({ view, value, label, disabled, onChange, priorities
     <Popover open={open && !disabled} onOpenChange={next => { setOpen(next); setOpenedAt(Date.now()); setQuery(""); setFilter(""); }}>
       <PopoverTrigger asChild>
         <Button variant="outline" disabled={disabled} aria-label={label + ": " + name(value)} className="h-9 w-full min-w-0 text-left [&>span]:justify-start">
-          <span className="min-w-0 flex-1 truncate">{name(value)}</span><ChevronsUpDown aria-hidden className="size-4 shrink-0" />
+          <MiddleTruncate text={name(value)} className="min-w-0 flex-1" /><ChevronsUpDown aria-hidden className="size-4 shrink-0" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={12} aria-label={label}

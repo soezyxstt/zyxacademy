@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookOpenCheck, CheckCircle2, XCircle, BrainCircuit } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -69,14 +69,23 @@ export function DailyQuizPopup({
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
+  const dismissedRef = useRef(false);
+  const dismissedCourseIdRef = useRef(courseId);
 
   const trivia = dailyTrivia;
 
   useEffect(() => {
+    if (dismissedCourseIdRef.current !== courseId) {
+      dismissedCourseIdRef.current = courseId;
+      dismissedRef.current = false;
+    }
+
     const quizCompleted = hasCompletedDailyQuizToday(courseId);
     const delay = triggerManual ? 0 : 800;
 
     if (triggerManual) {
+      dismissedRef.current = false;
+      dismissedCourseIdRef.current = courseId;
       if (quizCompleted) {
         const timer = setTimeout(() => onCloseManual?.(), delay);
         return () => clearTimeout(timer);
@@ -88,7 +97,7 @@ export function DailyQuizPopup({
         setSelectedIdx(null);
       }, delay);
       return () => clearTimeout(timer);
-    } else if (!quizCompleted) {
+    } else if (!quizCompleted && !dismissedRef.current) {
       const timer = setTimeout(() => {
         setShow(true);
       }, delay);
@@ -122,6 +131,8 @@ export function DailyQuizPopup({
   }
 
   function handleClose() {
+    dismissedRef.current = true;
+    dismissedCourseIdRef.current = courseId;
     setShow(false);
     if (onCloseManual) {
       onCloseManual();

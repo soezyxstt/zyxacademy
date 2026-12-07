@@ -351,7 +351,12 @@ export function DifficultyProportionSlider({
               {/* Region 1: Easy (Green) */}
               <div
                 style={{ width: `${easyPct}%` }}
-                className="h-full bg-emerald-500 hover:bg-emerald-500/95 transition-all flex items-center justify-center text-white font-bold text-body-xs px-1 overflow-hidden"
+                className={cn(
+                  "h-full bg-emerald-500 hover:bg-emerald-500/95 flex items-center justify-center text-white font-bold text-body-xs px-1 overflow-hidden",
+                  activeKnob !== null
+                    ? "transition-[background-color]"
+                    : "transition-[width,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none"
+                )}
               >
                 {easyPct >= 12 && (
                   <span className="truncate drop-shadow-xs">
@@ -363,7 +368,12 @@ export function DifficultyProportionSlider({
               {/* Region 2: Medium (Yellow/Amber) */}
               <div
                 style={{ width: `${mediumPct}%` }}
-                className="h-full bg-amber-500 hover:bg-amber-500/95 transition-all flex items-center justify-center text-white font-bold text-body-xs px-1 overflow-hidden"
+                className={cn(
+                  "h-full bg-amber-500 hover:bg-amber-500/95 flex items-center justify-center text-white font-bold text-body-xs px-1 overflow-hidden",
+                  activeKnob !== null
+                    ? "transition-[background-color]"
+                    : "transition-[width,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none"
+                )}
               >
                 {mediumPct >= 12 && (
                   <span className="truncate drop-shadow-xs">
@@ -375,7 +385,12 @@ export function DifficultyProportionSlider({
               {/* Region 3: Hard (Red/Rose) */}
               <div
                 style={{ width: `${hardPct}%` }}
-                className="h-full bg-rose-500 hover:bg-rose-500/95 transition-all flex items-center justify-center text-white font-bold text-body-xs px-1 overflow-hidden"
+                className={cn(
+                  "h-full bg-rose-500 hover:bg-rose-500/95 flex items-center justify-center text-white font-bold text-body-xs px-1 overflow-hidden",
+                  activeKnob !== null
+                    ? "transition-[background-color]"
+                    : "transition-[width,background-color] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none"
+                )}
               >
                 {hardPct >= 12 && (
                   <span className="truncate drop-shadow-xs">
@@ -408,7 +423,10 @@ export function DifficultyProportionSlider({
                 }
               }}
               className={cn(
-                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 touch-none rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize transition-transform duration-75 z-20 outline-none",
+                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 touch-none rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize z-20 outline-none",
+                activeKnob !== null
+                  ? "transition-[transform,translate,scale,border-color,box-shadow] duration-75 motion-reduce:transition-none"
+                  : "transition-[transform,translate,scale,left,border-color,box-shadow] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
                 activeKnob === 1 || hoveredKnob === 1
                   ? "border-brand-primary scale-110 shadow-lg ring-2 ring-brand-primary/30"
                   : "border-border hover:border-brand-primary/80"
@@ -447,7 +465,10 @@ export function DifficultyProportionSlider({
                 }
               }}
               className={cn(
-                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 touch-none rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize transition-transform duration-75 z-20 outline-none",
+                "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-12 touch-none rounded-lg bg-card border-2 shadow-md flex items-center justify-center cursor-ew-resize z-20 outline-none",
+                activeKnob !== null
+                  ? "transition-[transform,translate,scale,border-color,box-shadow] duration-75 motion-reduce:transition-none"
+                  : "transition-[transform,translate,scale,left,border-color,box-shadow] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
                 activeKnob === 2 || hoveredKnob === 2
                   ? "border-brand-primary scale-110 shadow-lg ring-2 ring-brand-primary/30"
                   : "border-border hover:border-brand-primary/80"

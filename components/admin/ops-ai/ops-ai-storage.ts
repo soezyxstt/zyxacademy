@@ -1,5 +1,6 @@
 import type { OpsAiActionProposalV2, OpsAiCitation } from "@/lib/admin-ops-ai/contracts";
 import type { OpsAiMessageV2 } from "@/lib/admin-ops-ai/chat-message";
+import { truncateMiddle } from "@/lib/text-truncate";
 export type { OpsAiMessageV2 } from "@/lib/admin-ops-ai/chat-message";
 
 export interface OpsAiSession {
@@ -168,7 +169,7 @@ export function loadOpsAiSessions(accountId?: string): OpsAiSession[] {
       const parsedV2 = JSON.parse(v2Raw);
       if (Array.isArray(parsedV2) && parsedV2.length > 0) {
         const firstUser = parsedV2.find((m) => m.role === "user");
-        const title = firstUser?.content ? firstUser.content.slice(0, 48) : "Sesi Percakapan";
+        const title = firstUser?.content ? truncateMiddle(firstUser.content.trim(), 48) : "Sesi Percakapan";
         const session: OpsAiSession = {
           id: `session-default`,
           title,
@@ -192,7 +193,7 @@ export function loadOpsAiSessions(accountId?: string): OpsAiSession[] {
 
       if (migrated.length > 0) {
         const firstUser = migrated.find((m) => m.role === "user");
-        const title = firstUser?.content ? firstUser.content.slice(0, 48) : "Sesi Migrasi";
+        const title = firstUser?.content ? truncateMiddle(firstUser.content.trim(), 48) : "Sesi Migrasi";
         const session: OpsAiSession = {
           id: `session-migrated`,
           title,
@@ -306,7 +307,7 @@ export function updateOpsAiSessionMessages(
     ) {
       const firstUser = messages.find((m) => m.role === "user");
       if (firstUser?.content) {
-        title = firstUser.content.trim().slice(0, 48);
+        title = truncateMiddle(firstUser.content.trim(), 48);
       }
     }
 
@@ -320,7 +321,7 @@ export function updateOpsAiSessionMessages(
   } else {
     // Create new session if not found
     const firstUser = messages.find((m) => m.role === "user");
-    const title = firstUser?.content ? firstUser.content.trim().slice(0, 48) : "Percakapan Baru";
+    const title = firstUser?.content ? truncateMiddle(firstUser.content.trim(), 48) : "Percakapan Baru";
     const session: OpsAiSession = {
       id: sessionId,
       title,
@@ -347,12 +348,14 @@ export function renameOpsAiSession(
   if (typeof localStorage === "undefined") return [];
 
   const normalizedAccountId = accountId ?? undefined;
-  const cleanedTitle = title
-    .replace(/[\r\n]+/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/^["'`]+|["'`]+$/g, "")
-    .trim()
-    .slice(0, 80);
+  const cleanedTitle = truncateMiddle(
+    title
+      .replace(/[\r\n]+/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/^["'`]+|["'`]+$/g, "")
+      .trim(),
+    80,
+  );
 
   const sessions = loadOpsAiSessions(normalizedAccountId);
   if (!cleanedTitle) return sessions;

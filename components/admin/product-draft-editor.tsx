@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTranslations } from "@/lib/i18n/client";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { previewProduct } from "@/lib/bundle/product-preview";
 import type { ProductEntity } from "@/lib/bundle/product-validator";
 import type { ProductPreview } from "@/lib/bundle/product-preview";
@@ -58,7 +59,7 @@ export function ProductDraftEditor({ product, index, preview, onChange }: { prod
   return (
     <article className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
-        <div className="min-w-0"><p className="text-body-xs font-semibold uppercase tracking-wide text-brand-primary">{t("editor.sectionNumber", { number: index + 1 })}</p><h3 className="mt-1 truncate font-heading text-body-sm text-foreground">{preview?.title ?? productTitle(product)}</h3><p className="mt-1 text-body-sm text-muted-foreground">{humanProductLabel(product.productType)} · {t("editor.version", { version: product.version })}</p></div>
+        <div className="min-w-0"><p className="text-body-xs font-semibold uppercase tracking-wide text-brand-primary">{t("editor.sectionNumber", { number: index + 1 })}</p><MiddleTruncate as="h3" text={preview?.title ?? productTitle(product)} className="mt-1 font-heading text-body-sm text-foreground" /><p className="mt-1 text-body-sm text-muted-foreground">{humanProductLabel(product.productType)} · {t("editor.version", { version: product.version })}</p></div>
         <Badge variant="outline">{t("editor.ideaCount", { count: product.ideaLinks.length })}</Badge>
       </div>
 

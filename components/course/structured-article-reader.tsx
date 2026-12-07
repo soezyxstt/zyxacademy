@@ -34,6 +34,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Button as SdkButton } from "@/components/ui-sdk/button";
 import { SearchBar } from "@/components/ui/search-bar";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 import {
   Sheet,
   SheetContent,
@@ -78,7 +80,6 @@ import {
   buildOfflineReadingKey,
   computeScrollRatio,
   loadLatestOfflineReadingPosition,
-  loadOfflineReadingPosition,
   restoreOfflineReadingScroll,
   saveOfflineReadingPosition,
 } from "@/lib/offline/reading-position";
@@ -151,14 +152,20 @@ function StructuredArticleReaderContent({
   const offlineReadingKey =
     studentId && learnerMode ? buildOfflineReadingKey(studentId, article.courseId, article.id) : null;
 
+  // Capture the mount-time deep link for this material (article.id) before
+  // scroll trackers write their own replaceState section values into the
+  // live URL. Restoration logic reads this ref, not the live requestedSlug.
+  // The offline restore is settled immediately when an explicit section was
+  // requested, and unsuppressed when there is no offline restore to wait for.
+  const initialRequestedSlugRef = useRef<string | null>(requestedSlug);
+  const offlineRestoreSettledRef = useRef(Boolean(requestedSlug) || !offlineReadingKey);
+
+  // Initialize from server-known inputs only, so the first client render
+  // matches SSR. Any offline reading position is restored post-mount by the
+  // loadLatestOfflineReadingPosition effect below, which defers to an
+  // explicit ?section= request.
   const [activeSectionSlug, setActiveSectionSlug] = useState<string>(() => {
     if (requestedSlug) return requestedSlug;
-    if (offlineReadingKey) {
-      const saved = loadOfflineReadingPosition(offlineReadingKey);
-      if (saved?.sectionSlug && article.sections.some((s) => s.slug === saved.sectionSlug)) {
-        return saved.sectionSlug;
-      }
-    }
     return article.progress?.lastSectionSlug || article.sections[0]?.slug || "";
   });
   const activeSectionSlugRef = useRef(activeSectionSlug);
@@ -412,10 +419,13 @@ function StructuredArticleReaderContent({
   const initialScrolledRef = useRef(false);
   useEffect(() => {
     if (initialScrolledRef.current) return;
-    // When offlineReadingKey is active and no explicit ?section= was requested,
-    // defer initial scroll to the offline reading position restore effect below.
-    if (!requestedSlug && offlineReadingKey) return;
-    const targetSlug = requestedSlug || article.progress?.lastSectionSlug;
+    // When offlineReadingKey is active and no explicit ?section= was requested
+    // at mount, defer initial scroll to the offline reading position restore
+    // effect below. The mount-time capture, not the live param, decides this,
+    // since the scroll tracker can write a section param of its own.
+    const initialRequestedSlug = initialRequestedSlugRef.current;
+    if (!initialRequestedSlug && offlineReadingKey) return;
+    const targetSlug = initialRequestedSlug || article.progress?.lastSectionSlug;
     if (targetSlug) {
       const el = document.getElementById(`section-${targetSlug}`);
       if (el) {
@@ -425,11 +435,20 @@ function StructuredArticleReaderContent({
         }, 80);
       }
     }
-  }, [requestedSlug, offlineReadingKey, article.progress?.lastSectionSlug]);
+  }, [offlineReadingKey, article.progress?.lastSectionSlug]);
 
   // Restore saved reading position (localStorage + native offline store) before enabling persistence.
+  // This post-mount effect is the only place the offline section slug is
+  // applied, and it skips that slug when an explicit ?section= was requested.
   useEffect(() => {
-    if (!offlineReadingKey) return;
+    if (!offlineReadingKey) {
+      offlineRestoreSettledRef.current = true;
+      return;
+    }
+    // Suppress mount-time tracker writes until this restore settles, unless an
+    // explicit deep link was present at mount, in which case there is no
+    // offline position to protect.
+    offlineRestoreSettledRef.current = Boolean(initialRequestedSlugRef.current);
     let cancelled = false;
     let restorationReady = false;
     let raf1 = 0;
@@ -462,7 +481,10 @@ function StructuredArticleReaderContent({
 
     void loadLatestOfflineReadingPosition(offlineReadingKey).then((saved) => {
       if (cancelled) return;
-      if (!requestedSlug && saved) {
+      // Decide from the mount-time capture. The live requestedSlug may by now
+      // hold a section the mount-time tracker wrote into the URL itself.
+      const hasInitialRequestedSection = Boolean(initialRequestedSlugRef.current);
+      if (!hasInitialRequestedSection && saved) {
         if (saved.sectionSlug && article.sections.some((s) => s.slug === saved.sectionSlug)) {
           activeSectionSlugRef.current = saved.sectionSlug;
           setActiveSectionSlug(saved.sectionSlug);
@@ -473,12 +495,13 @@ function StructuredArticleReaderContent({
             if (cancelled) return;
             restoreOfflineReadingScroll(saved, contentContainerRef.current);
             restorationReady = true;
+            offlineRestoreSettledRef.current = true;
           });
         });
         return;
       }
 
-      if (!requestedSlug && !initialScrolledRef.current && article.progress?.lastSectionSlug) {
+      if (!hasInitialRequestedSection && !initialScrolledRef.current && article.progress?.lastSectionSlug) {
         const el = document.getElementById(`section-${article.progress.lastSectionSlug}`);
         if (el) {
           initialScrolledRef.current = true;
@@ -486,12 +509,18 @@ function StructuredArticleReaderContent({
             if (cancelled) return;
             el.scrollIntoView({ behavior: prefersAppReducedMotion() ? "auto" : "smooth", block: "start" });
             restorationReady = true;
+            offlineRestoreSettledRef.current = true;
           }, 80);
           return;
         }
       }
 
       restorationReady = true;
+    }).finally(() => {
+      // The two async restore paths above settle the ref only after their
+      // scroll has run. Every other outcome settles here, so the tracker
+      // always activates once restoration finishes or fails.
+      if (!raf1 && !fallbackTimer) offlineRestoreSettledRef.current = true;
     });
 
     const onScroll = () => {
@@ -511,6 +540,7 @@ function StructuredArticleReaderContent({
     window.addEventListener("pagehide", persist);
     return () => {
       cancelled = true;
+      offlineRestoreSettledRef.current = true;
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
       if (fallbackTimer) clearTimeout(fallbackTimer);
@@ -520,7 +550,7 @@ function StructuredArticleReaderContent({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", persist);
     };
-  }, [offlineReadingKey, requestedSlug, article.sections, article.progress?.lastSectionSlug, contentContainerRef]);
+  }, [offlineReadingKey, article.sections, article.progress?.lastSectionSlug, contentContainerRef]);
 
   // Track the section at the reading line, including inside very tall sections.
   useEffect(() => {
@@ -528,6 +558,10 @@ function StructuredArticleReaderContent({
     if (!sections.length) return;
     let frame = 0;
     const update = () => {
+      // Until the offline restore settles, answering from the mount-time
+      // position at the top would write the first section into the URL and
+      // defeat that restore.
+      if (!offlineRestoreSettledRef.current) return;
       setReadingPosition(Math.round(computeScrollRatio(window.scrollY, document.documentElement.scrollHeight, window.innerHeight) * 100));
       let current = sections[0];
       for (const section of sections) {
@@ -763,6 +797,10 @@ function StructuredArticleReaderContent({
   };
 
   const courseTitle = course?.title || t("articleReader.courseMaterial");
+  const headerTitle =
+    showSectionContext && activeSection
+      ? `${activeSection.sectionNumber.padStart(2, "0")} ${formatReaderTocTitle(activeSection.title)}`
+      : article.title || courseTitle;
 
   const tocSearch = (
     <SearchBar
@@ -795,6 +833,7 @@ function StructuredArticleReaderContent({
                 {searchResults.map((res, idx) => {
                   const targetSec = article.sections.find((s) => s.id === res.sectionId);
                   const isCurrent = activeSection?.id === res.sectionId;
+                  const resultTitle = formatReaderTocTitle(res.sectionTitle);
                   return (
                     <button
                       key={`${res.sectionId}-${idx}`}
@@ -807,9 +846,13 @@ function StructuredArticleReaderContent({
                           : "border-border/60 hover:bg-muted/60 text-foreground",
                       )}
                     >
-                      <p className="font-semibold line-clamp-1">
-                        <MathText className="normal-case">{formatReaderTocTitle(res.sectionTitle)}</MathText>
-                      </p>
+                      {canUseMiddleTruncate(resultTitle) ? (
+                        <MiddleTruncate as="p" text={resultTitle} className="font-semibold normal-case" />
+                      ) : (
+                        <p className="font-semibold line-clamp-1" title={resultTitle}>
+                          <MathText className="normal-case">{resultTitle}</MathText>
+                        </p>
+                      )}
                       <p className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
                         {res.snippet}
                       </p>
@@ -906,9 +949,17 @@ function StructuredArticleReaderContent({
                 <span className="rounded-md bg-primary/10 px-2 py-0.5 text-body-2xs font-semibold text-primary uppercase tracking-wider shrink-0">
                   {t(isV4 ? "articleReader.readingFocus" : "articleReader.focusMode")}
                 </span>
-                <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight">
-                  <MathText className="normal-case">{showSectionContext && activeSection ? `${activeSection.sectionNumber.padStart(2, "0")} ${formatReaderTocTitle(activeSection.title)}` : article.title || courseTitle}</MathText>
-                </h1>
+                {canUseMiddleTruncate(headerTitle) ? (
+                  <MiddleTruncate
+                    as="h1"
+                    text={headerTitle}
+                    className="text-body-sm font-bold text-foreground font-heading leading-tight normal-case"
+                  />
+                ) : (
+                  <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight" title={headerTitle}>
+                    <MathText className="normal-case">{headerTitle}</MathText>
+                  </h1>
+                )}
               </div>
               <Button
                 ref={exitFocusButtonRef}
@@ -977,6 +1028,7 @@ function StructuredArticleReaderContent({
                         {searchResults.map((res, idx) => {
                           const targetSec = article.sections.find((s) => s.id === res.sectionId);
                           const isCurrent = activeSection?.id === res.sectionId;
+                          const resultTitle = formatReaderTocTitle(res.sectionTitle);
                           return (
                             <button
                               key={`${res.sectionId}-${idx}`}
@@ -993,9 +1045,13 @@ function StructuredArticleReaderContent({
                                   : "border-border/60 text-foreground hover:bg-muted/60",
                               )}
                             >
-                              <p className="line-clamp-1 font-semibold">
-                                <MathText className="normal-case">{formatReaderTocTitle(res.sectionTitle)}</MathText>
-                              </p>
+                              {canUseMiddleTruncate(resultTitle) ? (
+                                <MiddleTruncate as="p" text={resultTitle} className="font-semibold normal-case" />
+                              ) : (
+                                <p className="line-clamp-1 font-semibold" title={resultTitle}>
+                                  <MathText className="normal-case">{resultTitle}</MathText>
+                                </p>
+                              )}
                               <p className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
                                 {res.snippet}
                               </p>
@@ -1013,9 +1069,17 @@ function StructuredArticleReaderContent({
                 {/* Left: Chapter Title or Sticky Section Context */}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="min-w-0">
-                    <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight">
-                      <MathText className="normal-case">{showSectionContext && activeSection ? `${activeSection.sectionNumber.padStart(2, "0")} ${formatReaderTocTitle(activeSection.title)}` : article.title || courseTitle}</MathText>
-                    </h1>
+                    {canUseMiddleTruncate(headerTitle) ? (
+                      <MiddleTruncate
+                        as="h1"
+                        text={headerTitle}
+                        className="text-body-sm font-bold text-foreground font-heading leading-tight normal-case"
+                      />
+                    ) : (
+                      <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight" title={headerTitle}>
+                        <MathText className="normal-case">{headerTitle}</MathText>
+                      </h1>
+                    )}
                   </div>
                 </div>
 

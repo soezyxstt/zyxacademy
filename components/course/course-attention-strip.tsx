@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Layers, Target } from "lucide-react";
 import type { CourseAttentionData } from "@/types/course-learning";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { MathText } from "@/components/course/math-text";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
 
@@ -48,9 +50,13 @@ export function CourseAttentionStrip({ attention, className }: CourseAttentionSt
               <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-status-warning/10 text-status-warning">
                 <Icon className="size-3.5" aria-hidden="true" />
               </span>
-              <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-foreground transition-colors group-hover:text-brand-primary">
-                <MathText as="span">{displayText}</MathText>
-              </span>
+              {canUseMiddleTruncate(displayText) ? (
+                <MiddleTruncate text={displayText} className="min-w-0 flex-1 text-body-sm font-medium text-foreground transition-colors group-hover:text-brand-primary" />
+              ) : (
+                <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-foreground transition-colors group-hover:text-brand-primary" title={displayText}>
+                  <MathText as="span">{displayText}</MathText>
+                </span>
+              )}
               {item.masteryScore != null && (
                 <span className="shrink-0 rounded-md bg-status-warning/12 px-2 py-0.5 text-body-xs font-semibold tabular-nums text-status-warning">
                   {item.masteryScore}%

@@ -256,15 +256,20 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
       tags: english.tags?.length ? english.tags : undefined,
     };
     const translations = Object.values(en).some(Boolean) ? { en } : null;
-    const res = await saveArticle({ ...formData, translations, ...(formData.id ? { expectedRevision: initialRevision } : {}) });
-    setIsSubmitting(false);
-    
-    if (res.success) {
-      toast.success(t("editor.articleSaved"));
-      router.push("/admin/blog");
-      router.refresh();
-    } else {
-      toast.error(t(res.code === "REVISION_CONFLICT" ? "editor.articleChanged" : "editor.articleSaveFailed"));
+    try {
+      const res = await saveArticle({ ...formData, translations, ...(formData.id ? { expectedRevision: initialRevision } : {}) });
+
+      if (res.success) {
+        toast.success(t("editor.articleSaved"));
+        router.push("/admin/blog");
+        router.refresh();
+      } else {
+        toast.error(t(res.code === "REVISION_CONFLICT" ? "editor.articleChanged" : "editor.articleSaveFailed"));
+      }
+    } catch {
+      toast.error(t("editor.articleSaveFailed"));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
