@@ -359,16 +359,17 @@ function HighlightMiddleTruncate({
   query: string;
   className?: string;
 }) {
-  const split = splitForMiddleTruncate(text);
+  const normalizedText = text.replace(/[\r\n\t]+/g, " ");
+  const split = splitForMiddleTruncate(normalizedText);
   return (
     <span
-      title={text || undefined}
-      aria-label={text || undefined}
+      title={normalizedText || undefined}
       className={cn(
         "inline-flex min-w-0 max-w-full items-baseline overflow-hidden align-bottom",
         className,
       )}
     >
+      <span className="sr-only">{normalizedText}</span>
       {split ? (
         <>
           <span
@@ -383,7 +384,7 @@ function HighlightMiddleTruncate({
         </>
       ) : (
         <span aria-hidden="true" className="min-w-0 shrink truncate">
-          <HighlightText text={text} query={query} />
+          <HighlightText text={normalizedText} query={query} />
         </span>
       )}
     </span>

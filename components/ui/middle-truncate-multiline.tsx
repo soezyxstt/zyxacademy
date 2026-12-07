@@ -10,6 +10,7 @@ import {
   type HTMLAttributes,
 } from "react";
 import { cn } from "@/lib/utils";
+import { splitGraphemes } from "@/lib/text-truncate";
 import type { MiddleTruncateTag } from "./middle-truncate";
 
 export interface MultiLineMiddleTruncateProps
@@ -48,7 +49,9 @@ function clamp(value: number, min: number, max: number): number {
  * is safe), then measures with `ResizeObserver` and a binary search over the
  * kept character count to find the longest `start + "…" + end` candidate that
  * fits within the requested number of lines. The CSS `line-clamp` stays on as
- * a safety net if fonts load after measurement.
+ * a safety net if fonts load after measurement. Screen readers get the
+ * complete text from an `sr-only` span, while the visible truncated text is
+ * `aria-hidden`; no default `aria-label` is set on the generic wrapper.
  */
 export function MultiLineMiddleTruncate({
   text,
@@ -67,7 +70,7 @@ export function MultiLineMiddleTruncate({
   const measurerRef = useRef<HTMLSpanElement | null>(null);
   const [displayText, setDisplayText] = useState<string | null>(null);
 
-  const chars = useMemo(() => Array.from(text), [text]);
+  const chars = useMemo(() => splitGraphemes(text), [text]);
   const len = chars.length;
 
   const buildCandidate = useCallback(
@@ -134,7 +137,7 @@ export function MultiLineMiddleTruncate({
 
     const fits = (candidate: string): boolean => {
       measurer.textContent = candidate;
-      return measurer.scrollHeight <= maxHeight + 1;
+      return measurer.scrollHeight <= maxHeight + 1 && measurer.scrollWidth <= contentWidth + 1;
     };
 
     let nextText: string;
@@ -209,7 +212,7 @@ export function MultiLineMiddleTruncate({
   const Tag = as;
   const isBlockTag = as !== "span";
   const lineClampClass = lines === 3 ? "line-clamp-3" : "line-clamp-2";
-  const resolvedAriaLabel = ariaLabelAttr ?? ariaLabel ?? (text || undefined);
+  const resolvedAriaLabel = ariaLabelAttr ?? ariaLabel;
   const resolvedTitle =
     title === false ? undefined : (title ?? (text || undefined));
 
@@ -227,6 +230,7 @@ export function MultiLineMiddleTruncate({
         className,
       )}
     >
+      <span className="sr-only">{text}</span>
       <span aria-hidden="true">{displayText ?? text}</span>
       <span
         ref={measurerRef}

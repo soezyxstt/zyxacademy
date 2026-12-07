@@ -48,19 +48,7 @@ import { MathText } from "@/components/course/math-text";
 import { useSpreadsheetExport } from "@/components/admin/spreadsheet-export";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
-import { normalizeMathInText } from "@/lib/math/math-normalizer";
-import { splitScientificText } from "@/lib/math/text-segments";
-
-// MiddleTruncate only handles plain strings, so labels that MathText
-// would render (delimited or normalized math, code, markdown, images)
-// keep the MathText path with end ellipsis instead of breaking formulas.
-function canUseMiddleTruncate(value: string): boolean {
-  if (value.includes("![") || /[*`]|https?:\/\/|\[[^\]]*\]\([^)]*\)/.test(value)) return false;
-  return (
-    splitScientificText(value).every((segment) => segment.type === "text") &&
-    splitScientificText(normalizeMathInText(value)).every((segment) => segment.type === "text")
-  );
-}
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 
 interface NativeFormDetails {
   id: string;

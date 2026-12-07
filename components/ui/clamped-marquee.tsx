@@ -84,27 +84,52 @@ export function ClampedMarquee({
     >
       {/* Hidden full width measurer. The resting middle ellipsis layout
           shrinks to the container, so its scrollWidth cannot report the
-          overflow distance the hover marquee needs. */}
+          overflow distance the hover marquee needs. It carries
+          textClassName so custom size, weight, and tracking measure
+          accurately. */}
       <span
         ref={measureRef}
         aria-hidden="true"
-        className="invisible pointer-events-none absolute left-0 top-0 whitespace-nowrap"
+        className={cn(
+          "invisible pointer-events-none absolute left-0 top-0 whitespace-nowrap",
+          textClassName
+        )}
       >
         {text}
       </span>
-      {isMarqueeing ? (
-        <span
-          style={{
-            transform: `translateX(-${overflow + 8}px)`,
-            transition: `transform ${duration}s cubic-bezier(0.25, 1, 0.5, 1)`,
-          }}
-          className={cn("inline-block whitespace-nowrap will-change-transform", textClassName)}
-        >
-          {text}
-        </span>
-      ) : (
-        <MiddleTruncate text={text} title={false} className={cn("max-w-full", textClassName)} />
-      )}
+      {/* Marquee span stays mounted at translateX(0) while resting, hidden
+          by opacity over the resting MiddleTruncate. On hover it fades in
+          and transitions from translateX(0) to the overflow distance, so
+          it animates instead of snapping on mount. On mouse leave it
+          transitions back to translateX(0) over 0.3s while fading out,
+          and MiddleTruncate fades back in. */}
+      <span
+        aria-hidden="true"
+        style={{
+          transform: isMarqueeing
+            ? `translateX(-${overflow + 8}px)`
+            : "translateX(0)",
+          transition: isMarqueeing
+            ? `transform ${duration}s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.3s ease`
+            : "transform 0.3s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.3s ease",
+        }}
+        className={cn(
+          "pointer-events-none absolute left-0 top-0 inline-block whitespace-nowrap opacity-0 will-change-transform",
+          isMarqueeing && "opacity-100",
+          textClassName
+        )}
+      >
+        {text}
+      </span>
+      <MiddleTruncate
+        text={text}
+        title={false}
+        className={cn(
+          "max-w-full transition-opacity duration-300",
+          textClassName,
+          isMarqueeing ? "opacity-0" : "opacity-100"
+        )}
+      />
     </Component>
   );
 }

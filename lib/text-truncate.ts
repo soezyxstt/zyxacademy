@@ -8,13 +8,42 @@ import { splitScientificText } from "./math/text-segments";
  * helpers keep the end of the string visible and hide the middle instead of
  * the conventional end ellipsis.
  *
- * All helpers are SSR safe and split on code points via `Array.from`, so
- * surrogate pairs such as emoji are never torn apart.
+ * All helpers are SSR safe and split on grapheme clusters via
+ * `splitGraphemes`, so ZWJ emoji, flags, skin tone modifiers, and combining
+ * marks are never torn apart.
  */
+
+let graphemeSegmenter: Intl.Segmenter | null | undefined;
+
+/**
+ * Split `text` into grapheme clusters so ZWJ emoji, flag sequences, skin
+ * tone modifiers, and combining marks stay in one piece. Uses
+ * `Intl.Segmenter` with a grapheme granularity when available and falls
+ * back to code point splitting via `Array.from` otherwise.
+ */
+export function splitGraphemes(text: string): string[] {
+  if (graphemeSegmenter === undefined) {
+    try {
+      graphemeSegmenter =
+        typeof Intl !== "undefined" && "Segmenter" in Intl
+          ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+          : null;
+    } catch {
+      graphemeSegmenter = null;
+    }
+  }
+  if (graphemeSegmenter) {
+    return Array.from(
+      graphemeSegmenter.segment(text),
+      (part) => part.segment,
+    );
+  }
+  return Array.from(text);
+}
 
 export interface SplitForMiddleTruncateOptions {
   /**
-   * Strings with at most this many code points return `null` from
+   * Strings with at most this many grapheme clusters return `null` from
    * `splitForMiddleTruncate`, so short text renders normally.
    * Defaults to 12.
    */
@@ -25,11 +54,11 @@ export interface SplitForMiddleTruncateOptions {
    */
   tailRatio?: number;
   /**
-   * Minimum number of code points kept in the tail. Defaults to 6.
+   * Minimum number of grapheme clusters kept in the tail. Defaults to 6.
    */
   minTailChars?: number;
   /**
-   * Maximum number of code points kept in the tail. Defaults to 18.
+   * Maximum number of grapheme clusters kept in the tail. Defaults to 18.
    */
   maxTailChars?: number;
 }
@@ -63,19 +92,19 @@ function clampInt(value: number, min: number, max: number): number {
  * appears; when it is narrow, only `start` shrinks and the CSS ellipsis lands
  * in the middle, keeping `end` fully visible.
  *
- * Returns `null` when the string has at most `minLength` code points
+ * Returns `null` when the string has at most `minLength` grapheme clusters
  * (default 12), so short strings render normally without splitting.
  *
  * Tail length is
  * `Math.min(maxTailChars, Math.max(minTailChars, Math.round(len * tailRatio)))`
  * with defaults `tailRatio: 0.35`, `minTailChars: 6`, `maxTailChars: 18`,
- * additionally capped so `start` always keeps at least one code point.
+ * additionally capped so `start` always keeps at least one grapheme cluster.
  */
 export function splitForMiddleTruncate(
   text: string,
   options?: SplitForMiddleTruncateOptions,
 ): MiddleTruncateSplit | null {
-  const chars = Array.from(text);
+  const chars = splitGraphemes(text);
   const len = chars.length;
 
   const minLength = Math.max(
@@ -100,7 +129,7 @@ export function splitForMiddleTruncate(
 
   const desiredTail = Math.round(len * tailRatio);
   let tailChars = Math.min(maxTailChars, Math.max(minTailChars, desiredTail));
-  // Always leave at least one code point for the start part.
+  // Always leave at least one grapheme cluster for the start part.
   tailChars = clampInt(tailChars, 0, Math.max(0, len - 1));
 
   const startIndex = len - tailChars;
@@ -114,19 +143,19 @@ export function splitForMiddleTruncate(
  * Pure JS middle truncation for contexts that truncate by character count
  * instead of by CSS, such as session titles or dialog titles.
  *
- * Returns `text` unchanged when it fits within `maxLength` code points.
- * Otherwise the result fits exactly within `maxLength` code points: about
- * 55 percent of the kept budget goes to the start and about 45 percent to
- * the end, joined by `ellipsis` (default `"…"`). For budgets of at least
- * two kept code points both sides keep at least one code point, so the
- * ellipsis stays in the middle.
+ * Returns `text` unchanged when it fits within `maxLength` grapheme
+ * clusters. Otherwise the result fits exactly within `maxLength` grapheme
+ * clusters: about 55 percent of the kept budget goes to the start and about
+ * 45 percent to the end, joined by `ellipsis` (default `"…"`). For budgets
+ * of at least two kept grapheme clusters both sides keep at least one
+ * grapheme cluster, so the ellipsis stays in the middle.
  */
 export function truncateMiddle(
   text: string,
   maxLength: number,
   ellipsis = "…",
 ): string {
-  const chars = Array.from(text);
+  const chars = splitGraphemes(text);
   const len = chars.length;
 
   const safeMaxLength = Number.isFinite(maxLength)
@@ -135,7 +164,7 @@ export function truncateMiddle(
   if (safeMaxLength <= 0) return "";
   if (len <= safeMaxLength) return text;
 
-  const ellipsisChars = Array.from(ellipsis);
+  const ellipsisChars = splitGraphemes(ellipsis);
   if (safeMaxLength <= ellipsisChars.length) {
     return ellipsisChars.slice(0, safeMaxLength).join("");
   }
@@ -161,9 +190,11 @@ export function truncateMiddle(
  * images) must keep the `MathText` path with end ellipsis instead of
  * breaking formulas. Detection mirrors the `MathText` pipeline:
  * `splitScientificText` plus `splitScientificText(normalizeMathInText(...))`.
+ * Escaped dollar signs (`\$`) also stay with `MathText`, since the
+ * normalizer treats them as math delimiters.
  */
 export function canUseMiddleTruncate(value: string): boolean {
-  if (value.includes("![") || /[*`]|https?:\/\/|\[[^\]]*\]\([^)]*\)/.test(value)) return false;
+  if (value.includes("\\$") || value.includes("![") || /[*`]|https?:\/\/|\[[^\]]*\]\([^)]*\)/.test(value)) return false;
   return (
     splitScientificText(value).every((segment) => segment.type === "text") &&
     splitScientificText(normalizeMathInText(value)).every((segment) => segment.type === "text")

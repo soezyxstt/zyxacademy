@@ -346,8 +346,8 @@ export function QuizInsightsListClient({
                   const detailHref = `${detailHrefPrefix}/${encodeURIComponent(item.id)}`;
                   return (
                     <tr key={item.id} className="hover:bg-muted/30 transition-colors">
-                      <td className="px-4 py-3.5 font-medium text-foreground">
-                        <div>
+                      <td className="px-4 py-3.5 font-medium text-foreground max-w-[320px]">
+                        <div className="min-w-0">
                           <MiddleTruncate as="p" text={item.title} className="font-semibold" />
                           <p className="text-body-xs text-muted-foreground font-mono">ID: {item.id}</p>
                         </div>

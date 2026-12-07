@@ -50,10 +50,13 @@ export interface MiddleTruncateProps
  * parents. Multi line mode (`lines={2}` or `lines={3}`) delegates to the
  * client `MultiLineMiddleTruncate` measurer.
  *
- * Screen readers get the complete text from `aria-label` on the wrapper,
- * while the visual spans are `aria-hidden`: no `sr-only` copy is needed, and
- * pointer selection still copies the visible parts, which partition the
- * original string.
+ * Screen readers get the complete text from an `sr-only` span inside the
+ * wrapper, while the visual spans are `aria-hidden`. No default
+ * `aria-label` is set on generic elements, since `aria-label` on a `span`,
+ * `p`, or `div` without a role is ignored by some assistive technologies.
+ * An explicit `ariaLabel` or `aria-label` from the consumer is still passed
+ * through. Pointer selection still copies the visible parts, which partition
+ * the original string.
  *
  * @example
  * ```tsx
@@ -77,17 +80,17 @@ export function MiddleTruncate({
 }: MiddleTruncateProps) {
   const resolvedText =
     text ?? (typeof children === "string" ? children : "");
-  const resolvedAriaLabel =
-    ariaLabelAttr ?? ariaLabel ?? (resolvedText || undefined);
+  const normalizedText = resolvedText.replace(/[\r\n\t]+/g, " ");
+  const resolvedAriaLabel = ariaLabelAttr ?? ariaLabel;
   const resolvedTitle =
-    title === false ? undefined : (title ?? (resolvedText || undefined));
+    title === false ? undefined : (title ?? (normalizedText || undefined));
 
   if (lines > 1) {
     return (
       <MultiLineMiddleTruncate
         as={as}
         lines={lines === 3 ? 3 : 2}
-        text={resolvedText}
+        text={normalizedText}
         className={className}
         title={title}
         tailRatio={tailRatio}
@@ -101,7 +104,7 @@ export function MiddleTruncate({
 
   const Tag = as;
   const isBlockTag = as !== "span";
-  const split = splitForMiddleTruncate(resolvedText, {
+  const split = splitForMiddleTruncate(normalizedText, {
     tailRatio,
     minTailChars,
     maxTailChars,
@@ -121,6 +124,7 @@ export function MiddleTruncate({
         className,
       )}
     >
+      <span className="sr-only">{normalizedText}</span>
       {split ? (
         <>
           <span
@@ -135,7 +139,7 @@ export function MiddleTruncate({
         </>
       ) : (
         <span aria-hidden="true" className="min-w-0 shrink truncate">
-          {resolvedText}
+          {normalizedText}
         </span>
       )}
     </Tag>

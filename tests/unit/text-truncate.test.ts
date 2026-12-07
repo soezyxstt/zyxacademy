@@ -1,12 +1,54 @@
 import { describe, expect, test } from "bun:test";
 import {
+  canUseMiddleTruncate,
   splitForMiddleTruncate,
+  splitGraphemes,
   truncateMiddle,
 } from "@/lib/text-truncate";
 
 function codePoints(text: string): string[] {
   return Array.from(text);
 }
+
+// Man ZWJ woman ZWJ girl ZWJ boy: one grapheme cluster, seven code points.
+const FAMILY = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}";
+// Regional indicator pair for the Indonesia flag: one grapheme cluster.
+const FLAG_ID = "\u{1F1EE}\u{1F1E9}";
+// Thumbs up with a skin tone modifier: one grapheme cluster.
+const THUMBS = "\u{1F44D}\u{1F3FD}";
+// e plus combining acute accent: one grapheme cluster, two code points.
+const E_ACUTE = "e\u0301";
+
+describe("splitGraphemes", () => {
+  test("keeps a ZWJ emoji sequence in a single cluster", () => {
+    expect(splitGraphemes(FAMILY)).toEqual([FAMILY]);
+    expect(splitGraphemes(`${FAMILY}${FAMILY}`)).toEqual([FAMILY, FAMILY]);
+  });
+
+  test("keeps flag sequences in a single cluster", () => {
+    expect(splitGraphemes(FLAG_ID)).toEqual([FLAG_ID]);
+    expect(splitGraphemes(`${FLAG_ID}${FLAG_ID}`)).toEqual([
+      FLAG_ID,
+      FLAG_ID,
+    ]);
+  });
+
+  test("keeps skin tone modifiers attached to their base emoji", () => {
+    expect(splitGraphemes(THUMBS)).toEqual([THUMBS]);
+    expect(splitGraphemes(`a${THUMBS}b`)).toEqual(["a", THUMBS, "b"]);
+  });
+
+  test("keeps combining marks attached to their base character", () => {
+    expect(splitGraphemes(E_ACUTE)).toEqual([E_ACUTE]);
+    expect(splitGraphemes(`cafe\u0301`)).toEqual(["c", "a", "f", E_ACUTE]);
+  });
+
+  test("joins back to the original string and handles empty text", () => {
+    const text = `a${FAMILY}${FLAG_ID}${THUMBS}${E_ACUTE}z`;
+    expect(splitGraphemes(text).join("")).toBe(text);
+    expect(splitGraphemes("")).toEqual([]);
+  });
+});
 
 describe("splitForMiddleTruncate", () => {
   test("returns null for strings at or below the default minimum length", () => {
@@ -75,6 +117,40 @@ describe("splitForMiddleTruncate", () => {
     ).toHaveLength(10);
     expect(split?.end).toBe("defghij");
     expect(`${split?.start ?? ""}${split?.end ?? ""}`).toBe(text);
+  });
+
+  test("never tears ZWJ emoji clusters apart", () => {
+    const text = FAMILY.repeat(20);
+    const split = splitForMiddleTruncate(text);
+    expect(split).not.toBeNull();
+    expect(`${split?.start ?? ""}${split?.end ?? ""}`).toBe(text);
+    // 20 graphemes: round(20 * 0.35) = 7 clusters in the tail
+    expect(splitGraphemes(split?.end ?? "")).toHaveLength(7);
+    expect(splitGraphemes(split?.start ?? "")).toHaveLength(13);
+    expect(splitGraphemes(split?.end ?? "").every((part) => part === FAMILY)).toBe(true);
+    expect(splitGraphemes(split?.start ?? "").every((part) => part === FAMILY)).toBe(true);
+  });
+
+  test("counts grapheme clusters, not code points, for the minimum length", () => {
+    // 10 family clusters are 70 code points but only 10 graphemes
+    expect(splitForMiddleTruncate(FAMILY.repeat(10))).toBeNull();
+    expect(splitForMiddleTruncate(FAMILY.repeat(13))).not.toBeNull();
+  });
+
+  test("never tears flag, skin tone, or combining clusters apart", () => {
+    const text = `${FLAG_ID}${THUMBS}${E_ACUTE}`.repeat(10);
+    const split = splitForMiddleTruncate(text);
+    expect(split).not.toBeNull();
+    expect(`${split?.start ?? ""}${split?.end ?? ""}`).toBe(text);
+    for (const part of [split?.start ?? "", split?.end ?? ""]) {
+      for (const cluster of splitGraphemes(part)) {
+        expect([FLAG_ID, THUMBS, E_ACUTE]).toContain(cluster);
+      }
+      // A torn cluster would start a part with a lone modifier or mark
+      expect(part.startsWith("\u{1F3FD}")).toBe(false);
+      expect(part.startsWith("\u0301")).toBe(false);
+      expect(part.startsWith("\u200D")).toBe(false);
+    }
   });
 
   test("honors custom tail ratio and bounds", () => {
@@ -189,9 +265,47 @@ describe("truncateMiddle", () => {
     expect(codePoints(result)).toHaveLength(5);
   });
 
+  test("never tears ZWJ emoji clusters apart", () => {
+    const text = `${FAMILY.repeat(10)}abcdefghij`;
+    const result = truncateMiddle(text, 5);
+    expect(result).toBe(`${FAMILY.repeat(3)}…j`);
+    expect(splitGraphemes(result)).toHaveLength(5);
+    expect(splitGraphemes(result)).toEqual([
+      FAMILY,
+      FAMILY,
+      FAMILY,
+      "…",
+      "j",
+    ]);
+  });
+
+  test("never tears combining marks away from their base character", () => {
+    const result = truncateMiddle(E_ACUTE.repeat(10), 3);
+    expect(result).toBe(`${E_ACUTE}…${E_ACUTE}`);
+    expect(splitGraphemes(result)).toHaveLength(3);
+  });
+
   test("preserves the ending of the string", () => {
     const result = truncateMiddle("A very long document title here", 12);
     expect(result.endsWith("here")).toBe(true);
     expect(codePoints(result)).toHaveLength(12);
+  });
+});
+
+describe("canUseMiddleTruncate", () => {
+  test("accepts plain text without math or markup", () => {
+    expect(canUseMiddleTruncate("Short title")).toBe(true);
+    expect(canUseMiddleTruncate("Introduction to Calculus Limits")).toBe(true);
+  });
+
+  test("rejects escaped dollar signs so they stay with MathText", () => {
+    expect(canUseMiddleTruncate("assistant \\$5")).toBe(false);
+    expect(canUseMiddleTruncate("Price \\$5 per month")).toBe(false);
+    expect(canUseMiddleTruncate("\\$5")).toBe(false);
+  });
+
+  test("rejects markdown and images as before", () => {
+    expect(canUseMiddleTruncate("**bold title**")).toBe(false);
+    expect(canUseMiddleTruncate("![alt](image.png)")).toBe(false);
   });
 });

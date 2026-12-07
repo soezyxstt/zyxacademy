@@ -132,8 +132,8 @@ export function DiscussionChannelPicker({ value, label, placeholder, onChange, o
         disabled={disabled}
         className={cn(
           singleLine
-            ? "h-9 w-full min-w-0 py-0 text-left"
-            : "h-auto min-h-9 w-full min-w-0 whitespace-normal py-1 text-left",
+            ? "h-9 w-full min-w-0 py-0 text-left [&>span]:justify-between"
+            : "h-auto min-h-9 w-full min-w-0 whitespace-normal py-1 text-left [&>span]:justify-between",
           "px-2 data-[state=open]:bg-muted",
           triggerClassName
         )}
