@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/components/ui/toast";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { cn } from "@/lib/utils";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { normalizeDate } from "@/lib/date-utils";
 import { useLocale } from "next-intl";
 import { useTranslations } from "@/lib/i18n/client";
@@ -358,19 +359,19 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
                     )}
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-body-sm font-medium text-foreground">
-                        {row.title}
+                      <div className="flex min-w-0 items-center gap-2 text-body-sm font-medium text-foreground">
+                        <MiddleTruncate text={row.title} className="min-w-0 flex-1" />
                         {row.isPinned && (
-                          <span className="ml-2 rounded-md bg-brand-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-primary uppercase">
+                          <span className="shrink-0 rounded-md bg-brand-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-primary uppercase">
                             {t("pkaAnnouncementUI.pinned")}
                           </span>
                         )}
                         {row.isArchived && (
-                          <span className="ml-2 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">
+                          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground uppercase">
                             {t("pkaAnnouncementUI.archived")}
                           </span>
                         )}
-                      </p>
+                      </div>
                       <p className="mt-0.5 truncate text-body-xs text-muted-foreground">{row.body}</p>
                     </div>
                     <div className="flex items-center">

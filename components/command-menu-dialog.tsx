@@ -41,6 +41,8 @@ import {
 } from "@/lib/site-search-index";
 import type { SiteSearchDocument } from "@/lib/site-search-index";
 import { cn } from "@/lib/utils";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { splitForMiddleTruncate } from "@/lib/text-truncate";
 import { Logo } from "@/components/logo";
 import {
   getStudentSearchDocuments,
@@ -345,6 +347,47 @@ function HighlightText({ text, query }: { text: string; query: string }) {
         );
       })}
     </>
+  );
+}
+
+function HighlightMiddleTruncate({
+  text,
+  query,
+  className,
+}: {
+  text: string;
+  query: string;
+  className?: string;
+}) {
+  const normalizedText = text.replace(/[\r\n\t]+/g, " ");
+  const split = splitForMiddleTruncate(normalizedText);
+  return (
+    <span
+      title={normalizedText || undefined}
+      className={cn(
+        "inline-flex min-w-0 max-w-full items-baseline overflow-hidden align-bottom",
+        className,
+      )}
+    >
+      <span className="sr-only">{normalizedText}</span>
+      {split ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="min-w-0 shrink truncate whitespace-pre"
+          >
+            <HighlightText text={split.start} query={query} />
+          </span>
+          <span aria-hidden="true" className="shrink-0 whitespace-pre">
+            <HighlightText text={split.end} query={query} />
+          </span>
+        </>
+      ) : (
+        <span aria-hidden="true" className="min-w-0 shrink truncate">
+          <HighlightText text={normalizedText} query={query} />
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -939,13 +982,15 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                   aria-hidden="true"
                                 />
                                 <div className="flex min-w-0 flex-1 flex-col">
-                                  <span className="truncate font-medium text-body-sm leading-snug text-foreground">
-                                    {labels.title}
-                                  </span>
+                                  <MiddleTruncate
+                                    text={labels.title}
+                                    className="font-medium text-body-sm leading-snug text-foreground"
+                                  />
                                   {labels.subtitle ? (
-                                    <span className="truncate text-body-xs leading-tight text-muted-foreground">
-                                      {labels.subtitle}
-                                    </span>
+                                    <MiddleTruncate
+                                      text={labels.subtitle}
+                                      className="text-body-xs leading-tight text-muted-foreground"
+                                    />
                                   ) : null}
                                 </div>
                               </div>
@@ -1023,13 +1068,15 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                   aria-hidden="true"
                                 />
                                 <div className="flex min-w-0 flex-1 flex-col">
-                                  <span className="truncate font-medium text-body-sm leading-snug text-foreground">
-                                    {labels.title}
-                                  </span>
+                                  <MiddleTruncate
+                                    text={labels.title}
+                                    className="font-medium text-body-sm leading-snug text-foreground"
+                                  />
                                   {labels.subtitle ? (
-                                    <span className="truncate text-body-xs leading-tight text-muted-foreground">
-                                      {labels.subtitle}
-                                    </span>
+                                    <MiddleTruncate
+                                      text={labels.subtitle}
+                                      className="text-body-xs leading-tight text-muted-foreground"
+                                    />
                                   ) : null}
                                 </div>
                               </div>
@@ -1079,13 +1126,15 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                   aria-hidden="true"
                                 />
                                 <div className="flex min-w-0 flex-1 flex-col">
-                                  <span className="truncate font-medium text-body-sm leading-snug text-foreground">
-                                    {doc.title}
-                                  </span>
+                                  <MiddleTruncate
+                                    text={doc.title}
+                                    className="font-medium text-body-sm leading-snug text-foreground"
+                                  />
                                   {doc.subtitle ? (
-                                    <span className="truncate text-body-xs leading-tight text-muted-foreground">
-                                      {doc.subtitle}
-                                    </span>
+                                    <MiddleTruncate
+                                      text={doc.subtitle}
+                                      className="text-body-xs leading-tight text-muted-foreground"
+                                    />
                                   ) : null}
                                 </div>
                               </div>
@@ -1177,12 +1226,14 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                 aria-hidden="true"
                               />
                               <div className="flex min-w-0 flex-1 flex-col">
-                                <span className="truncate font-medium text-body-sm leading-snug text-foreground">
-                                  {t(`suggestedTopics.${topic.key}.title`)}
-                                </span>
-                                <span className="truncate text-body-xs leading-tight text-muted-foreground">
-                                  {t(`suggestedTopics.${topic.key}.subtitle`)}
-                                </span>
+                                <MiddleTruncate
+                                  text={t(`suggestedTopics.${topic.key}.title`)}
+                                  className="font-medium text-body-sm leading-snug text-foreground"
+                                />
+                                <MiddleTruncate
+                                  text={t(`suggestedTopics.${topic.key}.subtitle`)}
+                                  className="text-body-xs leading-tight text-muted-foreground"
+                                />
                               </div>
                             </div>
                             <ChevronRight
@@ -1235,9 +1286,11 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                 {definition.aliases[0]}:
                               </kbd>
                               <div className="min-w-0 flex-1">
-                                <div className="truncate font-medium text-body-sm text-foreground">
-                                  {t(`prefixLabels.${definition.type}`)}
-                                </div>
+                                <MiddleTruncate
+                                  as="div"
+                                  text={t(`prefixLabels.${definition.type}`)}
+                                  className="font-medium text-body-sm text-foreground"
+                                />
                                 <div className="truncate text-body-xs text-muted-foreground">
                                   {t("example")} {definition.example}
                                 </div>
@@ -1276,12 +1329,14 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                 aria-hidden="true"
                               />
                               <div className="flex min-w-0 flex-1 flex-col">
-                                <span className="truncate font-medium text-body-sm leading-snug text-foreground">
-                                  {t(`suggestedTopics.${topic.key}.title`)}
-                                </span>
-                                <span className="truncate text-body-xs leading-tight text-muted-foreground">
-                                  {t(`suggestedTopics.${topic.key}.subtitle`)}
-                                </span>
+                                <MiddleTruncate
+                                  text={t(`suggestedTopics.${topic.key}.title`)}
+                                  className="font-medium text-body-sm leading-snug text-foreground"
+                                />
+                                <MiddleTruncate
+                                  text={t(`suggestedTopics.${topic.key}.subtitle`)}
+                                  className="text-body-xs leading-tight text-muted-foreground"
+                                />
                               </div>
                             </div>
                             <ChevronRight
@@ -1349,12 +1404,11 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                   />
                                   <div className="flex min-w-0 flex-1 flex-col">
                                     <div className="flex min-w-0 items-center gap-2">
-                                      <div className="truncate font-medium text-body-sm leading-snug text-foreground">
-                                        <HighlightText
-                                          text={cluster.parent.title}
-                                          query={trimmed}
-                                        />
-                                      </div>
+                                      <HighlightMiddleTruncate
+                                        text={cluster.parent.title}
+                                        query={trimmed}
+                                        className="font-medium text-body-sm leading-snug text-foreground"
+                                      />
                                       {cat === "Navigasi" ? (
                                         <NavigationSurfaceBadge
                                           label={t(
@@ -1379,12 +1433,11 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                     </div>
                                     {cluster.children.length === 0 &&
                                     cluster.parent.subtitle ? (
-                                      <div className="truncate text-body-xs leading-tight text-muted-foreground">
-                                        <HighlightText
-                                          text={cluster.parent.subtitle}
-                                          query={trimmed}
-                                        />
-                                      </div>
+                                      <HighlightMiddleTruncate
+                                        text={cluster.parent.subtitle}
+                                        query={trimmed}
+                                        className="text-body-xs leading-tight text-muted-foreground"
+                                      />
                                     ) : null}
                                   </div>
                                 </div>
@@ -1419,20 +1472,18 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
                                       />
                                       <div className="flex min-w-0 flex-1 flex-col">
                                         {child.subtitle ? (
-                                          <div className="truncate text-body-xs leading-tight text-muted-foreground">
-                                            <HighlightText
-                                              text={child.subtitle}
-                                              query={trimmed}
-                                            />
-                                          </div>
+                                          <HighlightMiddleTruncate
+                                            text={child.subtitle}
+                                            query={trimmed}
+                                            className="text-body-xs leading-tight text-muted-foreground"
+                                          />
                                         ) : null}
                                         <div className="flex min-w-0 items-center gap-2">
-                                          <div className="truncate font-medium text-body-sm leading-snug text-foreground">
-                                            <HighlightText
-                                              text={child.title}
-                                              query={trimmed}
-                                            />
-                                          </div>
+                                          <HighlightMiddleTruncate
+                                            text={child.title}
+                                            query={trimmed}
+                                            className="font-medium text-body-sm leading-snug text-foreground"
+                                          />
                                           {cat === "Navigasi" ? (
                                             <NavigationSurfaceBadge
                                               label={t(

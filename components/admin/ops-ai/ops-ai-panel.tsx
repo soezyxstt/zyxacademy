@@ -67,6 +67,8 @@ import {
 import { AiMessageRenderer } from "@/components/course/ai-message-renderer";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { toast } from "@/components/ui/toast";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { truncateMiddle } from "@/lib/text-truncate";
 import { cn } from "@/lib/utils";
 import { useOpsAiChat } from "./use-ops-ai-chat";
 import { OPS_AI_POLICY_BOUNDS } from "@/lib/admin-ops-ai/contracts";
@@ -683,7 +685,10 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
   const activeTitle =
     currentSession && !hasDefaultSessionTitle(currentSession)
       ? currentSession.title
-      : messages.find(message => message.role === "user")?.content.trim().slice(0, 48) || "Zyx Ops AI";
+      : truncateMiddle(
+          messages.find((message) => message.role === "user")?.content.trim() ?? "",
+          48,
+        ) || "Zyx Ops AI";
 
   const capabilityPreset = getCapabilityOverviewPreset(presetText);
   const dynamicPresets = resolveDynamicOpsPresets({
@@ -788,12 +793,12 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
               onClick={() => setShowSessionsDropdown((prev) => !prev)}
               aria-expanded={showSessionsDropdown}
               aria-label={t("sessionList")}
-              className="flex items-center gap-2 text-left text-body-sm font-semibold text-foreground hover:text-primary transition-colors cursor-pointer truncate max-w-full group rounded-md py-0.5 pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="flex items-center gap-2 text-left text-body-sm font-semibold text-foreground hover:text-primary transition-colors cursor-pointer max-w-full group rounded-md py-0.5 pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                 <SquareTerminal className="size-3.5" aria-hidden="true" />
               </span>
-              <span className="truncate max-w-[220px]">{activeTitle}</span>
+              <MiddleTruncate text={activeTitle} className="max-w-[220px]" />
               <ChevronDown
                 className={cn(
                   "size-3.5 text-muted-foreground group-hover:text-primary transition-transform shrink-0",
@@ -846,7 +851,7 @@ export function OpsAiPanel({ initialMessages, accountId }: { initialMessages?: O
                             className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-body-sm cursor-pointer"
                           >
                             <MessageSquare className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
-                            <span className="truncate">{sessionTitle}</span>
+                            <MiddleTruncate text={sessionTitle} className="min-w-0 flex-1" />
                           </SdkButton>
 
                           <div className="flex items-center gap-1 shrink-0">

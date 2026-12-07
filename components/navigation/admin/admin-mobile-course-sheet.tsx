@@ -9,6 +9,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
@@ -142,7 +143,10 @@ export function AdminMobileCourseSheet({
                         aria-hidden="true"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate">{course.title}</span>
+                        <MiddleTruncate
+                          text={course.title}
+                          className="flex w-full"
+                        />
                         {course.category ? (
                           <span className="block truncate text-body-xs text-muted-foreground">
                             {course.category}

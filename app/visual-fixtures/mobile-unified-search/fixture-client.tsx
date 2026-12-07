@@ -11,6 +11,7 @@ import {
 import { CommandMenuProvider, useCommandMenu } from "@/components/command-menu";
 import { SearchBar } from "@/components/ui/search-bar";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 const TOPICS = [
   {
@@ -121,9 +122,7 @@ function FixtureInner() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0">
-                      <div className="truncate font-heading text-body-sm font-semibold text-foreground">
-                        {item.title}
-                      </div>
+                      <MiddleTruncate as="div" text={item.title} className="font-heading text-body-sm font-semibold text-foreground" />
                       <div className="truncate text-body-xs text-muted-foreground">
                         {item.course} · {item.count} soal
                       </div>

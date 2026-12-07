@@ -24,6 +24,7 @@ import { NativeGoogleSignInError, startNativeGoogleSignIn } from "@/lib/native/a
 import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 import { GoogleMark } from "./google-mark";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 const actionClass = "flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-body-sm text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
@@ -185,7 +186,7 @@ export function SidebarAccountMenu({ collapsed, session }: { collapsed: boolean;
                   <AccountAvatar user={user} />
                   {!collapsed && <>
                     <span className="min-w-0 flex-1 text-left">
-                      <span className="block truncate text-body-xs font-semibold text-foreground">{user.name}</span>
+                      <MiddleTruncate text={user.name} className="w-full text-body-xs font-semibold text-foreground" />
                       <span className="block truncate text-body-xs text-muted-foreground">{user.email}</span>
                     </span>
                     <Settings className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" aria-hidden="true" />

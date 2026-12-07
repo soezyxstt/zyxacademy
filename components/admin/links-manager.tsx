@@ -20,6 +20,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -348,9 +349,11 @@ export function LinksManager() {
                   {link.icon || DEFAULT_ICON}
                 </span>
                 <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-heading text-body-base font-semibold text-foreground" title={link.title}>
-                    {link.title}
-                  </h3>
+                    <MiddleTruncate
+                    as="h3"
+                    text={link.title}
+                    className="font-heading text-body-base font-semibold text-foreground"
+                  />
                   <a
                     href={link.url}
                     target="_blank"

@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { truncateMiddle } from "@/lib/text-truncate";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -679,7 +680,7 @@ export function FlashcardsTab({
                                         onSelect={() => setDeleteTarget({
                                           type: "card",
                                           id: card.id,
-                                          title: card.front.slice(0, 40) + "...",
+                                          title: truncateMiddle(card.front, 43),
                                           setId: set.id,
                                         })}
                                       >

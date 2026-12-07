@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Folder } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { MediaTreeNode } from "@/lib/media";
 
 export type FlatFolder = { path: string; label: string; depth: number };
@@ -49,7 +50,7 @@ export function FolderPicker({
             )}
           >
             <Folder className="text-muted-foreground size-4 shrink-0" aria-hidden />
-            <span className="truncate">{option.label}</span>
+            <MiddleTruncate text={option.label} className="min-w-0 flex-1" />
           </button>
         );
       })}

@@ -3,7 +3,9 @@
 import * as React from "react";
 import { TrendingUp, TrendingDown, Minus, Lock, Target } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { MathText } from "@/components/course/math-text";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 import {
   DashboardSectionCount,
   DashboardSectionHeading,
@@ -112,6 +114,7 @@ export function DashboardWeakConcepts({
           {displayConcepts.map((c) => {
             const isMeasured = c.isMeasured ?? (c.evidenceCount > 0);
             const roundedScore = Math.round(c.masteryScore);
+            const blockedByText = c.blockedBy?.[0] ? `${t("course.dashboardWeakConcepts.prerequisite")}: ${c.blockedBy[0]}` : "";
             return (
               <div key={c.conceptName} className="flex flex-col gap-2 py-3.5 first:pt-1">
                 <div className="flex items-start justify-between gap-3">
@@ -160,9 +163,13 @@ export function DashboardWeakConcepts({
                   <div className="mt-0.5">
                     <Badge variant="outline" className="max-w-full gap-1 rounded-md border-border/50 py-0.5 text-body-2xs text-muted-foreground">
                       <Lock className="size-3 shrink-0" aria-hidden />
-                      <span className="truncate">
-                        {t("course.dashboardWeakConcepts.prerequisite")}: <MathText as="span">{c.blockedBy[0]}</MathText>
-                      </span>
+                      {canUseMiddleTruncate(c.blockedBy[0]) ? (
+                        <MiddleTruncate text={blockedByText} />
+                      ) : (
+                        <span className="min-w-0 truncate" title={blockedByText}>
+                          <MathText as="span">{blockedByText}</MathText>
+                        </span>
+                      )}
                     </Badge>
                   </div>
                 )}

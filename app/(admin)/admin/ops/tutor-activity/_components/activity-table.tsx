@@ -7,6 +7,7 @@ import { AdminEmptyState } from "@/components/admin/state-panels";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Button } from "@/components/ui/button";
 import { useTranslations } from "@/lib/i18n/client";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { ActivityDetail } from "./activity-detail";
 import { activityLabel } from "./activity-label";
 import {
@@ -130,9 +131,7 @@ export function ActivityTable({
 
                     {/* Course */}
                     <td className="px-4 py-3 max-w-[200px]">
-                      <p className="text-body-sm font-medium text-foreground truncate leading-snug" title={courseLabel}>
-                        {courseLabel}
-                      </p>
+                      <MiddleTruncate as="p" text={courseLabel} className="text-body-sm font-medium text-foreground leading-snug" />
                       {item.courseCode && (
                         <p className="text-body-2xs font-mono text-muted-foreground leading-snug">
                           {item.courseCode}
@@ -210,9 +209,7 @@ export function ActivityTable({
               <div className="space-y-1.5 text-body-xs border-t border-border/60 pt-2 min-w-0">
                 <div className="flex items-center justify-between gap-2 min-w-0">
                   <span className="text-muted-foreground shrink-0">{t("tutorActivityUI.course")}:</span>
-                  <span className="font-medium text-foreground truncate text-right min-w-0" title={courseLabel}>
-                    {courseLabel}
-                  </span>
+                  <MiddleTruncate text={courseLabel} className="font-medium text-foreground text-right min-w-0" />
                 </div>
                 <div className="flex items-center justify-between gap-2 min-w-0">
                   <span className="text-muted-foreground shrink-0">{t("tutorActivityUI.entity")}:</span>

@@ -43,6 +43,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { useTranslations } from "@/lib/i18n/client";
 import { FormattedDate } from "@/components/ui/formatted-date";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import {
   type AdminUserItem,
   type AdminUserStats,
@@ -376,9 +377,10 @@ export function UsersDashboard({
                         <UserAvatar name={userItem.name} image={userItem.image ?? null} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-foreground truncate">
-                              {userItem.name}
-                            </span>
+                            <MiddleTruncate
+                              text={userItem.name}
+                              className="min-w-0 font-semibold text-foreground"
+                            />
                             {isSelf && (
                               <span className="text-body-2xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium">
                                 {t("usersUI.you")}

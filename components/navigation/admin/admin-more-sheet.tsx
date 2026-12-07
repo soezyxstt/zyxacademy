@@ -47,6 +47,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageMenu } from "@/components/language-menu";
 import { useSession } from "@/lib/auth-client";
@@ -206,7 +207,7 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
             )}
             aria-hidden="true"
           />
-          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <MiddleTruncate text={label} className="min-w-0 flex-1" />
         </Link>
         <Button
           type="button"
@@ -272,9 +273,10 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
                       )}
                     >
                       <Icon className="size-4 shrink-0" aria-hidden="true" />
-                      <span className="max-w-[160px] truncate">
-                        {resolveLabel(item)}
-                      </span>
+                      <MiddleTruncate
+                        text={resolveLabel(item)}
+                        className="max-w-[160px]"
+                      />
                     </Link>
                   );
                 })}

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 type DemoFrameProps = {
   /** Label shown in the window title bar (e.g. "Kuis Mingguan · Kalkulus IA"). */
@@ -47,14 +48,13 @@ export function DemoFrame({
           <span className={cn("size-2 rounded-full", dark ? "bg-white/25" : "bg-border-strong/60")} />
         </span>
         {title ? (
-          <span
+          <MiddleTruncate
+            text={title}
             className={cn(
-              "ml-1 truncate text-body-xs font-semibold uppercase tracking-wider",
+              "ml-1 text-body-xs font-semibold uppercase tracking-wider",
               dark ? "text-white/60" : "text-muted-foreground",
             )}
-          >
-            {title}
-          </span>
+          />
         ) : null}
         {meta ? (
           <span

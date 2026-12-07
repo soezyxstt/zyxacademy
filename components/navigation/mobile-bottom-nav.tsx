@@ -4,6 +4,7 @@ import { useTranslations } from "@/lib/i18n/client";
 import type { ElementType } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { hapticSelection } from "@/lib/native/haptics";
 import { useMobileChrome } from "@/components/navigation/mobile-chrome-context";
 
@@ -103,9 +104,10 @@ export function MobileBottomNav({
                   />
                 ) : null}
               </span>
-              <span className="max-w-full truncate text-body-2xs font-medium leading-none">
-                {item.label}
-              </span>
+              <MiddleTruncate
+                text={item.label}
+                className="max-w-full text-body-2xs font-medium leading-none"
+              />
             </>
           );
 

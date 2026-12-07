@@ -9,6 +9,7 @@ import {
   useMobileChrome,
 } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { useCommandMenu } from "@/components/command-menu";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { AppUpdateControl } from "@/components/native/app-update-control";
@@ -192,9 +193,9 @@ function TutorMobileTopNavContent({
         aria-label={`${t("mobile.switchCourse")}: ${courseTitle}`}
         aria-haspopup="dialog"
         aria-expanded={courseSheetOpen}
-        className="h-9 min-w-0 max-w-full flex-1 rounded-xl border-border/60 bg-card/85 px-2.5 text-left text-body-sm font-medium text-foreground shadow-xs backdrop-blur-md transition-all duration-150 hover:border-border hover:bg-muted/70 hover:text-foreground active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 [&>span]:justify-between"
+        className="h-9 min-w-0 max-w-full flex-1 rounded-xl border-border/60 bg-card/85 px-2.5 text-left text-body-sm font-medium text-foreground shadow-xs backdrop-blur-md transition-all duration-150 hover:border-border hover:bg-muted/70 hover:text-foreground active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100"
       >
-        <span className="min-w-0 flex-1 truncate">{courseTitle}</span>
+        <MiddleTruncate text={courseTitle} className="min-w-0 flex-1" />
         <ChevronsUpDown
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden="true"

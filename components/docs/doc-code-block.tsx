@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { DocLocale } from "@/lib/docs/types";
 import { cn } from "@/lib/utils";
 
@@ -33,9 +34,7 @@ export function DocCodeBlock({
   return (
     <div className="my-4 overflow-hidden rounded-lg border border-border bg-muted/30">
       <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-muted/40 px-3.5 py-2">
-        <span className="truncate text-metadata font-medium text-muted-foreground">
-          {label ?? (locale === "en" ? "Example" : "Contoh")}
-        </span>
+        <MiddleTruncate text={label ?? (locale === "en" ? "Example" : "Contoh")} className="min-w-0 flex-1 text-metadata font-medium text-muted-foreground" />
         <Button
           type="button"
           variant="ghost"

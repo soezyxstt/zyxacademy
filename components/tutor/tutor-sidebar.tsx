@@ -31,6 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 export type { AssignedTutorCourse };
 
@@ -148,7 +149,7 @@ function TutorSidebarContent({
                             isCurrent && "bg-brand-primary/10 text-brand-primary",
                           )}
                         >
-                          <span className="truncate">{course.title}</span>
+                          <MiddleTruncate text={course.title} />
                           {isCurrent && <Check className="size-3.5 shrink-0 text-brand-primary" />}
                         </DropdownMenuItem>
                       );
@@ -166,9 +167,7 @@ function TutorSidebarContent({
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <BookOpen className="size-4 shrink-0 text-brand-primary" />
-                      <span className="truncate font-heading text-body-sm font-semibold leading-tight text-foreground">
-                        {activeCourseTitle}
-                      </span>
+                      <MiddleTruncate text={activeCourseTitle} className="font-heading text-body-sm font-semibold leading-tight text-foreground" />
                     </span>
                     <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
                   </button>
@@ -188,7 +187,7 @@ function TutorSidebarContent({
                             isCurrent && "bg-brand-primary/10 text-brand-primary",
                           )}
                         >
-                          <span className="truncate">{course.title}</span>
+                          <MiddleTruncate text={course.title} />
                           {isCurrent && <Check className="size-3.5 shrink-0 text-brand-primary" />}
                         </DropdownMenuItem>
                       );
@@ -199,9 +198,7 @@ function TutorSidebarContent({
             ) : (
               <div className="flex w-full items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-2">
                 <BookOpen className="size-4 shrink-0 text-brand-primary" />
-                <span className="truncate font-heading text-body-sm font-semibold leading-tight text-foreground">
-                  {activeCourseTitle}
-                </span>
+                <MiddleTruncate text={activeCourseTitle} className="font-heading text-body-sm font-semibold leading-tight text-foreground" />
               </div>
             )}
           </div>
@@ -209,9 +206,7 @@ function TutorSidebarContent({
           <div className={cn("flex flex-col gap-0.5 pt-1", collapsed && "w-full items-center")}>
             {!collapsed ? (
               <div className="px-2.5 pt-1.5 pb-1">
-                <p className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans truncate">
-                  {t("groupClass")}
-                </p>
+                <MiddleTruncate as="p" text={t("groupClass")} className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans" />
               </div>
             ) : null}
 

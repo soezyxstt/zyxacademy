@@ -15,6 +15,7 @@ const dependencies: Record<string, unknown> = {
   "lucide-react": Object.fromEntries(["LogOut", "SlidersHorizontal", "User", "LayoutDashboard", "GraduationCap", "ShieldCheck"].map((name) => [name, name])),
   "radix-ui": { DropdownMenu: menu },
   "@/components/ui/button": { Button: "button" },
+  "@/components/ui/middle-truncate": { MiddleTruncate: "middle-truncate" },
   "@/components/ui/avatar": { Avatar: "avatar", AvatarImage: "img", AvatarFallback: "span" },
   "@/lib/auth-client": { useSession: () => ({ data: { user }, isPending: false }), signOut: async () => {} },
   "@/lib/utils": { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },

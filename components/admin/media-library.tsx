@@ -39,6 +39,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SearchBar } from "@/components/ui/search-bar";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import {
   Dialog,
   DialogContent,
@@ -194,7 +195,7 @@ function FolderTreeItem({
           <span className="size-3.5 shrink-0" />
         )}
         <Folder className={cn("size-4 shrink-0", active ? "text-brand-primary" : "text-muted-foreground")} aria-hidden />
-        <span className="truncate">{node.name}</span>
+        <MiddleTruncate text={node.name} className="min-w-0 flex-1" />
       </button>
       {isExpanded &&
         node.children.map((child) => (
@@ -831,11 +832,11 @@ export function MediaLibrary() {
               type="button"
               onClick={() => !last && navigate(path)}
               className={cn(
-                "max-w-[180px] cursor-pointer truncate font-medium transition-colors",
+                "max-w-[180px] min-w-0 cursor-pointer font-medium transition-colors",
                 last ? "text-foreground" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {part}
+              <MiddleTruncate text={part} />
             </button>
           </Fragment>
         );
@@ -927,7 +928,7 @@ export function MediaLibrary() {
               onClick={(e) => onItemClick(e, item.ref, () => navigate(item.path))}
               className="mt-2 block w-full cursor-pointer text-left"
             >
-              <p className="line-clamp-2 text-body-sm font-medium leading-snug text-foreground">{item.name}</p>
+              <MiddleTruncate as="p" lines={2} text={item.name} className="text-body-sm font-medium leading-snug text-foreground" />
               <p className="text-muted-foreground mt-1 text-body-xs">{t("media.folder")}</p>
             </button>
           </div>
@@ -979,7 +980,7 @@ export function MediaLibrary() {
               onClick={(e) => onItemClick(e, item.ref, () => setViewerFile(item.file))}
               className="mt-2 block w-full cursor-pointer text-left"
             >
-              <p className="line-clamp-2 text-body-sm font-medium leading-snug text-foreground">{item.file.name}</p>
+              <MiddleTruncate as="p" lines={2} text={item.file.name} className="text-body-sm font-medium leading-snug text-foreground" />
               <p className="text-muted-foreground mt-1 text-body-xs">
                 {formatBytes(item.file.size, locale)} · {t(`media.kind.${item.file.kind}`)}
               </p>
@@ -1128,7 +1129,7 @@ export function MediaLibrary() {
                       className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-left"
                     >
                       <Folder className="text-brand-primary size-5 shrink-0" aria-hidden />
-                      <span className="truncate font-medium text-foreground">{item.name}</span>
+                      <MiddleTruncate text={item.name} className="min-w-0 flex-1 font-medium text-foreground" />
                     </button>
                   </td>
                   <td className="text-muted-foreground px-4 py-2 align-middle whitespace-nowrap">
@@ -1171,7 +1172,7 @@ export function MediaLibrary() {
                     className="inline-flex max-w-full cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-left"
                   >
                     <FileIconComp className="text-brand-primary size-5 shrink-0" aria-hidden />
-                    <span className="truncate font-medium text-foreground">{file.name}</span>
+                    <MiddleTruncate text={file.name} className="min-w-0 flex-1 font-medium text-foreground" />
                   </button>
                 </td>
                 <td className="text-muted-foreground px-4 py-2 align-middle whitespace-nowrap">
@@ -1232,7 +1233,7 @@ export function MediaLibrary() {
             )}
           >
             <FolderOpen className={cn("size-4 shrink-0", !folder ? "text-brand-primary" : "text-muted-foreground")} aria-hidden />
-            <span className="truncate">{t("media.rootLabel")}</span>
+            <MiddleTruncate text={t("media.rootLabel")} className="min-w-0 flex-1" />
           </button>
           <div className="mt-1">
             {data?.tree.map((node) => (
@@ -1442,9 +1443,10 @@ export function MediaLibrary() {
           </DialogHeader>
           <label className="border-border bg-muted/40 text-muted-foreground hover:border-primary hover:text-foreground flex h-24 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed transition-colors">
             <UploadCloud className="size-5" aria-hidden />
-            <span className="max-w-full truncate text-body-sm">
-              {replaceFile ? replaceFile.name : t("media.chooseReplacement")}
-            </span>
+            <MiddleTruncate
+              text={replaceFile ? replaceFile.name : t("media.chooseReplacement")}
+              className="max-w-full text-body-sm"
+            />
             <input
               type="file"
               accept={MEDIA_ACCEPT_ATTR}

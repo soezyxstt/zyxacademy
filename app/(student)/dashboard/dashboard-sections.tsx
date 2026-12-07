@@ -37,6 +37,7 @@ import { WeeklyReflection } from "@/components/dashboard/weekly-reflection";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Reveal } from "@/components/ui/reveal";
 import { db } from "@/db";
 import {
@@ -787,7 +788,7 @@ export async function PrimaryLearningSection({
                     {doc.title}
                   </h3>
                   <div className="mt-1 flex min-w-0 items-center gap-2 text-body-xs text-muted-foreground">
-                    <span className="min-w-0 truncate">{doc.courseTitle}</span>
+                    <MiddleTruncate className="min-w-0" text={doc.courseTitle} />
                     <div className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted">
                       <div className="h-full rounded-full bg-primary" style={{ width: `${doc.completionPercent}%` }} />
                     </div>
@@ -939,7 +940,7 @@ export async function ReviewQueueSection({
               <li key={review.id} className="flex min-w-0 items-center justify-between gap-3 py-2">
                 <div className="min-w-0 flex-1">
                   <MathText as="p" className="line-clamp-2 break-words text-body-sm text-foreground">{review.front}</MathText>
-                  <p className="truncate text-body-xs text-muted-foreground">{review.courseTitle}</p>
+                  <MiddleTruncate as="p" className="text-body-xs text-muted-foreground" text={review.courseTitle} />
                 </div>
                 <div className="flex shrink-0 flex-col items-end">
                   <span className={cn("text-body-xs font-semibold", GRADE_TONES[review.grade] ?? "text-muted-foreground")}>
@@ -1025,7 +1026,7 @@ export async function AvailableAssessmentsSection({
                   <span className="shrink-0 font-medium">
                     <TranslatedText namespace="student" messageKey={exam.type === "quiz" ? "dashboard.examQuiz" : "dashboard.examTryout"} />
                   </span>
-                  <span className="min-w-0 truncate">{exam.courseTitle}</span>
+                  <MiddleTruncate className="min-w-0" text={exam.courseTitle} />
                 </p>
               </div>
               <ArrowRight className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden />

@@ -13,6 +13,7 @@ import { AdminTable, AdminTableHead } from "@/components/admin/table";
 import { getTranslations } from "@/lib/i18n/server";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import { pageTitle } from "@/lib/site";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 export async function generateMetadata() {
   const t = await getTranslations("adminOps");
@@ -117,9 +118,9 @@ export default async function AdminBlogDashboard() {
             ) : (
               articles.map((article) => (
                 <tr key={article.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3 font-medium text-foreground max-w-[280px] md:max-w-xs truncate" title={article.title}>
-                    <Link href={`/admin/blog/${article.id}/edit`} className="hover:text-primary">
-                      {article.title}
+                  <td className="px-4 py-3 font-medium text-foreground max-w-[280px] md:max-w-xs">
+                    <Link href={`/admin/blog/${article.id}/edit`} className="block min-w-0 hover:text-primary">
+                      <MiddleTruncate text={article.title} className="max-w-full" />
                     </Link>
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap">

@@ -34,6 +34,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Button as SdkButton } from "@/components/ui-sdk/button";
 import { SearchBar } from "@/components/ui/search-bar";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 import {
   Sheet,
   SheetContent,
@@ -763,6 +765,10 @@ function StructuredArticleReaderContent({
   };
 
   const courseTitle = course?.title || t("articleReader.courseMaterial");
+  const headerTitle =
+    showSectionContext && activeSection
+      ? `${activeSection.sectionNumber.padStart(2, "0")} ${formatReaderTocTitle(activeSection.title)}`
+      : article.title || courseTitle;
 
   const tocSearch = (
     <SearchBar
@@ -795,6 +801,7 @@ function StructuredArticleReaderContent({
                 {searchResults.map((res, idx) => {
                   const targetSec = article.sections.find((s) => s.id === res.sectionId);
                   const isCurrent = activeSection?.id === res.sectionId;
+                  const resultTitle = formatReaderTocTitle(res.sectionTitle);
                   return (
                     <button
                       key={`${res.sectionId}-${idx}`}
@@ -807,9 +814,13 @@ function StructuredArticleReaderContent({
                           : "border-border/60 hover:bg-muted/60 text-foreground",
                       )}
                     >
-                      <p className="font-semibold line-clamp-1">
-                        <MathText className="normal-case">{formatReaderTocTitle(res.sectionTitle)}</MathText>
-                      </p>
+                      {canUseMiddleTruncate(resultTitle) ? (
+                        <MiddleTruncate as="p" text={resultTitle} className="font-semibold normal-case" />
+                      ) : (
+                        <p className="font-semibold line-clamp-1" title={resultTitle}>
+                          <MathText className="normal-case">{resultTitle}</MathText>
+                        </p>
+                      )}
                       <p className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
                         {res.snippet}
                       </p>
@@ -906,9 +917,17 @@ function StructuredArticleReaderContent({
                 <span className="rounded-md bg-primary/10 px-2 py-0.5 text-body-2xs font-semibold text-primary uppercase tracking-wider shrink-0">
                   {t(isV4 ? "articleReader.readingFocus" : "articleReader.focusMode")}
                 </span>
-                <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight">
-                  <MathText className="normal-case">{showSectionContext && activeSection ? `${activeSection.sectionNumber.padStart(2, "0")} ${formatReaderTocTitle(activeSection.title)}` : article.title || courseTitle}</MathText>
-                </h1>
+                {canUseMiddleTruncate(headerTitle) ? (
+                  <MiddleTruncate
+                    as="h1"
+                    text={headerTitle}
+                    className="text-body-sm font-bold text-foreground font-heading leading-tight normal-case"
+                  />
+                ) : (
+                  <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight" title={headerTitle}>
+                    <MathText className="normal-case">{headerTitle}</MathText>
+                  </h1>
+                )}
               </div>
               <Button
                 ref={exitFocusButtonRef}
@@ -977,6 +996,7 @@ function StructuredArticleReaderContent({
                         {searchResults.map((res, idx) => {
                           const targetSec = article.sections.find((s) => s.id === res.sectionId);
                           const isCurrent = activeSection?.id === res.sectionId;
+                          const resultTitle = formatReaderTocTitle(res.sectionTitle);
                           return (
                             <button
                               key={`${res.sectionId}-${idx}`}
@@ -993,9 +1013,13 @@ function StructuredArticleReaderContent({
                                   : "border-border/60 text-foreground hover:bg-muted/60",
                               )}
                             >
-                              <p className="line-clamp-1 font-semibold">
-                                <MathText className="normal-case">{formatReaderTocTitle(res.sectionTitle)}</MathText>
-                              </p>
+                              {canUseMiddleTruncate(resultTitle) ? (
+                                <MiddleTruncate as="p" text={resultTitle} className="font-semibold normal-case" />
+                              ) : (
+                                <p className="line-clamp-1 font-semibold" title={resultTitle}>
+                                  <MathText className="normal-case">{resultTitle}</MathText>
+                                </p>
+                              )}
                               <p className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
                                 {res.snippet}
                               </p>
@@ -1013,9 +1037,17 @@ function StructuredArticleReaderContent({
                 {/* Left: Chapter Title or Sticky Section Context */}
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="min-w-0">
-                    <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight">
-                      <MathText className="normal-case">{showSectionContext && activeSection ? `${activeSection.sectionNumber.padStart(2, "0")} ${formatReaderTocTitle(activeSection.title)}` : article.title || courseTitle}</MathText>
-                    </h1>
+                    {canUseMiddleTruncate(headerTitle) ? (
+                      <MiddleTruncate
+                        as="h1"
+                        text={headerTitle}
+                        className="text-body-sm font-bold text-foreground font-heading leading-tight normal-case"
+                      />
+                    ) : (
+                      <h1 className="text-body-sm font-bold text-foreground truncate font-heading leading-tight" title={headerTitle}>
+                        <MathText className="normal-case">{headerTitle}</MathText>
+                      </h1>
+                    )}
                   </div>
                 </div>
 
