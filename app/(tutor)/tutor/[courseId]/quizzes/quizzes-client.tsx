@@ -489,7 +489,7 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
                         <Collapsible>
                           <CollapsibleTrigger asChild>
                             <Button variant="ghost" size="sm" className="group">
-                              <ChevronDown aria-hidden className="group-aria-expanded:rotate-180" />
+                              <ChevronDown aria-hidden className="transition-transform duration-200 motion-reduce:transition-none group-aria-expanded:rotate-180" />
                               {tr("selectedQuestions", { count: rules.fixedQuestionIds.length })}
                             </Button>
                           </CollapsibleTrigger>

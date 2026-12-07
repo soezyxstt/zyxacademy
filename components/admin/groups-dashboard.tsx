@@ -1379,6 +1379,7 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                   </label>
                   <SearchBar
                     size="sm"
+                    expandable={false}
                     id="group-member-search"
                     placeholder={translate("groupsUI.studentSearchPlaceholder")}
                     value={memberSearchQuery}

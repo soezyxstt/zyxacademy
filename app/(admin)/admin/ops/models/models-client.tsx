@@ -138,10 +138,9 @@ export function ModelsClient({
     return () => { cancelled = true; clearTimeout(timer); };
   }, [latencyRefreshRequestedAt, onReadOverride, t]);
 
-  useEffect(() => { if (searchExpanded) searchInputRef.current?.focus(); }, [searchExpanded]);
-
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (task !== "all") return;
       const target = event.target as HTMLElement | null;
       if (
         event.key === "/" &&
@@ -151,12 +150,12 @@ export function ModelsClient({
       ) {
         event.preventDefault();
         setSearchExpanded(true);
-        searchInputRef.current?.focus();
+        requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }));
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [task]);
 
   const groupCounts = useMemo(() => {
     const counts = new Map<ModelFeatureGroup, number>();

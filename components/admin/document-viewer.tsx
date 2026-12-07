@@ -4,7 +4,7 @@ import { useTranslations } from "@/lib/i18n/client";
 import { useLocale } from "next-intl";
 import { DocumentTextSkeleton } from "@/components/admin/content-loading-skeletons";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { Download, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
 
@@ -254,23 +254,56 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
   const [textError, setTextError] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const textRequestSeqRef = useRef(0);
+  const textAbortRef = useRef<AbortController | null>(null);
+
+  const loadText = useCallback((targetFile: MediaFile) => {
+    textAbortRef.current?.abort();
+    const controller = new AbortController();
+    textAbortRef.current = controller;
+    const seq = ++textRequestSeqRef.current;
+    fetch(targetFile.url, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      })
+      .then((value) => {
+        if (seq !== textRequestSeqRef.current) return;
+        setText(value);
+      })
+      .catch(() => {
+        if (seq !== textRequestSeqRef.current) return;
+        setTextError(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      textRequestSeqRef.current += 1;
+      textAbortRef.current?.abort();
+      textAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     setText(null);
     setTextError(false);
     setShowRaw(false);
     setZoom(1);
-    if (!file) return;
-    if (file.kind === "markdown" || file.kind === "text") {
-      fetch(file.url)
-        .then(async (res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.text();
-        })
-        .then(setText)
-        .catch(() => setTextError(true));
+    if (!file) {
+      textAbortRef.current?.abort();
+      textAbortRef.current = null;
+      textRequestSeqRef.current += 1;
+      return;
     }
-  }, [file]);
+    if (file.kind === "markdown" || file.kind === "text") {
+      loadText(file);
+    } else {
+      textAbortRef.current?.abort();
+      textAbortRef.current = null;
+      textRequestSeqRef.current += 1;
+    }
+  }, [file, loadText]);
 
   if (!file) return null;
 
@@ -373,13 +406,7 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
           <AdminErrorState message={t("loadError")} onRetry={() => {
             setTextError(false);
             setText(null);
-            fetch(file.url)
-              .then(async (res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return res.text();
-              })
-              .then(setText)
-              .catch(() => setTextError(true));
+            loadText(file);
           }} />
         );
       }

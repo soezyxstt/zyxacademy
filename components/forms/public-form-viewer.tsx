@@ -172,7 +172,7 @@ export function PublicFormViewer({
     if (activeFocusRef.current) {
       const el = activeFocusRef.current;
       try {
-        el.focus();
+        el.focus({ preventScroll: true });
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
           if (typeof el.value === "string") {
             const len = el.value.length;
@@ -193,7 +193,7 @@ export function PublicFormViewer({
       activeFocusRef.current = el;
       requestAnimationFrame(() => {
         try {
-          el.focus();
+          el.focus({ preventScroll: true });
         } catch {
           // Ignore
         }

@@ -3,6 +3,33 @@
 import { useState, useEffect, useCallback } from "react";
 
 /**
+ * Tiny module level registry so every mounted instance that shares a
+ * paramKey hears about replaceState writes made by a sibling instance.
+ * Listeners re-read the URL with their own default, so instances sharing
+ * a key but not a default still resolve the value the URL now encodes.
+ */
+const urlTabListeners = new Map<string, Set<() => void>>();
+
+function subscribeUrlTab(paramKey: string, listener: () => void) {
+  let listeners = urlTabListeners.get(paramKey);
+  if (!listeners) {
+    listeners = new Set();
+    urlTabListeners.set(paramKey, listeners);
+  }
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) urlTabListeners.delete(paramKey);
+  };
+}
+
+function notifyUrlTabListeners(paramKey: string) {
+  const listeners = urlTabListeners.get(paramKey);
+  if (!listeners) return;
+  for (const listener of [...listeners]) listener();
+}
+
+/**
  * Hook for tab or filter state synchronized with URL search params.
  *
  * Uses the browser History API directly so tab changes stay instant and do not
@@ -36,6 +63,7 @@ export function useUrlTab(
           url.searchParams.set(paramKey, newTab);
         }
         window.history.replaceState(null, "", url.toString());
+        notifyUrlTabListeners(paramKey);
       }
     },
     [paramKey, defaultTab]
@@ -48,9 +76,14 @@ export function useUrlTab(
       setTabState(readCurrentTab());
     };
 
+    const unsubscribe = subscribeUrlTab(paramKey, handlePopState);
+
     window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, [readCurrentTab]);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, [paramKey, readCurrentTab]);
 
   return [tab, setTab];
 }

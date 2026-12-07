@@ -12,7 +12,7 @@
  * - succeeded === 0 && attempted > 0 -> every device failed.
  */
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { CheckCircle2, Circle, ChevronLeft, ChevronRight, AlertTriangle, Ban } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { Button } from "@/components/ui/button";
@@ -83,6 +83,40 @@ function formatRelative(date: Date, t: ReturnType<typeof useTranslations>): stri
   return t("notificationUI.days", { count: days });
 }
 
+// Renders a deterministic UTC ISO date on the initial (server) render and
+// only switches to the relative label and localized title after mount, so
+// server and client markup match regardless of timezone or minute boundary.
+function RelativeTimestamp({ createdAt, className }: { createdAt: Date | string; className?: string }) {
+  const t = useTranslations("adminOps");
+  const { locale } = useAppLocale();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const date = new Date(createdAt);
+  const iso = date.toISOString();
+
+  if (!mounted) {
+    return (
+      <time dateTime={iso} title={iso} className={className}>
+        {iso.slice(0, 10)}
+      </time>
+    );
+  }
+
+  return (
+    <time
+      dateTime={iso}
+      title={date.toLocaleString(locale === "en" ? "en-US" : "id-ID")}
+      className={className}
+    >
+      {formatRelative(date, t)}
+    </time>
+  );
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -93,7 +127,6 @@ interface Props {
 
 export function NotificationHistoryTable({ history: initialHistory, total, pageSize }: Props) {
   const t = useTranslations("adminOps");
-  const { locale } = useAppLocale();
   const [history, setHistory] = useState(initialHistory);
   const [page, setPage] = useState(1);
   const [isPending, startTransition] = useTransition();
@@ -174,12 +207,7 @@ export function NotificationHistoryTable({ history: initialHistory, total, pageS
 
                 {/* Timestamp */}
                 <div className="flex items-center">
-                  <span
-                    className="text-body-xs text-muted-foreground"
-                    title={new Date(row.createdAt).toLocaleString(locale === "en" ? "en-US" : "id-ID")}
-                  >
-                    {formatRelative(new Date(row.createdAt), t)}
-                  </span>
+                  <RelativeTimestamp createdAt={row.createdAt} className="text-body-xs text-muted-foreground" />
                 </div>
               </li>
             ))}
@@ -202,12 +230,7 @@ export function NotificationHistoryTable({ history: initialHistory, total, pageS
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <span
-                  className="text-body-xs text-muted-foreground whitespace-nowrap"
-                  title={new Date(row.createdAt).toLocaleString(locale === "en" ? "en-US" : "id-ID")}
-                >
-                  {formatRelative(new Date(row.createdAt), t)}
-                </span>
+                <RelativeTimestamp createdAt={row.createdAt} className="text-body-xs text-muted-foreground whitespace-nowrap" />
                 <TypeBadge type={row.type} label={t(`notificationUI.types.${row.type}`)} />
               </div>
             </div>

@@ -185,6 +185,9 @@ function FileUploadField({
   };
 
   const removeFile = (fileId: string) => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
     if (timersRef.current[fileId]) {
       clearInterval(timersRef.current[fileId]);
       delete timersRef.current[fileId];
@@ -231,6 +234,7 @@ function FileUploadField({
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     handleFiles(e.target.files);
+    e.target.value = "";
   };
 
   return (

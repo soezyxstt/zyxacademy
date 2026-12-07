@@ -505,12 +505,24 @@ export function CourseVideosClient({
                         return (
                           <div key={video.id}>
                           <div
-                            className={canManage
-                              ? "group -mx-2.5 flex cursor-pointer items-center justify-between gap-(--compact-gap) rounded-lg px-2.5 py-(--row-padding) transition-colors hover:bg-muted/40"
-                              : courseListRowClass("-mx-2.5 cursor-pointer items-center px-2.5")}
+                            role="button"
+                            tabIndex={0}
+                            className={cn(
+                              canManage
+                                ? "group -mx-2.5 flex cursor-pointer items-center justify-between gap-(--compact-gap) rounded-lg px-2.5 py-(--row-padding) transition-colors hover:bg-muted/40"
+                                : courseListRowClass("-mx-2.5 cursor-pointer items-center px-2.5"),
+                              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                            )}
                             onMouseEnter={!isLocked ? preloadVideoPlayer : undefined}
                             onFocus={!isLocked ? preloadVideoPlayer : undefined}
                             onClick={() => handlePlayVideo(video, playlist)}
+                            onKeyDown={(event) => {
+                              if (event.key !== "Enter" && event.key !== " ") return;
+                              const target = event.target as HTMLElement;
+                              if (target !== event.currentTarget && target.closest("button, a")) return;
+                              event.preventDefault();
+                              handlePlayVideo(video, playlist);
+                            }}
                           >
                             <div className="flex min-w-0 flex-1 items-center gap-3">
                               {/* Landscape Video Thumbnail */}

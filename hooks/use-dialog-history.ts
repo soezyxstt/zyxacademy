@@ -8,7 +8,7 @@ export const DIALOG_PARAM = "dialog";
 type Entry = {
   requestClose: () => void;
   open: boolean;
-  token?: string;
+  token?: string | null;
   parent?: Entry;
   base?: URL;
 };
@@ -48,7 +48,7 @@ export function isDialogHistoryTraversal(from: string, to: string) {
 
 function entryAt(url: URL, entry = current) {
   for (; entry; entry = entry.parent) {
-    if (entry.base?.pathname === url.pathname && entry.token === url.searchParams.get(DIALOG_PARAM)) return entry;
+    if (entry.token && entry.base?.pathname === url.pathname && entry.token === url.searchParams.get(DIALOG_PARAM)) return entry;
   }
 }
 
@@ -128,6 +128,7 @@ function onPopState(event: PopStateEvent) {
   closingBase = undefined;
   closingUrl = undefined;
   let depth = 0;
+  const vetoedEntries: Entry[] = [];
   for (let entry = current; entry && entry !== target; entry = entry.parent) {
     depth++;
     if (!entry.open) continue;
@@ -137,6 +138,13 @@ function onPopState(event: PopStateEvent) {
       window.history.go(depth);
       return;
     }
+    if (entry.open) vetoedEntries.push(entry);
+  }
+  // A vetoed dialog on an unrelated landing URL cannot be restored with a
+  // forward jump. Clear its stale token so syncHistory re-stamps it on the
+  // new URL instead of skipping it forever, keeping Back working.
+  for (const entry of vetoedEntries) {
+    if (entry.open) entry.token = null;
   }
   current = target;
   // The App Router also restores its state in popstate. Start any follow-up

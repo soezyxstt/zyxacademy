@@ -40,9 +40,10 @@ export function ASTInspectorClient() {
   const [activeTab, setActiveTab] = useUrlTab("tab", "preview");
   const [expandedBlocks, setExpandedBlocks] = useState<Record<string, boolean>>({});
 
-  const handleCompile = () => {
+  const handleCompile = (sourceMarkdown?: string) => {
+    const source = sourceMarkdown ?? markdown;
     try {
-      const res = compileMarkdown(markdown, "chapter-debug", "course-debug");
+      const res = compileMarkdown(source, "chapter-debug", "course-debug");
       setResult(res);
     } catch (err: any) {
       console.error(err);
@@ -87,7 +88,7 @@ export function ASTInspectorClient() {
           if (imported.compilerResult) {
             setResult(imported.compilerResult);
           } else {
-            handleCompile();
+            handleCompile(imported.markdown);
           }
         } else if (imported.blocks) {
           // It's a raw AST
@@ -264,7 +265,7 @@ export function ASTInspectorClient() {
 
               <Button size="sm"
                 type="button"
-                onClick={handleCompile}
+                onClick={() => handleCompile()}
                 className="ms-auto min-h-9"
               >
                 <Play className="size-3" />

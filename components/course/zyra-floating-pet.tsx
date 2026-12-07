@@ -104,6 +104,13 @@ export function ZyraFloatingPet({ state, onOpen, cosmeticId }: { cosmeticId?: st
     snapTo(initialAnchor);
     const handleResize = () => {
       lastBottomInset = mobileBottomInset();
+      const drag = dragRef.current;
+      if (drag) {
+        drag.viewport = { width: window.innerWidth, height: window.innerHeight };
+        drag.safeLeft = studentContentLeft();
+        drag.safeBottom = lastBottomInset;
+        return;
+      }
       const storedAnchor = window.localStorage.getItem(POSITION_KEY) as ZyraPetAnchor | null;
       snapTo(storedAnchor && ["top-left", "top-right", "bottom-left", "bottom-right"].includes(storedAnchor) ? storedAnchor : "bottom-right");
     };

@@ -2,7 +2,7 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import {
@@ -141,23 +141,28 @@ export function QuizInsightDetailClient({
   const [analyzingAi, setAnalyzingAi] = useState(false);
   const [activeTab, setActiveTab] = useUrlTab("tab", "ai-insights");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const detailSeqRef = useRef(0);
 
   const fetchDetail = useCallback(async () => {
+    const seq = ++detailSeqRef.current;
     setLoading(true);
     setErrorMsg(null);
     try {
       const res = await fetch(`/api/admin/quiz-insights/${encodeURIComponent(quizId)}`);
+      if (seq !== detailSeqRef.current) return;
       if (res.ok) {
         const json = await res.json();
+        if (seq !== detailSeqRef.current) return;
         setData(json);
       } else {
         setErrorMsg(tx("loadFailed"));
       }
     } catch (err) {
+      if (seq !== detailSeqRef.current) return;
       console.error(err);
       setErrorMsg(tx("connectionError"));
     } finally {
-      setLoading(false);
+      if (seq === detailSeqRef.current) setLoading(false);
     }
   }, [quizId, tx]);
 
@@ -232,7 +237,7 @@ export function QuizInsightDetailClient({
     );
   }
 
-  if (errorMsg && !data) {
+  if (errorMsg && !hasData) {
     return (
       <div className="p-8 border border-status-error/30 bg-status-error/10 rounded-xl space-y-4 text-center">
         <AlertTriangle className="mx-auto size-8 text-status-error" aria-hidden />
@@ -244,7 +249,7 @@ export function QuizInsightDetailClient({
     );
   }
 
-  if (!data) return null;
+  if (!hasData || !data) return null;
 
   const { template, summary, questionAnalysis, conceptAnalysis, latestAiInsight } = data;
 

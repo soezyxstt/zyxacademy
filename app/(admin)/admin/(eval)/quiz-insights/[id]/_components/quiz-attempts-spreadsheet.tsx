@@ -2,7 +2,7 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   ChevronDown,
   ListFilter,
@@ -103,24 +103,30 @@ export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationName
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [exportType, setExportType] = useState<"matrix" | "summary">("matrix");
 
+  const loadSeqRef = useRef(0);
+
   const loadAttempts = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setErrorMsg(null);
     try {
       const res = await fetch(
         `/api/admin/quiz-insights/${templateId}/attempts?includeInProgress=${includeInProgress}`
       );
+      if (seq !== loadSeqRef.current) return;
       if (res.ok) {
         const json = await res.json();
+        if (seq !== loadSeqRef.current) return;
         setAttempts(json.attempts || []);
       } else {
         setErrorMsg(t("quizAttempts.loadFailed"));
       }
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       console.error(err);
       setErrorMsg(t("quizAttempts.connectionError"));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [templateId, includeInProgress, t]);
 
@@ -355,7 +361,7 @@ export function QuizAttemptsSpreadsheet({ templateId, quizTitle, translationName
               <>
                 <CollapsibleTrigger asChild>
                   <Button variant="ghost" size="sm" className="group" aria-description={attempt.studentName}>
-                    <ChevronDown aria-hidden className="group-aria-expanded:rotate-180" />
+                    <ChevronDown aria-hidden className="transition-transform duration-200 motion-reduce:transition-none group-aria-expanded:rotate-180" />
                     {t("quizAttempts.questions")} ({attempt.questionsSnapshot.length})
                   </Button>
                 </CollapsibleTrigger>

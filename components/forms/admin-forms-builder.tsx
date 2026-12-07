@@ -114,13 +114,48 @@ const DEFAULT_FORM_SETTINGS = {
   customSuccessMessage: "",
 };
 
-function createBlankQuestion(): ExtendedQuestionInput {
+type BuilderQuestion = ExtendedQuestionInput & { _uid: string };
+
+let questionUidSeq = 0;
+
+function createQuestionUid(): string {
+  questionUidSeq += 1;
+  return `q-${questionUidSeq}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function withQuestionUid(question: ExtendedQuestionInput): BuilderQuestion {
+  const existingUid = (question as Partial<BuilderQuestion>)._uid;
+  return existingUid ? (question as BuilderQuestion) : { ...question, _uid: createQuestionUid() };
+}
+
+function withQuestionUids(questions: ExtendedQuestionInput[]): BuilderQuestion[] {
+  const seen = new Set<string>();
+  return questions.map((question) => {
+    const withUid = withQuestionUid(question);
+    if (seen.has(withUid._uid)) {
+      return { ...withUid, _uid: createQuestionUid() };
+    }
+    seen.add(withUid._uid);
+    return withUid;
+  });
+}
+
+function stripQuestionUids(questions: BuilderQuestion[]): ExtendedQuestionInput[] {
+  return questions.map((question) => {
+    const stripped = { ...question } as Partial<BuilderQuestion>;
+    delete stripped._uid;
+    return stripped as ExtendedQuestionInput;
+  });
+}
+
+function createBlankQuestion(): BuilderQuestion {
   return {
     title: "",
     description: "",
     showDescription: false,
     type: "TEXT",
     required: true,
+    _uid: createQuestionUid(),
   };
 }
 
@@ -153,7 +188,7 @@ export default function AdminFormsBuilder({
   const [activeQIndex, setActiveQIndex] = useState<number>(0);
 
   // Question Builder state (Default blank single question card)
-  const [questions, setQuestions] = useState<ExtendedQuestionInput[]>([createBlankQuestion()]);
+  const [questions, setQuestions] = useState<BuilderQuestion[]>([createBlankQuestion()]);
 
   const builderListRef = useRef<HTMLDivElement | null>(null);
 
@@ -256,9 +291,11 @@ export default function AdminFormsBuilder({
       setCategory(formToLoad.category || "survey");
       setSlug(formToLoad.slug || "");
       setQuestions(
-        Array.isArray(formToLoad.questions) && formToLoad.questions.length > 0
-          ? formToLoad.questions
-          : [createBlankQuestion()]
+        withQuestionUids(
+          Array.isArray(formToLoad.questions) && formToLoad.questions.length > 0
+            ? formToLoad.questions
+            : [createBlankQuestion()]
+        )
       );
       const s = formToLoad.settings || {};
       setSettings({
@@ -345,13 +382,14 @@ export default function AdminFormsBuilder({
   };
 
   const insertAfterActive = (item: ExtendedQuestionInput) => {
+    const itemWithUid = withQuestionUid(item);
     const insertAt = activeQIndex >= 0 && activeQIndex < questions.length ? activeQIndex + 1 : questions.length;
     const indices = questions.map((_, index) => index);
     indices.splice(insertAt, 0, -1);
     setEnglish(prev => remapFormQuestionTranslations(prev, indices));
     setQuestions((prev) => {
       const next = [...prev];
-      next.splice(insertAt, 0, item);
+      next.splice(insertAt, 0, itemWithUid);
       return next;
     });
     setActiveQIndex(insertAt);
@@ -397,7 +435,7 @@ export default function AdminFormsBuilder({
   };
 
   const apply12TypePreset = () => {
-    setQuestions(createStandardFormQuestions());
+    setQuestions(withQuestionUids(createStandardFormQuestions()));
     setEnglish(prev => ({ ...prev, questions: undefined }));
     setActiveQIndex(0);
     setConfirmPresetDialogOpen(false);
@@ -417,8 +455,9 @@ export default function AdminFormsBuilder({
   const handleDuplicateQuestion = (index: number) => {
     const target = questions[index];
     if (!target) return;
-    const duplicated: ExtendedQuestionInput = {
+    const duplicated: BuilderQuestion = {
       ...target,
+      _uid: createQuestionUid(),
       title: `${target.title} (Salinan)`,
       options: target.options ? [...target.options] : undefined,
       gridRows: target.gridRows ? [...target.gridRows] : undefined,
@@ -544,10 +583,10 @@ export default function AdminFormsBuilder({
     );
   };
 
-  const [uploadingQIndex, setUploadingQIndex] = useState<number | null>(null);
+  const [uploadingQuestionIds, setUploadingQuestionIds] = useState<Set<string>>(new Set());
 
-  const handleImageFileUpload = async (qIndex: number, file: File) => {
-    setUploadingQIndex(qIndex);
+  const handleImageFileUpload = async (questionUid: string, qIndex: number, file: File) => {
+    setUploadingQuestionIds((prev) => new Set(prev).add(questionUid));
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -562,7 +601,9 @@ export default function AdminFormsBuilder({
       });
       const data = await res.json();
       if (data.success && data.url) {
-        handleQuestionChange(qIndex, { imageUrl: data.url });
+        setQuestions((prev) =>
+          prev.map((q) => (q._uid === questionUid ? { ...q, imageUrl: data.url } : q))
+        );
       } else {
         setAlertDialogInfo({
           title: t("messages.uploadFailedTitle"),
@@ -575,7 +616,11 @@ export default function AdminFormsBuilder({
         message: t("messages.uploadError"),
       });
     } finally {
-      setUploadingQIndex(null);
+      setUploadingQuestionIds((prev) => {
+        const next = new Set(prev);
+        next.delete(questionUid);
+        return next;
+      });
     }
   };
 
@@ -641,7 +686,8 @@ export default function AdminFormsBuilder({
 
     setSubmitting(true);
     setErrorMsg(null);
-    const translations = formTranslationDraft(english, questions);
+    const questionsForSave = stripQuestionUids(questions);
+    const translations = formTranslationDraft(english, questionsForSave);
     try {
       if (editingFormId) {
         const res = await fetch(`/api/admin/custom-forms/${editingFormId}`, {
@@ -653,7 +699,7 @@ export default function AdminFormsBuilder({
             description: description.trim() || null,
             category,
             slug: slug.trim() || undefined,
-            questions,
+            questions: questionsForSave,
             translations,
             settings: { ...originalSettings.current, ...settingsForSave(settings) },
           }),
@@ -679,7 +725,7 @@ export default function AdminFormsBuilder({
             description: description.trim() || undefined,
             category,
             slug: slug.trim() || undefined,
-            questions,
+            questions: questionsForSave,
             translations,
             settings: settingsForSave(settings),
           }),
@@ -710,7 +756,7 @@ export default function AdminFormsBuilder({
 
   const saveEnglish = async () => {
     if (!editingFormId) return handleSubmitForm();
-    if (originalQuestions.current !== JSON.stringify(questions)) {
+    if (originalQuestions.current !== JSON.stringify(stripQuestionUids(questions))) {
       setErrorMsg(t("translation.saveOriginal"));
       return;
     }
@@ -965,7 +1011,7 @@ export default function AdminFormsBuilder({
                   <div className="divide-y divide-border/60 border-b border-border/60">
                     {questions.map((q, qIdx) => (
                       <QuestionCard
-                        key={qIdx}
+                        key={q._uid}
                         question={q}
                         qIdx={qIdx}
                         totalItems={questions.length}
@@ -975,7 +1021,7 @@ export default function AdminFormsBuilder({
                         isActive={activeQIndex === qIdx}
                         isDragging={draggedIdx === qIdx}
                         isDragOver={dragOverIdx === qIdx && draggedIdx !== qIdx}
-                        isUploading={uploadingQIndex === qIdx}
+                        isUploading={uploadingQuestionIds.has(q._uid)}
                         onActivate={() => setActiveQIndex(qIdx)}
                         onDragStart={(e) => {
                           e.dataTransfer.setData("text/plain", qIdx.toString());
@@ -1012,7 +1058,7 @@ export default function AdminFormsBuilder({
                         onAddGridCol={() => handleAddGridCol(qIdx)}
                         onGridColChange={(cIdx, val) => handleGridColChange(qIdx, cIdx, val)}
                         onRemoveGridCol={(cIdx) => handleRemoveGridCol(qIdx, cIdx)}
-                        onImageUpload={(file) => handleImageFileUpload(qIdx, file)}
+                        onImageUpload={(file) => handleImageFileUpload(q._uid, qIdx, file)}
                         onZoomImage={(uri) => setZoomImageUri(uri)}
                       />
                     ))}
@@ -1176,7 +1222,7 @@ export default function AdminFormsBuilder({
                   title: title || t("ui.formUntitled"),
                   description: description || undefined,
                   category,
-                  questions,
+                  questions: stripQuestionUids(questions),
                   settings,
                   translations: formTranslationDraft(english, questions),
                 }, previewLanguage)}
@@ -1573,14 +1619,14 @@ export default function AdminFormsBuilder({
         {presetsEnabled && (
           <FormPresetsDialogs
             category={category}
-            questions={questions}
+            questions={stripQuestionUids(questions)}
             settings={settings}
             saveOpen={savePresetOpen}
             onSaveOpenChange={setSavePresetOpen}
             loadOpen={loadPresetOpen}
             onLoadOpenChange={setLoadPresetOpen}
             onApplyQuestions={(qs) => {
-              setQuestions(qs);
+              setQuestions(withQuestionUids(qs));
               setEnglish(prev => ({ ...prev, questions: undefined }));
               setActiveQIndex(0);
             }}

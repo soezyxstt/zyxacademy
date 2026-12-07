@@ -317,11 +317,20 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
                         aria-hidden="true"
                       />
                     </Button>
-                    {archivedOpen ? (
-                      <div className="divide-y divide-border/40 pl-2">
-                        {category.archivedItems.map(renderRow)}
+                    <div
+                      inert={!archivedOpen || undefined}
+                      aria-hidden={!archivedOpen || undefined}
+                      className={cn(
+                        "grid transition-[grid-template-rows,opacity] duration-150 ease-[var(--ease-out)] motion-reduce:transition-none",
+                        archivedOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                      )}
+                    >
+                      <div className="min-h-0 overflow-hidden">
+                        <div className="divide-y divide-border/40 pl-2">
+                          {category.archivedItems.map(renderRow)}
+                        </div>
                       </div>
-                    ) : null}
+                    </div>
                   </div>
                 ) : null}
               </section>

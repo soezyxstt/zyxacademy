@@ -169,7 +169,7 @@ export function MobileNavbar({ surface, className }: MobileNavbarProps) {
           type="button"
           onClick={openMobileSidebar}
           aria-label={t("mobile.openNavigation")}
-          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-xs transition-[color,background-color,border-color,scale] duration-150 hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           <Menu className="size-4.5" />
         </button>
@@ -197,7 +197,7 @@ export function MobileNavbar({ surface, className }: MobileNavbarProps) {
           type="button"
           onClick={() => setSearchOpen(true)}
           aria-label={t("mobile.search")}
-          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-xs transition-[color,background-color,border-color,scale] duration-150 hover:bg-muted hover:text-foreground active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           <Search className="size-4" />
         </button>

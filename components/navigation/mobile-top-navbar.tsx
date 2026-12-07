@@ -569,7 +569,7 @@ export function MobileTopNavbar({
               onClick={() => closeSearch(true)}
               tabIndex={activeSearchExpanded ? 0 : -1}
               aria-label={labels.close}
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-[color,background-color,border-color,scale] duration-150 hover:bg-muted/80 hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none motion-reduce:active:scale-100"
             >
               <X className="size-4" aria-hidden="true" />
             </button>

@@ -65,10 +65,23 @@ function TabsInner({
     typeof defaultValue === "string" ? defaultValue : undefined
   );
 
+  const enabledTriggerValues = collectEnabledTriggerValues(props.children);
+  const urlSyncInvalid =
+    !isControlled &&
+    Boolean(syncUrl && defaultValue) &&
+    enabledTriggerValues.length > 0 &&
+    !enabledTriggerValues.includes(urlTab);
+  const fallbackValue =
+    typeof defaultValue === "string" && enabledTriggerValues.includes(defaultValue)
+      ? defaultValue
+      : enabledTriggerValues[0];
+
   const activeValue = isControlled
     ? value
     : syncUrl && defaultValue
-    ? urlTab
+    ? urlSyncInvalid
+      ? fallbackValue
+      : urlTab
     : localTab;
 
   const handleValueChange = React.useCallback(
@@ -509,7 +522,7 @@ function ScrollTabStripArrows({
           tabIndex={-1}
           aria-label={t("scrollTabsLeft")}
           onClick={scrollLeft}
-          className="absolute left-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
+          className="absolute left-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-[color,background-color,border-color,scale] duration-150 hover:text-foreground active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           <ChevronLeft className="size-3.5" aria-hidden="true" />
         </button>
@@ -521,7 +534,7 @@ function ScrollTabStripArrows({
           tabIndex={-1}
           aria-label={t("scrollTabsRight")}
           onClick={scrollRight}
-          className="absolute right-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-colors hover:text-foreground active:scale-95"
+          className="absolute right-0.5 z-10 flex size-6 items-center justify-center rounded-full border border-border/60 bg-background/90 text-muted-foreground shadow-xs backdrop-blur-xs transition-[color,background-color,border-color,scale] duration-150 hover:text-foreground active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100"
         >
           <ChevronRight className="size-3.5" aria-hidden="true" />
         </button>
@@ -895,6 +908,43 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
 
 function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
   return <TabsPrimitive.Content className={cn("mt-4 min-w-0 outline-hidden motion-safe:data-[state=active]:animate-in motion-safe:data-[state=active]:fade-in-0 motion-safe:duration-[150ms] motion-safe:ease-[var(--ease-out)]", className)} {...props} />;
+}
+
+// Enabled trigger values declared in this Tabs subtree, used to keep a stale
+// URL value from leaving every panel inactive. Panel subtrees are skipped so
+// nested Tabs keep their own triggers, and values on elements inside a list
+// also cover wrapper components that render a trigger from a value prop.
+function collectEnabledTriggerValues(children: React.ReactNode): string[] {
+  const values: string[] = [];
+
+  const record = (value: unknown, disabled?: unknown) => {
+    if (typeof value !== "string" || disabled) return;
+    if (!values.includes(value)) values.push(value);
+  };
+
+  const visit = (node: React.ReactNode, insideTabsList: boolean): void => {
+    React.Children.forEach(node, (child) => {
+      if (!React.isValidElement(child)) return;
+      const childType = child.type;
+      if (childType === TabsContent || childType === TabsPrimitive.Content) return;
+      const childProps = child.props as {
+        value?: unknown;
+        disabled?: boolean;
+        children?: React.ReactNode;
+      };
+      if (childType === TabsTrigger || childType === TabsPrimitive.Trigger) {
+        record(childProps.value, childProps.disabled);
+        return;
+      }
+      const insideList =
+        insideTabsList || childType === TabsList || childType === TabsPrimitive.List;
+      if (insideList) record(childProps.value, childProps.disabled);
+      visit(childProps.children, insideList);
+    });
+  };
+
+  visit(children, false);
+  return values;
 }
 
 type TabNavItem = {

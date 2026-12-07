@@ -565,19 +565,21 @@ function CommandMenuDialogContent({ open, initialQuery = "", onOpenChange, onSel
   // Load documents depending on authentication status
   useEffect(() => {
     if (demo) { setDocs(demoDocuments); return; }
+    let active = true;
     if (isAuthenticated) {
       getStudentSearchDocuments()
-        .then((items) => setDocs(addNavigationAliases(items)))
+        .then((items) => { if (active) setDocs(addNavigationAliases(items)); })
         .catch(() => {
-          setDocs(getSiteSearchDocuments());
+          if (active) setDocs(getSiteSearchDocuments());
         });
     } else {
       getMarketingSearchDocuments()
-        .then((items) => setDocs(addNavigationAliases(items)))
+        .then((items) => { if (active) setDocs(addNavigationAliases(items)); })
         .catch(() => {
-          setDocs(getSiteSearchDocuments().filter((d) => isMarketingHref(d.href)));
+          if (active) setDocs(getSiteSearchDocuments().filter((d) => isMarketingHref(d.href)));
         });
     }
+    return () => { active = false; };
   }, [isAuthenticated, addNavigationAliases, demo, demoDocuments]);
 
   // Client Fuse instance

@@ -79,6 +79,8 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
   const cameraInputRef = React.useRef<HTMLInputElement>(null);
   const sessionIdRef = React.useRef<string | null>(sessionId);
   const uploadQueueRef = React.useRef<Promise<void>>(Promise.resolve());
+  const cancelledUploadKeysRef = React.useRef<Set<string>>(new Set());
+  const uploadAbortControllersRef = React.useRef<Map<string, AbortController>>(new Map());
 
   React.useEffect(() => {
     sessionIdRef.current = sessionId;
@@ -99,63 +101,86 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
   }, [items, onAttachmentIdsChange, onAttachmentsChange, onAttachmentsReadyChange]);
 
   const performUpload = React.useCallback(async (item: PendingZyraImage) => {
+    if (cancelledUploadKeysRef.current.has(item.key)) {
+      cancelledUploadKeysRef.current.delete(item.key);
+      return;
+    }
     if (experience.mode === "demo") {
       setComposerError({ message: "account", source: "upload" });
       updateItems(current => setItemStatus(current, item.key, { status: "failed", errorCode: "ATTACHMENT_UPLOAD_FAILED" }));
       return;
     }
-    const form = new FormData();
-    form.set("courseId", courseId);
-    if (sessionIdRef.current) {
-      form.set("sessionId", sessionIdRef.current);
-    }
-    const uploadFile = item.file.type === item.mimeType
-      ? item.file
-      : new File([item.file], item.name, { type: item.mimeType, lastModified: item.file.lastModified });
-    form.set("file", uploadFile, item.name);
+    const controller = new AbortController();
+    uploadAbortControllersRef.current.set(item.key, controller);
     try {
-      const response = await fetch("/api/zyra/attachments", { method: "POST", body: form });
-      const payload = await response.json().catch(() => null) as {
-        id?: string;
-        sessionId?: string;
-        width?: number;
-        height?: number;
-        error?: string;
-      } | null;
-      if (!response.ok || !payload?.id || !payload.width || !payload.height) {
+      const form = new FormData();
+      form.set("courseId", courseId);
+      if (sessionIdRef.current) {
+        form.set("sessionId", sessionIdRef.current);
+      }
+      const uploadFile = item.file.type === item.mimeType
+        ? item.file
+        : new File([item.file], item.name, { type: item.mimeType, lastModified: item.file.lastModified });
+      form.set("file", uploadFile, item.name);
+      try {
+        const response = await fetch("/api/zyra/attachments", { method: "POST", body: form, signal: controller.signal });
+        const payload = await response.json().catch(() => null) as {
+          id?: string;
+          sessionId?: string;
+          width?: number;
+          height?: number;
+          error?: string;
+        } | null;
+        if (cancelledUploadKeysRef.current.has(item.key)) {
+          if (response.ok && payload?.id) {
+            const deleteSessionId = payload.sessionId ?? sessionIdRef.current;
+            const query = new URLSearchParams({ courseId });
+            if (deleteSessionId) query.set("sessionId", deleteSessionId);
+            await fetch(`/api/zyra/attachments/${encodeURIComponent(payload.id)}?${query.toString()}`, { method: "DELETE" }).catch(() => undefined);
+          }
+          return;
+        }
+        if (!response.ok || !payload?.id || !payload.width || !payload.height) {
+          setComposerError({
+            message: "failedUpload",
+            source: "upload",
+          });
+          updateItems((current) => setItemStatus(current, item.key, {
+            status: "failed",
+            errorCode: payload?.error ?? "ATTACHMENT_UPLOAD_FAILED",
+          }));
+          return;
+        }
+        if (payload.sessionId && payload.sessionId !== sessionIdRef.current) {
+          sessionIdRef.current = payload.sessionId;
+          onSessionCreated?.(payload.sessionId);
+        }
+        updateItems((current) => setItemStatus(current, item.key, {
+          status: "ready",
+          attachmentId: payload.id,
+          width: payload.width,
+          height: payload.height,
+          errorCode: undefined,
+        }));
+        if (!itemsRef.current.some((candidate) => candidate.status === "failed")) {
+          setComposerError((current) => current?.source === "upload" ? null : current);
+        }
+      } catch {
+        if (cancelledUploadKeysRef.current.has(item.key)) return;
         setComposerError({
-          message: "failedUpload",
+          message: "disconnected",
           source: "upload",
         });
         updateItems((current) => setItemStatus(current, item.key, {
           status: "failed",
-          errorCode: payload?.error ?? "ATTACHMENT_UPLOAD_FAILED",
+          errorCode: "ATTACHMENT_UPLOAD_FAILED",
         }));
-        return;
       }
-      if (payload.sessionId && payload.sessionId !== sessionIdRef.current) {
-        sessionIdRef.current = payload.sessionId;
-        onSessionCreated?.(payload.sessionId);
+    } finally {
+      if (uploadAbortControllersRef.current.get(item.key) === controller) {
+        uploadAbortControllersRef.current.delete(item.key);
       }
-      updateItems((current) => setItemStatus(current, item.key, {
-        status: "ready",
-        attachmentId: payload.id,
-        width: payload.width,
-        height: payload.height,
-        errorCode: undefined,
-      }));
-      if (!itemsRef.current.some((candidate) => candidate.status === "failed")) {
-        setComposerError((current) => current?.source === "upload" ? null : current);
-      }
-    } catch {
-      setComposerError({
-        message: "disconnected",
-        source: "upload",
-      });
-      updateItems((current) => setItemStatus(current, item.key, {
-        status: "failed",
-        errorCode: "ATTACHMENT_UPLOAD_FAILED",
-      }));
+      cancelledUploadKeysRef.current.delete(item.key);
     }
   }, [courseId, onSessionCreated, updateItems, experience.mode]);
 
@@ -260,6 +285,11 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
   }), [addFiles, openCameraDialog]);
 
   const removeItem = async (item: PendingZyraImage) => {
+    const currentItem = itemsRef.current.find((candidate) => candidate.key === item.key) ?? item;
+    if (currentItem.status === "uploading") {
+      cancelledUploadKeysRef.current.add(item.key);
+      uploadAbortControllersRef.current.get(item.key)?.abort();
+    }
     const activeSessionId = sessionIdRef.current;
     if (experience.mode !== "demo" && item.attachmentId && activeSessionId) {
       const query = new URLSearchParams({ courseId, sessionId: activeSessionId });
@@ -272,6 +302,7 @@ export const ZyraAttachmentComposer = React.forwardRef<ZyraAttachmentComposerHan
   };
 
   const retryItem = (item: PendingZyraImage) => {
+    cancelledUploadKeysRef.current.delete(item.key);
     setComposerError((current) => current?.source === "upload" ? null : current);
     updateItems((current) => setItemStatus(current, item.key, { status: "uploading", errorCode: undefined }));
     void uploadItem({ ...item, status: "uploading", attachmentId: undefined });

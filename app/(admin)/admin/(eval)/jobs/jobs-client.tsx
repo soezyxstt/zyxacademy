@@ -127,11 +127,27 @@ export function GenerationJobsClient({ jobs, courses, chapters, knowledgeObjects
  }
  }
 
+ const inFlightRef = useRef<Set<string>>(new Set());
+
  async function refreshJob(jobId: string) {
+ if (inFlightRef.current.has(jobId)) return;
+ inFlightRef.current.add(jobId);
+ try {
  const res = await fetch(`/api/admin/generation-jobs/${jobId}`);
  if (!res.ok) return;
  const updated = await res.json();
- setLocalJobs((prev) => prev.map((j) => (j.id === jobId ? updated : j)));
+ setLocalJobs((prev) => prev.map((j) => {
+ if (j.id !== jobId) return j;
+ const currentTime = j.updatedAt ? new Date(j.updatedAt).getTime() : NaN;
+ const incomingTime = updated?.updatedAt ? new Date(updated.updatedAt).getTime() : NaN;
+ if (!Number.isNaN(currentTime) && !Number.isNaN(incomingTime) && incomingTime < currentTime) return j;
+ return updated;
+ }));
+ } catch {
+ return;
+ } finally {
+ inFlightRef.current.delete(jobId);
+ }
  }
 
  // Auto-poll any in-flight job so status/logs update live without a manual click.

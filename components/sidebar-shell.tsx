@@ -113,76 +113,101 @@ export function NavItem({
     className
   );
 
+  const badgeNode = badge && (
+    typeof badge === "string" ? (
+      <span
+        className={cn(
+          "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-none select-none shrink-0 border transition-colors",
+          active
+            ? "border-brand-primary/30 bg-brand-primary/15 text-brand-primary"
+            : "border-border/60 bg-muted/60 text-muted-foreground group-hover/item:text-foreground group-hover/item:border-border/90"
+        )}
+      >
+        {badge}
+      </span>
+    ) : (
+      badge
+    )
+  );
+
+  const pinButton = onPin && (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onPin(e);
+      }}
+      title={navCopy(isPinned ? "unpin" : "pin")}
+      className={cn(
+        "p-1 rounded-md transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer",
+        isPinned
+          ? "opacity-100 text-brand-primary hover:bg-brand-primary/10"
+          : "opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-muted-foreground/60 hover:text-foreground hover:bg-muted"
+      )}
+    >
+      <Pin className="size-3.5 fill-current" />
+    </button>
+  );
+
+  const archiveButton = onArchive && (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        onArchive(e);
+      }}
+      title={navCopy("archive")}
+      className="opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 p-1 rounded-md text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer"
+    >
+      <Archive className="size-3.5" />
+    </button>
+  );
+
+  const trailingControls = !collapsed && (
+    <div className="flex items-center gap-1 shrink-0">
+      {badgeNode}
+      {trailing}
+      {pinButton}
+      {archiveButton}
+    </div>
+  );
+
   const content = (
     <>
       <Icon className={cn("shrink-0", isChild ? "size-3.5" : "size-4")} />
       {!collapsed && (
         <MiddleTruncate text={label} className="whitespace-nowrap flex-1 text-left min-w-0" />
       )}
-      {!collapsed && (
-        <div className="flex items-center gap-1 shrink-0">
-          {badge && (
-            typeof badge === "string" ? (
-              <span
-                className={cn(
-                  "inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider leading-none select-none shrink-0 border transition-colors",
-                  active
-                    ? "border-brand-primary/30 bg-brand-primary/15 text-brand-primary"
-                    : "border-border/60 bg-muted/60 text-muted-foreground group-hover/item:text-foreground group-hover/item:border-border/90"
-                )}
-              >
-                {badge}
-              </span>
-            ) : (
-              badge
-            )
-          )}
-          {trailing}
-          {onPin && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                onPin(e);
-              }}
-              title={navCopy(isPinned ? "unpin" : "pin")}
-              className={cn(
-                "p-1 rounded-md transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer",
-                isPinned
-                  ? "opacity-100 text-brand-primary hover:bg-brand-primary/10"
-                  : "opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-muted-foreground/60 hover:text-foreground hover:bg-muted"
-              )}
-            >
-              <Pin className="size-3.5 fill-current" />
-            </button>
-          )}
-          {onArchive && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                onArchive(e);
-              }}
-              title={navCopy("archive")}
-              className="opacity-0 group-hover/item:opacity-100 group-focus-within/item:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 p-1 rounded-md text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10 transition-[opacity,background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] cursor-pointer"
-            >
-              <Archive className="size-3.5" />
-            </button>
-          )}
-        </div>
-      )}
+      {trailingControls}
     </>
   );
 
   const tooltipLabel =
     collapsed && badge && typeof badge === "string" ? `${label} (${badge})` : label;
 
+  const hasLinkActions = Boolean(href && (onPin || onArchive));
+
   const inner = href ? (
-    <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
-      {content}
-    </Link>
+    hasLinkActions ? (
+      <div className={cn(baseClass, "gap-1")}>
+        <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed && "h-full justify-center")} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
+          <Icon className={cn("shrink-0", isChild ? "size-3.5" : "size-4")} />
+          {!collapsed && (
+            <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">{label}</span>
+          )}
+        </Link>
+        {!collapsed && badgeNode}
+        {!collapsed && trailing}
+        {!collapsed && pinButton}
+        {!collapsed && archiveButton}
+      </div>
+    ) : (
+      <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
+        {content}
+      </Link>
+    )
   ) : (
     <button type="button" onClick={onClick} aria-label={collapsed ? tooltipLabel : undefined} className={cn(baseClass, "cursor-pointer")}>
       {content}
@@ -331,7 +356,7 @@ export function NavCollapsible({
                   setActivePopoverId(null);
                 }
               }}
-              className="z-50 min-w-56 max-w-72 origin-(--radix-dropdown-menu-content-transform-origin) rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-[0.97] duration-[180ms] ease-[var(--ease-out)] focus:outline-none"
+              className="z-50 min-w-56 max-w-72 origin-(--radix-dropdown-menu-content-transform-origin) rounded-xl border border-border bg-popover p-2 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-[0.97] duration-[180ms] ease-[var(--ease-out)] focus:outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.97] data-[state=closed]:duration-[140ms]"
             >
               <div className="flex items-center gap-2.5 px-2.5 py-2 pb-2.5 border-b border-border/60 mb-1.5">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary shrink-0">
@@ -357,7 +382,7 @@ export function NavCollapsible({
               side="right"
               align="start"
               sideOffset={14}
-              className="z-50 w-64 origin-(--radix-hover-card-content-transform-origin) rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-[0.97] duration-[180ms] ease-[var(--ease-out)]"
+              className="z-50 w-64 origin-(--radix-hover-card-content-transform-origin) rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-md animate-in fade-in-0 zoom-in-[0.97] duration-[180ms] ease-[var(--ease-out)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.97] data-[state=closed]:duration-[140ms]"
             >
               <div className="flex items-center gap-2.5 pb-2.5 border-b border-border/60">
                 <div className="flex size-7 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary shrink-0">
@@ -559,6 +584,7 @@ export function SidebarShell({
   const [isMobile, setIsMobile] = useState(false);
   useDialogHistory(isMobile && mobileOpen, closeMobileSidebar);
   const [mounted, setMounted] = useState(false);
+  const [isReady, setIsReady] = useState(false);
   const [modKeyHint, setModKeyHint] = useState("Ctrl + K");
   const [activePopoverId, setActivePopoverId] = useState<string | null>(null);
   const isMaterialReaderRoute = isMaterialReaderPathname(pathname);
@@ -795,6 +821,20 @@ export function SidebarShell({
   }, [collapsedKey]);
 
   useEffect(() => {
+    if (!mounted) return;
+    let innerFrame = 0;
+    const outerFrame = requestAnimationFrame(() => {
+      innerFrame = requestAnimationFrame(() => {
+        setIsReady(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outerFrame);
+      cancelAnimationFrame(innerFrame);
+    };
+  }, [mounted]);
+
+  useEffect(() => {
     setMobileOpen(false);
     setActivePopoverId(null);
     setReaderCollapsed(isMaterialReaderRoute);
@@ -860,16 +900,13 @@ export function SidebarShell({
   }, []);
 
   const toggleCollapsed = useCallback(() => {
+    const next = !isCollapsed;
     if (readerCollapsed) {
       setReaderCollapsed(false);
-      return;
     }
-    setCollapsed((v) => {
-      const next = !v;
-      localStorage.setItem(collapsedKey, String(next));
-      return next;
-    });
-  }, [collapsedKey, readerCollapsed]);
+    setCollapsed(next);
+    localStorage.setItem(collapsedKey, String(next));
+  }, [collapsedKey, isCollapsed, readerCollapsed]);
 
   return (
     <SidebarContext.Provider
@@ -882,12 +919,17 @@ export function SidebarShell({
       }}
     >
       <TooltipProvider>
-      {mounted && (mobileOpen || edgeDragActive) && (
+      {mounted && (
         <div
           ref={overlayRef}
           data-slot="mobile-sidebar-overlay"
           data-swiping={edgeDragActive && !mobileOpen ? "true" : undefined}
-          className="fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 ease-out data-[swiping=true]:transition-none md:hidden cursor-pointer"
+          className={cn(
+            "fixed inset-0 z-40 bg-black/50 transition-opacity duration-200 ease-out data-[swiping=true]:transition-none md:hidden cursor-pointer",
+            mobileOpen || edgeDragActive
+              ? "opacity-100 pointer-events-auto"
+              : "opacity-0 pointer-events-none"
+          )}
           style={{ opacity: edgeDragActive && !mobileOpen ? 0 : undefined }}
           onClick={() => {
             if (!hasOpenSidebarOverlay() && !isSidebarOverlayGestureActive()) {
@@ -911,7 +953,9 @@ export function SidebarShell({
         className={cn(
           "flex h-dvh flex-col shrink-0 overflow-hidden",
           "border-r border-border bg-card",
-          "transition-transform duration-[250ms] ease-[var(--ease-out)] data-[swiping=true]:transition-none md:transition-[width] md:duration-[200ms] motion-reduce:transition-none",
+          isReady
+            ? "transition-transform duration-[250ms] ease-[var(--ease-out)] data-[swiping=true]:transition-none md:transition-[width] md:duration-[200ms] motion-reduce:transition-none"
+            : "transition-transform duration-[250ms] ease-[var(--ease-out)] data-[swiping=true]:transition-none md:transition-none motion-reduce:transition-none",
           "fixed inset-y-0 left-0 z-50 shadow-xl w-[clamp(248px,80vw,300px)] -translate-x-full",
           "md:sticky md:top-0 md:self-start md:translate-x-0 md:z-30 md:shadow-none",
           isCollapsed ? "md:w-[64px]" : "md:w-[248px]"

@@ -648,7 +648,7 @@ function TutorDrawerContent({
       setInputVal(initialQuestion);
       onClearInitialQuestion?.();
       if (!quotedContext) setTimeout(() => {
-        textareaRef.current?.focus();
+        textareaRef.current?.focus({ preventScroll: true });
       }, 100);
     }
   }, [initialQuestion, onClearInitialQuestion, quotedContext]);

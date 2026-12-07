@@ -110,7 +110,7 @@ export function NavProfileOrSignIn({
               sideOffset={6}
               align={sheet ? "start" : "end"}
               side={sheet ? "top" : "bottom"}
-              className="border-border bg-popover text-popover-foreground z-50 min-w-44 rounded-xl border p-1 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+              className="border-border bg-popover text-popover-foreground z-50 min-w-44 rounded-xl border p-1 shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.97] data-[state=closed]:duration-[140ms]"
             >
               <DropdownMenu.Item
                 asChild

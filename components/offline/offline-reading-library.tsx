@@ -55,6 +55,7 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
   const activeRecordRef = useRef<OfflineReadingRecord | null>(null);
   const articleBodyRef = useRef<HTMLElement | null>(null);
   const restorationReadyRef = useRef(false);
+  const refreshSeqRef = useRef(0);
 
   useEffect(() => {
     activeRecordRef.current = activeRecord;
@@ -94,6 +95,7 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
   }, []);
 
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     setLoading(true);
     try {
       // A network failure is not a confirmed sign-out. Read only the last
@@ -101,6 +103,7 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
       if (online && !isPending && !sessionError) {
         if (!activeUserId) {
           if (getOfflineScope()) await clearOfflineReadingsForOtherUsers(null);
+          if (seq !== refreshSeqRef.current) return;
           setItems([]); setLibrary(null); setStats(null); setActiveRecord(null);
           return;
         }
@@ -111,13 +114,18 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
         if (previous?.userId !== activeUserId || previous?.locale !== locale) {
           setOfflineAccount(activeUserId, locale);
           await clearOfflineReadingsForOtherUsers(activeUserId);
+          if (seq !== refreshSeqRef.current) return;
         }
       }
       const scopeUserId = activeUserId ?? getOfflineScope()?.userId;
-      if (!scopeUserId) { setItems([]); setLibrary(null); return; }
+      if (!scopeUserId) {
+        if (seq === refreshSeqRef.current) { setItems([]); setLibrary(null); }
+        return;
+      }
       const [list, cacheStats, snapshot] = await Promise.all([
         listOfflineReadings(scopeUserId), getOfflineCacheStats(scopeUserId), readOfflineLibrarySnapshot(scopeUserId, true),
       ]);
+      if (seq !== refreshSeqRef.current) return;
       const accessExpired = Boolean(snapshot && snapshot.accessValidUntil <= Date.now());
       setExpired(accessExpired);
       setLibrary(accessExpired ? null : snapshot);
@@ -125,10 +133,13 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
       setStats(cacheStats);
       if (activeRecordRef.current) {
         const current = await getOfflineReadingByKey(activeRecordRef.current.key);
+        if (seq !== refreshSeqRef.current) return;
         if (!current || accessExpired) { setActiveRecord(null); setUpdatedRecord(null); }
         else if (current.contentVersion !== activeRecordRef.current.contentVersion) setUpdatedRecord(current);
       }
-    } finally { setLoading(false); }
+    } finally {
+      if (seq === refreshSeqRef.current) setLoading(false);
+    }
   }, [online, isPending, sessionError, activeUserId, locale]);
 
   useEffect(() => {
@@ -154,7 +165,11 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
     const update = () => { void refresh(); };
     window.addEventListener(OFFLINE_CACHE_CHANGED_EVENT, update);
     const timer = setInterval(update, 30_000);
-    return () => { window.removeEventListener(OFFLINE_CACHE_CHANGED_EVENT, update); clearInterval(timer); };
+    return () => {
+      refreshSeqRef.current += 1;
+      window.removeEventListener(OFFLINE_CACHE_CHANGED_EVENT, update);
+      clearInterval(timer);
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -232,6 +247,7 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
   };
 
   const handleRemove = async (key: string) => {
+    refreshSeqRef.current += 1;
     await removeOfflineReadingByKey(key);
     if (activeRecord?.key === key) {
       setActiveRecord(null);
@@ -240,6 +256,7 @@ export function OfflineReadingLibrary({ onOfflineCoursesChange }: {
   };
 
   const handleClearAll = async () => {
+    refreshSeqRef.current += 1;
     await clearAllOfflineReadings();
     setActiveRecord(null);
     await refresh();

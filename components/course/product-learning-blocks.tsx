@@ -199,6 +199,18 @@ export function ProductFormativeCheck({
   const t = useTranslations("studentCourse");
   const tFormative = useTranslations("learning.formative");
   const [open, setOpen] = useState(!collapsedByDefault);
+  const [contentHidden, setContentHidden] = useState(!open);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setContentHidden(false);
+    else if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setContentHidden(true);
+  }
+  React.useEffect(() => {
+    if (open) return;
+    const timer = window.setTimeout(() => setContentHidden(true), 170);
+    return () => window.clearTimeout(timer);
+  }, [open]);
   const endpointBase = useFormativeCheckEndpointBase();
   const experience = useStudentExperience();
   const optionIdPrefix = React.useId();
@@ -352,7 +364,8 @@ export function ProductFormativeCheck({
           <CollapsibleTrigger asChild><Button variant="ghost" size="sm" disabled={isSubmitting || isRevealing}>{open ? t("articleReader.closeCheck") : result ? t("articleReader.viewCheckResult") : t("articleReader.startCheck")}{open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}</Button></CollapsibleTrigger>
         </div>
       </div>
-      <CollapsibleContent forceMount hidden={!open} className="mt-4 space-y-4">
+      <CollapsibleContent forceMount hidden={contentHidden} inert={!open} className="data-[state=closed]:[animation-fill-mode:forwards]">
+      <div className="pt-4 space-y-4">
       {/* Question prompt */}
       {contentNode || content ? (
         <div className="text-body-base leading-relaxed text-foreground">
@@ -513,6 +526,7 @@ export function ProductFormativeCheck({
       ) : null}
 
       {reveal ? <ProductFormativeReveal reveal={reveal} /> : null}
+      </div>
       </CollapsibleContent>
     </Collapsible>
   );
