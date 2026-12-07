@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { AuthUser } from "@/lib/auth-session";
 import { db } from "@/db";
 import { user as userTable } from "@/db/schema";
@@ -37,13 +38,17 @@ export function ProfileEditor({
   customization,
   image,
   stayOnPage = false,
-}: Awaited<ReturnType<typeof getProfileEditorData>> & { stayOnPage?: boolean }) {
+  headerAction,
+}: Awaited<ReturnType<typeof getProfileEditorData>> & { stayOnPage?: boolean; headerAction?: ReactNode }) {
   const academicForm = <ProfileEditForm user={currentUser} stayOnPage={stayOnPage} />;
   const completeness = <ProfileCompleteness profile={currentUser} />;
   if (!customization) {
     return (
       <div className="space-y-(--group-gap)">
-        {completeness}
+        <div className="flex flex-wrap items-start justify-between gap-(--related-gap)">
+          {completeness}
+          {headerAction}
+        </div>
         {academicForm}
       </div>
     );
@@ -59,6 +64,7 @@ export function ProfileEditor({
       image={image}
       academicForm={academicForm}
       completeness={completeness}
+      headerAction={headerAction}
     />
   );
 }

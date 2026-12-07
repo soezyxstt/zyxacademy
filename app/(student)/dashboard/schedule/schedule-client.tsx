@@ -65,8 +65,8 @@ export function ScheduleCalendarSkeleton() {
       </div>
 
       {/* Desktop weekly calendar grid skeleton */}
-      <div className="hidden space-y-(--related-gap) md:block">
-        <div className="flex flex-wrap items-center justify-between gap-(--compact-gap) rounded-xl border border-border/70 bg-card p-3">
+      <div className="hidden space-y-2 md:block">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-2">
             <Skeleton className="h-8 w-8 rounded-lg" />
             <Skeleton className="h-5 w-40" />
@@ -79,8 +79,8 @@ export function ScheduleCalendarSkeleton() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
-          <div className="grid grid-cols-7 divide-x divide-border/60 border-b border-border/60 bg-muted/20">
+        <div className="overflow-hidden border-y border-border">
+          <div className="grid grid-cols-7 divide-x divide-border/60 border-b border-border/60 bg-card/95">
             {[1, 2, 3, 4, 5, 6, 7].map((day) => (
               <div key={day} className="space-y-1 p-2.5 text-center">
                 <Skeleton className="mx-auto h-3 w-8" />

@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function SchedulesLoading() {
   return (
-    <AdminLoadingStatus className="min-w-0 space-y-2">
+    <AdminLoadingStatus className="min-w-0 space-y-3">
       <div className="space-y-3 md:hidden" aria-hidden="true">
         <div className="flex items-center justify-between gap-2">
           <Skeleton className="h-9 w-40 max-w-full" />

@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function QuestionsLoading() {
   return (
-    <AdminLoadingStatus className="w-full space-y-4">
+    <AdminLoadingStatus className="w-full space-y-5">
       <div className="-mx-(--page-gutter) flex h-10 w-[calc(100%+2*var(--page-gutter))] items-center gap-0.5 border-b border-border/80 px-0 md:px-(--page-gutter)" aria-hidden="true">
         <Skeleton className="h-5 w-32 max-w-full shrink-0" />
         <Skeleton className="h-5 w-32 max-w-full shrink-0" />

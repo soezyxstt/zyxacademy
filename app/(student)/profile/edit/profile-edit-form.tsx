@@ -94,7 +94,7 @@ export function ProfileEditForm({ user, stayOnPage = false }: ProfileEditFormPro
   return (
     <section aria-labelledby="academic-profile-title">
       <header className="space-y-1 border-b border-border/40 pb-3">
-        <h2 id="academic-profile-title" className="font-heading text-body-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 id="academic-profile-title" className="font-heading text-body-base font-bold text-foreground">
           {t("profile.academicInfo")}
         </h2>
         <p className="text-body-xs text-muted-foreground">
@@ -171,7 +171,7 @@ export function ProfileEditForm({ user, stayOnPage = false }: ProfileEditFormPro
           </div>
 
           {/* Form Actions */}
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-border/30">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/40 pt-(--related-gap)">
             <Button
               type="button"
               variant="outline"

@@ -72,7 +72,7 @@ export function QuietHoursSettings() {
      <p className="text-body-xs text-muted-foreground">{t("exceptions")}</p>
      {settings.startMinute > settings.endMinute && <p className="text-body-xs text-muted-foreground">{t("nextMorning")}</p>}
     </div>}
-    <div className="flex justify-end"><Button size="sm" disabled={!valid || !dirty || pending} onClick={() => void save()}>{pending ? t("saving") : t("save")}</Button></div>
+    <div className="flex justify-end border-t border-border/40 pt-(--related-gap)"><Button size="sm" disabled={!valid || !dirty || pending} onClick={() => void save()}>{pending ? t("saving") : t("save")}</Button></div>
    </>}
  </section>;
 }

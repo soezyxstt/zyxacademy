@@ -139,7 +139,7 @@ export function NotificationPreferencesForm({
   const masterId = `${baseId}-email-enabled`;
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-(--section-gap)">
       <section aria-labelledby={`${baseId}-activity-heading`}>
         <header className="space-y-1 border-b border-border/40 pb-3">
           <h2 id={`${baseId}-activity-heading`} className="font-heading text-body-base font-bold text-foreground">{t("notificationPreferences.activitySectionTitle")}</h2>
@@ -152,7 +152,7 @@ export function NotificationPreferencesForm({
             { key: "tutorAvailabilityEnabled", label: "activityTutorAvailability", description: "activityTutorAvailabilityDescription", Icon: CalendarDays },
             { key: "tutorialSessionEmailEnabled", label: "activityTutorialSessionEmail", description: "activityTutorialSessionEmailDescription", Icon: CalendarDays },
           ] as const).filter(row => row.key !== "tutorAvailabilityEnabled" || isTutor).map(({ key, label, description, Icon }) => (
-            <div key={key} className="flex items-center justify-between gap-4 rounded-lg px-3 py-(--row-padding) transition-colors hover:bg-muted/30">
+            <div key={key} className="flex items-center justify-between gap-4 rounded-lg py-(--row-padding) transition-colors hover:bg-muted/30">
               <label htmlFor={`${baseId}-${key}`} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
                 <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0">
@@ -164,7 +164,7 @@ export function NotificationPreferencesForm({
             </div>
           ))}
           {activity.tutorialSessionEmailEnabled && (
-            <div className="space-y-3 px-3 py-3 sm:pl-10">
+            <div className="space-y-3 py-3 sm:pl-7">
               <label htmlFor={`${baseId}-tutorial-email-mode`} className="block text-body-sm font-medium">
                 {t("notificationPreferences.tutorialEmailFrequency")}
               </label>
@@ -210,7 +210,7 @@ export function NotificationPreferencesForm({
       </section>
       <DeviceNotificationSettings />
       <QuietHoursSettings />
-      <form action={formAction} className="w-full space-y-6">
+      <form action={formAction} className="w-full space-y-(--section-gap)">
       {Object.entries(preferences).map(([key, value]) => (
         <input key={key} type="hidden" name={key} value={String(value)} />
       ))}
@@ -229,7 +229,7 @@ export function NotificationPreferencesForm({
         </header>
 
         <div className="divide-y divide-border/25">
-          <div className="flex items-center justify-between gap-4 rounded-lg px-3 py-(--row-padding) transition-colors hover:bg-muted/30">
+          <div className="flex items-center justify-between gap-4 rounded-lg py-(--row-padding) transition-colors hover:bg-muted/30">
             <label htmlFor={masterId} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
               <Bell className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0">
@@ -256,7 +256,7 @@ export function NotificationPreferencesForm({
               <div
                 key={key}
                 className={cn(
-                  "flex items-center justify-between gap-4 rounded-lg px-3 py-(--row-padding) transition-colors",
+                  "flex items-center justify-between gap-4 rounded-lg py-(--row-padding) transition-colors",
                   !disabled && "hover:bg-muted/30"
                 )}
               >
@@ -288,7 +288,7 @@ export function NotificationPreferencesForm({
             );
           })}
 
-          <div className="flex items-start gap-3 px-3 py-3">
+          <div className="flex items-start gap-3 py-3">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="min-w-0">
               <p className="text-body-sm font-medium text-foreground">
@@ -302,7 +302,7 @@ export function NotificationPreferencesForm({
         </div>
       </section>
 
-      <div className="flex justify-end border-t border-border/30 pt-4">
+      <div className="flex justify-end border-t border-border/40 pt-(--related-gap)">
         <Button type="submit" size="sm" className="text-body-sm font-semibold" disabled={pending}>
           {pending ? t("notificationPreferences.saving") : t("notificationPreferences.save")}
         </Button>

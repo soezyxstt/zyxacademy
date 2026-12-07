@@ -45,7 +45,7 @@ export function AccountSessions() {
   </header>
   {failed ? <div className="space-y-2"><p role="alert" className="text-body-sm">{t("loadFailed")}</p><Button variant="outline" size="sm" onClick={() => refresh(v => v + 1)}>{t("retry")}</Button></div> :
    !rows ? <p role="status" className="text-body-sm text-muted-foreground">{t("loading")}</p> :
-   <div className="divide-y divide-border/30">{rows.map(row => <div key={row.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+   <div className="divide-y divide-border/25">{rows.map(row => <div key={row.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
     <div className="min-w-0 space-y-1">
      <p className="font-medium text-body-sm">{row.label || t("unknown")} {row.current && <span className="text-body-xs text-muted-foreground">({t("current")})</span>}</p>
      <p className="text-body-xs text-muted-foreground">{t("signedInAt", { date: date(row.createdAt) })}</p>
