@@ -75,7 +75,7 @@ async function AccountEmailPreferences({ account }: { account: AuthUser }) {
 
 function SettingsProfilePanelSkeleton() {
   return (
-    <div aria-busy="true" className="w-full max-w-3xl space-y-(--group-gap)">
+    <div aria-busy="true" className="w-full space-y-(--group-gap)">
       <div aria-hidden="true" className="space-y-(--group-gap)">
         <div className="space-y-1 border-b border-border/40 pb-3">
           <Skeleton className="h-6 w-40 max-w-full" />
@@ -94,7 +94,7 @@ function SettingsProfilePanelSkeleton() {
 
 function SettingsEmailPanelSkeleton() {
   return (
-    <div aria-busy="true" className="w-full max-w-3xl space-y-(--section-gap)">
+    <div aria-busy="true" className="w-full space-y-(--section-gap)">
       <div aria-hidden="true" className="space-y-(--section-gap)">
         <div className="space-y-1 border-b border-border/40 pb-3">
           <Skeleton className="h-6 w-44 max-w-full" />

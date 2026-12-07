@@ -330,16 +330,16 @@ export function SettingsClient({
           <TabsTrigger value="notifications">{t("preferences.notifications")}</TabsTrigger>
           <TabsTrigger value="profile">{t("settings.profile")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="general" className="mt-3 w-full max-w-3xl space-y-(--section-gap) sm:mt-6"><GeneralPreferences credentials={credentials} /><ReplayGuidedTour /></TabsContent>
-        <TabsContent value="appearance" className="mt-3 w-full max-w-3xl sm:mt-6"><DisplayPreferences /></TabsContent>
-        <TabsContent value="profile" forceMount className="mt-3 w-full max-w-3xl space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
+        <TabsContent value="general" className="mt-3 w-full space-y-(--section-gap) sm:mt-6"><GeneralPreferences credentials={credentials} /><ReplayGuidedTour /></TabsContent>
+        <TabsContent value="appearance" className="mt-3 w-full sm:mt-6"><DisplayPreferences /></TabsContent>
+        <TabsContent value="profile" forceMount className="mt-3 w-full space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
           {profile ?? (
             <Button asChild variant="outline" size="sm">
               <Link href={href("/profile/edit")}>{t("profile.editTitle")}</Link>
             </Button>
           )}
         </TabsContent>
-        <TabsContent value="notifications" forceMount className="mt-3 w-full max-w-3xl space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
+        <TabsContent value="notifications" forceMount className="mt-3 w-full space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
           <OnScreenAlertPreferences />
           {email ?? (
             <Button asChild variant="outline" size="sm">
