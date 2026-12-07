@@ -39,6 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AdminEmptyState, AdminErrorState } from "@/components/admin/state-panels";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { ClampedMarquee } from "@/components/ui/clamped-marquee";
 import { AdminTable, AdminTableHead } from "@/components/admin/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -2479,8 +2480,8 @@ function ProductBundleMetadataPanel({
                       {t(`editor.productTypes.${preview.productType}`)}
                     </Badge>
                   </td>
-                  <td className="p-3 font-medium text-foreground max-w-[220px] truncate" title={preview.title}>
-                    {preview.title || "-"}
+                  <td className="p-3 font-medium text-foreground max-w-[220px]">
+                    <MiddleTruncate text={preview.title || "-"} />
                   </td>
                   <td className="p-3 font-mono text-muted-foreground">
                     <span className="truncate block max-w-[200px]" title={preview.id}>{preview.id}</span>

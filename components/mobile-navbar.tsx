@@ -11,6 +11,7 @@ import { useTranslations } from "@/lib/i18n/client";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { AppUpdateControl } from "@/components/native/app-update-control";
 import { getRouteTitle } from "@/components/navigation/route-title-model";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 export { getRouteTitle } from "@/components/navigation/route-title-model";
 
@@ -45,6 +46,7 @@ export function MobileNavbar({ surface, className }: MobileNavbarProps) {
   const [customTitle, setCustomTitle] = useState<string | null>(null);
   const [isTitleOverflowing, setIsTitleOverflowing] = useState(false);
   const titleRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const handleSetTitle = (e: Event) => {
@@ -85,37 +87,72 @@ export function MobileNavbar({ surface, className }: MobileNavbarProps) {
   };
   const displayTitle = customTitle || getRouteTitle(pathname, surface, translateRoute);
 
+  const [isTitleRevealed, setIsTitleRevealed] = useState(false);
+  const [prevTitleKey, setPrevTitleKey] = useState(`${pathname}:${displayTitle}`);
+  const titleKey = `${pathname}:${displayTitle}`;
+  if (prevTitleKey !== titleKey) {
+    setPrevTitleKey(titleKey);
+    setIsTitleRevealed(false);
+  }
+
   useEffect(() => {
     const checkOverflow = () => {
-      const title = titleRef.current;
-      setIsTitleOverflowing(Boolean(title && title.scrollWidth - title.clientWidth > 1));
+      const measurer = measureRef.current;
+      const revealedTitle = titleRef.current;
+      const containerWidth =
+        measurer?.parentElement?.clientWidth ?? revealedTitle?.clientWidth ?? 0;
+      const textWidth = measurer?.scrollWidth ?? revealedTitle?.scrollWidth ?? 0;
+      setIsTitleOverflowing(textWidth - containerWidth > 1);
     };
 
     checkOverflow();
     window.addEventListener("resize", checkOverflow);
     return () => window.removeEventListener("resize", checkOverflow);
-  }, [displayTitle]);
+  }, [displayTitle, isTitleRevealed]);
 
   const revealFullTitle = () => {
+    if (!isTitleRevealed && !isTitleOverflowing) return;
+    setIsTitleRevealed((revealed) => !revealed);
+  };
+
+  // Tap-to-reveal shows the end of the full title first, matching the
+  // previous scroll-to-end behavior. Tapping again collapses back to the
+  // middle-ellipsis resting state.
+  useEffect(() => {
+    if (!isTitleRevealed) return;
     const title = titleRef.current;
     if (!title) return;
 
     const maxScroll = title.scrollWidth - title.clientWidth;
     if (maxScroll <= 1) return;
 
-    const atEnd = title.scrollLeft >= maxScroll - 1;
     title.scrollTo({
-      left: atEnd ? 0 : maxScroll,
+      left: maxScroll,
       behavior: getAppScrollBehavior(),
     });
-  };
+  }, [isTitleRevealed]);
 
-  const titleContent = (
+  const titleContent = isTitleRevealed ? (
     <span
       ref={titleRef}
       className="block min-w-0 overflow-x-hidden whitespace-nowrap font-heading text-body-sm font-semibold leading-tight tracking-tight text-foreground [text-overflow:ellipsis]"
     >
       {displayTitle}
+    </span>
+  ) : (
+    <span className="relative block min-w-0">
+      <span
+        ref={measureRef}
+        aria-hidden="true"
+        className="invisible pointer-events-none absolute left-0 top-0 whitespace-nowrap font-heading text-body-sm font-semibold leading-tight tracking-tight"
+      >
+        {displayTitle}
+      </span>
+      <MiddleTruncate
+        text={displayTitle}
+        title={false}
+        className="flex min-w-0 font-heading text-body-sm font-semibold leading-tight tracking-tight text-foreground"
+      />
     </span>
   );
 

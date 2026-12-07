@@ -11,6 +11,7 @@ import { Download, ExternalLink, Minus, Plus, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { AdminErrorState } from "@/components/admin/state-panels";
 import { formatBytes, type MediaFile } from "@/lib/media";
 
@@ -460,7 +461,7 @@ export function DocumentViewer({ file, onClose }: DocumentViewerProps) {
       <DialogContent className="max-w-4xl rounded-xl border border-border p-6 shadow-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 pr-8 font-heading text-body-base font-bold text-foreground">
-            <span className="min-w-0 truncate">{file.name}</span>
+            <MiddleTruncate text={file.name} className="min-w-0 flex-1" />
             <Badge variant="secondary" className="shrink-0">
               {t(`kinds.${file.kind}`)}
             </Badge>

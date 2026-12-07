@@ -50,6 +50,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 interface StudentSidebarProps {
   showStudyPath?: boolean;
@@ -305,7 +306,7 @@ function StudentSidebarContent({
                             isCurrent && "bg-brand-primary/10 text-brand-primary"
                           )}
                         >
-                          <span className="truncate">{course.title}</span>
+                          <MiddleTruncate text={course.title} />
                           {isCurrent && <Check className="size-3.5 shrink-0 text-brand-primary" />}
                         </DropdownMenuItem>
                       );
@@ -323,9 +324,10 @@ function StudentSidebarContent({
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <BookOpen className="size-4 shrink-0 text-brand-primary" />
-                      <span className="truncate font-heading text-body-sm font-semibold leading-tight text-foreground">
-                        {courseTitle}
-                      </span>
+                      <MiddleTruncate
+                        text={courseTitle}
+                        className="font-heading text-body-sm font-semibold leading-tight text-foreground"
+                      />
                     </span>
                     <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" />
                   </button>
@@ -345,7 +347,7 @@ function StudentSidebarContent({
                             isCurrent && "bg-brand-primary/10 text-brand-primary"
                           )}
                         >
-                          <span className="truncate">{course.title}</span>
+                          <MiddleTruncate text={course.title} />
                           {isCurrent && <Check className="size-3.5 shrink-0 text-brand-primary" />}
                         </DropdownMenuItem>
                       );
@@ -361,9 +363,11 @@ function StudentSidebarContent({
               <div key={group.key} className={cn("flex flex-col gap-0.5 w-full", c && "items-center")}>
                 {idx === 0 && !c ? (
                   <div className="px-2.5 pt-1.5 pb-1">
-                    <p className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans truncate">
-                      {group.label}
-                    </p>
+                    <MiddleTruncate
+                      as="p"
+                      text={group.label}
+                      className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans"
+                    />
                   </div>
                 ) : (
                   <NavGroup label={group.label} collapsed={c} />

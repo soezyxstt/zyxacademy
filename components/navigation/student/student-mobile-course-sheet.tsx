@@ -10,6 +10,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { hapticLight, hapticMedium } from "@/lib/native/haptics";
 import { closeDialogsThen } from "@/hooks/use-dialog-history";
 import type { StudentCourseSummary } from "./student-nav-model";
@@ -80,9 +81,10 @@ export function StudentMobileCourseSheet({
                       )}
                       aria-hidden="true"
                     />
-                    <span className="min-w-0 flex-1 truncate">
-                      {course.title}
-                    </span>
+                    <MiddleTruncate
+                      text={course.title}
+                      className="min-w-0 flex-1"
+                    />
                   </span>
                   {isCurrent ? (
                     <Check

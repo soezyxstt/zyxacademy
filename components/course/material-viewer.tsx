@@ -45,6 +45,8 @@ import { useViewportMode } from "@/hooks/use-viewport-mode";
 import { SearchBar } from "@/components/ui/search-bar";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { canUseMiddleTruncate } from "@/lib/text-truncate";
 import {
   Sheet,
   SheetContent,
@@ -1136,6 +1138,10 @@ function MaterialViewerContent({
   if (usesArticleReaderHeader) {
     const summaryChapterId = !hideHeader && learnerMode && accessTier !== "free" && ragEnabled ? chapterId : undefined;
     const articleDisplayTitle = chapterTitle || material.title;
+    const articleHeaderTitle =
+      showSectionContext && articleSections[activeSectionIdx]
+        ? `${String(activeSectionIdx + 1).padStart(2, "0")} ${formatReaderTocTitle(articleSections[activeSectionIdx].title)}`
+        : articleDisplayTitle;
     const articleSearchLabel = material.docCategory === "diktat" ? t("reader.searchDiktat") : t("reader.searchArticle");
     const articleTocSearch = (
       <SearchBar
@@ -1271,9 +1277,13 @@ function MaterialViewerContent({
                                     : "border-border/60 text-foreground hover:bg-muted/60",
                                 )}
                               >
-                                <p className="line-clamp-1 font-semibold">
-                                  <MathText labelOnly>{title}</MathText>
-                                </p>
+                                {canUseMiddleTruncate(title) ? (
+                                  <MiddleTruncate as="p" text={title} className="font-semibold" />
+                                ) : (
+                                  <p className="line-clamp-1 font-semibold" title={title}>
+                                    <MathText labelOnly>{title}</MathText>
+                                  </p>
+                                )}
                                 {snippet ? (
                                   <p id={snippetId} className="mt-0.5 line-clamp-2 text-body-xs font-normal text-muted-foreground">
                                     {snippet}
@@ -1292,11 +1302,20 @@ function MaterialViewerContent({
                   <div className="reader-header-row flex w-full items-center justify-between gap-3 py-2" data-reader-toc-open={isArticleTocOpen || undefined}>
                     <div className="flex min-w-0 items-center gap-2.5">
                       <div className="min-w-0">
-                        <h1 className="truncate font-heading text-body-sm font-bold leading-tight text-foreground">
-                          <MathText labelOnly>{showSectionContext && articleSections[activeSectionIdx]
-                            ? `${String(activeSectionIdx + 1).padStart(2, "0")} ${formatReaderTocTitle(articleSections[activeSectionIdx].title)}`
-                            : articleDisplayTitle}</MathText>
-                        </h1>
+                        {canUseMiddleTruncate(articleHeaderTitle) ? (
+                          <MiddleTruncate
+                            as="h1"
+                            text={articleHeaderTitle}
+                            className="font-heading text-body-sm font-bold leading-tight text-foreground"
+                          />
+                        ) : (
+                          <h1
+                            className="truncate font-heading text-body-sm font-bold leading-tight text-foreground"
+                            title={articleHeaderTitle}
+                          >
+                            <MathText labelOnly>{articleHeaderTitle}</MathText>
+                          </h1>
+                        )}
                       </div>
                     </div>
 
@@ -1392,7 +1411,9 @@ function MaterialViewerContent({
             aria-describedby={undefined}
           >
             <SheetHeader className="group/toc min-h-14 flex-row items-center gap-2 border-b border-border/80 py-2 pl-3 pr-14">
-              <SheetTitle className="min-w-0 flex-1 truncate text-body-sm group-has-[[data-search-expanded=true]]/toc:sr-only">{t("reader.tableOfContents")}</SheetTitle>
+              <SheetTitle className="min-w-0 flex-1 text-body-sm group-has-[[data-search-expanded=true]]/toc:sr-only">
+                <MiddleTruncate text={t("reader.tableOfContents")} />
+              </SheetTitle>
               {articleTocPosition}
               {articleTocSearch}
             </SheetHeader>
@@ -1815,9 +1836,9 @@ function MaterialViewerContent({
                                           : "border-transparent text-muted-foreground hover:bg-accent/50"
                                       )}
                                     >
-                                      <div className="flex items-center gap-2 truncate pr-1">
+                                      <div className="flex min-w-0 items-center gap-2 pr-1">
                                         <IconComp className={cn("size-3.5 shrink-0", page === p.pageNum ? "text-accent-foreground" : "text-muted-foreground")} />
-                                        <span className="truncate">{shortenSubbabLabel(p.title)}</span>
+                                        <MiddleTruncate text={shortenSubbabLabel(p.title)} title={false} />
                                       </div>
                                       <div className="flex items-center gap-1 text-[10px] shrink-0">
                                         {hasBookmark && <Bookmark className="size-3 text-brand-secondary fill-brand-secondary shrink-0" />}
@@ -1915,9 +1936,7 @@ function MaterialViewerContent({
                                       )}
                                     >
                                       <div className="flex items-center justify-between w-full font-bold">
-                                        <span className="text-foreground font-heading text-body-xs truncate max-w-[180px]">
-                                          {r.title}
-                                        </span>
+                                        <MiddleTruncate text={r.title} className="text-foreground font-heading text-body-xs max-w-[180px]" />
                                         <span className="font-mono text-[10px] bg-muted px-1 py-0.5 rounded text-muted-foreground">
                                           {t("reader.pageNumber", { page: r.pageNum })}
                                         </span>
@@ -2151,7 +2170,7 @@ function MaterialViewerContent({
                           
                           {/* Elegant minimalist academic footer */}
                           <div className="border-t border-border/60 pt-4 mt-6 flex items-center justify-between text-[10px] text-muted-foreground font-mono">
-                            <span className="truncate max-w-[150px] sm:max-w-xs">{material.title}</span>
+                            <MiddleTruncate text={material.title} className="max-w-[150px] sm:max-w-xs" />
                             <span className="shrink-0">{t("reader.pageProgress", { page, total: MOCK_PAGES_META.length })}</span>
                           </div>
                         </div>

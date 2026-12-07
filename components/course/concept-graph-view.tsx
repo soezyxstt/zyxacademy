@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { closeDialogsThen, useDialogHistory } from "@/hooks/use-dialog-history";
 import { TermPopover } from "@/components/course/term-popover";
+import { truncateMiddle } from "@/lib/text-truncate";
 
 export interface GraphNode {
   conceptName: string;
@@ -164,7 +165,7 @@ export function ConceptGraphView({
                   strokeWidth={1}
                 />
                 <text x={10} y={18} fontSize={12} fontWeight={600} fill="var(--color-foreground)">
-                  {n.conceptName.length > 18 ? n.conceptName.slice(0, 17) + "…" : n.conceptName}
+                  {truncateMiddle(n.conceptName, 18)}
                 </text>
                 <text x={10} y={34} fontSize={11} fill="var(--color-muted-foreground)">
                   {n.mastery === null ? t("noMastery") : t("mastery", { score: n.mastery })}

@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { formatNotificationTime, type NotificationRelativeCopy } from "@/lib/date-utils/notification-display";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { cn } from "@/lib/utils";
 import { notificationAppearance } from "@/packages/ui-primitives/notification-appearance";
 
@@ -133,14 +134,14 @@ export function NotificationInboxPanel({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-2">
-                      <span
+                      <MiddleTruncate
+                        text={row.title}
+                        lines={2}
                         className={cn(
-                          "min-w-0 flex-1 line-clamp-2 break-words text-body-sm font-medium",
+                          "min-w-0 flex-1 break-words text-body-sm font-medium",
                           row.read ? "text-muted-foreground" : "text-foreground",
                         )}
-                      >
-                        {row.title}
-                      </span>
+                      />
                       <span className="shrink-0 text-[10px] text-muted-foreground">
                         {formatNotificationTime(row.createdAt, locale, copy.relative, now)}
                       </span>

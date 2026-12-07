@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Upload, X, Check, File, FileImage, FileText } from "lucide-react";
 import { FormFieldWrapper } from "@/components/ui/form-field-wrapper";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { cn } from "@/lib/utils";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -301,9 +302,7 @@ function FileUploadField({
                 {getFileIcon(item.file.type)}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <p className="text-body-sm font-semibold truncate text-foreground">
-                      {item.file.name}
-                    </p>
+                    <MiddleTruncate as="p" text={item.file.name} className="min-w-0 flex-1 text-body-sm font-semibold text-foreground" />
                     <span className="text-body-xs text-muted-foreground shrink-0">
                       {formatBytes(item.file.size, locale, [t("fileUpload.bytes"), t("fileUpload.kb"), t("fileUpload.mb"), t("fileUpload.gb")])}
                     </span>

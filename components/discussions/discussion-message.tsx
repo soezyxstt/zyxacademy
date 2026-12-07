@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Input } from "@/components/ui/input";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -131,13 +132,13 @@ export function DiscussionChannelPicker({ value, label, placeholder, onChange, o
         disabled={disabled}
         className={cn(
           singleLine
-            ? "h-9 w-full min-w-0 py-0 text-left [&>span]:justify-between"
-            : "h-auto min-h-9 w-full min-w-0 whitespace-normal py-1 text-left [&>span]:justify-between",
+            ? "h-9 w-full min-w-0 py-0 text-left"
+            : "h-auto min-h-9 w-full min-w-0 whitespace-normal py-1 text-left",
           "px-2 data-[state=open]:bg-muted",
           triggerClassName
         )}
       >
-        <span className={singleLine ? "min-w-0 flex-1 truncate" : "min-w-0 break-words"}>{value ? discussionChannelLabel(value, t) : placeholder}</span>
+        {singleLine ? <MiddleTruncate text={value ? discussionChannelLabel(value, t) : placeholder} className="min-w-0 flex-1" /> : <span className="min-w-0 break-words">{value ? discussionChannelLabel(value, t) : placeholder}</span>}
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Button>
     </PopoverTrigger>
@@ -629,7 +630,7 @@ export function DiscussionMessage({ message, questionId, viewer, sourceChannel, 
                     )}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 block break-words text-body-sm font-semibold">{item.title}</span>
+                      <MiddleTruncate text={item.title} lines={2} className="block break-words text-body-sm font-semibold" />
                       {channelLabel && <span className="mt-0.5 block truncate text-body-xs text-muted-foreground">{channelLabel}</span>}
                     </span>
                     {selected && <Check className="size-4 shrink-0 text-primary" aria-hidden />}

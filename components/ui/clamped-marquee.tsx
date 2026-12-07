@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback, type ComponentPropsWithoutRef } from "react";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { cn } from "@/lib/utils";
 
 export interface ClampedMarqueeProps extends ComponentPropsWithoutRef<"div"> {
@@ -20,7 +21,7 @@ export function ClampedMarquee({
   ...props
 }: ClampedMarqueeProps) {
   const containerRef = useRef<HTMLElement | null>(null);
-  const textRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
   const [overflow, setOverflow] = useState(0);
   const [isLocalHovered, setIsLocalHovered] = useState(false);
   const [canHoverMarquee, setCanHoverMarquee] = useState(false);
@@ -35,9 +36,9 @@ export function ClampedMarquee({
   }, []);
 
   const measure = useCallback(() => {
-    if (containerRef.current && textRef.current) {
+    if (containerRef.current && measureRef.current) {
       const containerWidth = containerRef.current.clientWidth;
-      const textWidth = textRef.current.scrollWidth;
+      const textWidth = measureRef.current.scrollWidth;
       const diff = textWidth - containerWidth;
       setOverflow(diff > 2 ? diff : 0);
     }
@@ -74,28 +75,36 @@ export function ClampedMarquee({
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={cn(
-        "min-w-0 max-w-full overflow-hidden text-left select-none",
+        "relative min-w-0 max-w-full overflow-hidden text-left select-none",
         Component === "span" && "inline-flex align-middle",
         className
       )}
       title={text}
       {...(props as any)}
     >
+      {/* Hidden full width measurer. The resting middle ellipsis layout
+          shrinks to the container, so its scrollWidth cannot report the
+          overflow distance the hover marquee needs. */}
       <span
-        ref={textRef}
-        style={{
-          transform: isMarqueeing ? `translateX(-${overflow + 8}px)` : "translateX(0)",
-          transition: isMarqueeing ? `transform ${duration}s cubic-bezier(0.25, 1, 0.5, 1)` : "transform 0.3s cubic-bezier(0.23, 1, 0.32, 1)",
-        }}
-        className={cn(
-          "inline-block whitespace-nowrap",
-          isMarqueeing && "will-change-transform",
-          !isMarqueeing && "truncate max-w-full",
-          textClassName
-        )}
+        ref={measureRef}
+        aria-hidden="true"
+        className="invisible pointer-events-none absolute left-0 top-0 whitespace-nowrap"
       >
         {text}
       </span>
+      {isMarqueeing ? (
+        <span
+          style={{
+            transform: `translateX(-${overflow + 8}px)`,
+            transition: `transform ${duration}s cubic-bezier(0.25, 1, 0.5, 1)`,
+          }}
+          className={cn("inline-block whitespace-nowrap will-change-transform", textClassName)}
+        >
+          {text}
+        </span>
+      ) : (
+        <MiddleTruncate text={text} title={false} className={cn("max-w-full", textClassName)} />
+      )}
     </Component>
   );
 }

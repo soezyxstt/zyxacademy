@@ -10,6 +10,7 @@ import { signOut, useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import { withAuthLocale } from "@/lib/i18n/auth-locale-url";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 type NavProfileOrSignInProps = {
   variant?: "toolbar" | "sheet" | "marketing";
@@ -99,7 +100,7 @@ export function NavProfileOrSignIn({
                 </span>
               )}
               {!marketing && <span className={cn("min-w-0 flex-1 overflow-hidden text-body-sm font-medium", !sheet && "hidden xl:block")}>
-                <span className="block truncate">{label}</span>
+                <MiddleTruncate text={label} className="w-full" />
                 {sheet && email && <span className="block truncate text-body-xs font-normal text-muted-foreground">{email}</span>}
               </span>}
             </Button>

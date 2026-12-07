@@ -47,6 +47,20 @@ import { AdminSectionTitle } from "@/components/admin/section-title";
 import { MathText } from "@/components/course/math-text";
 import { useSpreadsheetExport } from "@/components/admin/spreadsheet-export";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { normalizeMathInText } from "@/lib/math/math-normalizer";
+import { splitScientificText } from "@/lib/math/text-segments";
+
+// MiddleTruncate only handles plain strings, so labels that MathText
+// would render (delimited or normalized math, code, markdown, images)
+// keep the MathText path with end ellipsis instead of breaking formulas.
+function canUseMiddleTruncate(value: string): boolean {
+  if (value.includes("![") || /[*`]|https?:\/\/|\[[^\]]*\]\([^)]*\)/.test(value)) return false;
+  return (
+    splitScientificText(value).every((segment) => segment.type === "text") &&
+    splitScientificText(normalizeMathInText(value)).every((segment) => segment.type === "text")
+  );
+}
 
 interface NativeFormDetails {
   id: string;
@@ -119,9 +133,13 @@ function SimpleSvgPieChart({
         {slices.map((slice, i) => (
           <div key={i} className="flex items-center gap-2.5">
             <span className="size-3 rounded-xs shrink-0" style={{ backgroundColor: slice.color }} />
-            <span className="font-medium text-foreground truncate max-w-48">
-              <MathText as="span">{slice.label}</MathText>
-            </span>
+            {canUseMiddleTruncate(slice.label) ? (
+              <MiddleTruncate text={slice.label} className="font-medium text-foreground max-w-48" />
+            ) : (
+              <span className="font-medium text-foreground truncate max-w-48">
+                <MathText as="span">{slice.label}</MathText>
+              </span>
+            )}
             <span className="font-bold text-muted-foreground ml-auto whitespace-nowrap">
               {slice.percentageFormatted}
             </span>
@@ -149,9 +167,13 @@ function SimpleHorizontalBarChart({
                 className="size-2.5 rounded-xs shrink-0"
                 style={{ backgroundColor: item.color }}
               />
-              <span className="font-medium text-foreground truncate" title={item.label}>
-                <MathText as="span">{item.label}</MathText>
-              </span>
+              {canUseMiddleTruncate(item.label) ? (
+                <MiddleTruncate text={item.label} className="font-medium text-foreground" />
+              ) : (
+                <span className="font-medium text-foreground truncate" title={item.label}>
+                  <MathText as="span">{item.label}</MathText>
+                </span>
+              )}
             </div>
             <div className="shrink-0 text-body-xs font-semibold text-foreground whitespace-nowrap">
               {item.count}{" "}

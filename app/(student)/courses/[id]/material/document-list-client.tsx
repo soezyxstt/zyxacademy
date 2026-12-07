@@ -30,6 +30,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SearchBar } from "@/components/ui/search-bar";
 import {
@@ -368,7 +369,7 @@ function FilterGroup({
               checked={selected.has(option.value)}
               onCheckedChange={() => onToggle(option.value)}
             />
-            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            <MiddleTruncate className="min-w-0 flex-1" text={option.label} />
             {typeof option.count === "number" ? (
               <span className="text-body-xs text-muted-foreground">{option.count}</span>
             ) : null}
@@ -994,12 +995,13 @@ export function DocumentListClient({
                     </div>
                   )}
                   </div>
-                  <p
-                    className="mt-1 line-clamp-3 break-words text-body-sm font-medium leading-tight text-foreground group-hover:text-primary"
+                  <MiddleTruncate
+                    as="p"
+                    text={cleanTitle}
+                    lines={3}
                     title={material.title}
-                  >
-                    {cleanTitle}
-                  </p>
+                    className="mt-1 break-words text-body-sm font-medium leading-tight text-foreground group-hover:text-primary"
+                  />
                 </div>
 
                 {/* Body (Preview or Placeholder) */}

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Check, ChevronDown, Search, GraduationCap } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 
@@ -62,7 +63,7 @@ export function CourseCombobox({
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <GraduationCap className="size-3.5 text-muted-foreground shrink-0" />
-            <span className="truncate">{selectedTitle}</span>
+            <MiddleTruncate text={selectedTitle} className="min-w-0 flex-1" />
           </div>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </button>
@@ -101,7 +102,7 @@ export function CourseCombobox({
                   : "hover:bg-muted text-foreground"
               )}
             >
-              <span className="truncate">{effectiveAllLabel}</span>
+              <MiddleTruncate text={effectiveAllLabel} className="min-w-0 flex-1" />
               {(value === "all" || !value) && (
                 <Check className="size-3.5 text-brand-primary shrink-0 ml-2" />
               )}
@@ -127,7 +128,7 @@ export function CourseCombobox({
                     : "hover:bg-muted text-foreground"
                 )}
               >
-                <span className="truncate">{c.title}</span>
+                <MiddleTruncate text={c.title} className="min-w-0 flex-1" />
                 {isSelected && (
                   <Check className="size-3.5 text-brand-primary shrink-0 ml-2" />
                 )}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Layers, ListChecks, BookOpen, ArrowRight, Flame } from "lucide-react";
 import { studentSectionClass } from "@/components/course/course-surfaces";
 import { MathText } from "@/components/course/math-text";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { CourseDailyPlan } from "@/types/course-learning";
 import { getTranslations } from "@/lib/i18n/server";
 
@@ -46,9 +47,7 @@ export async function CourseTodayPlan({ plan }: { plan: CourseDailyPlan }) {
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-brand-primary/10 bg-brand-primary/5 text-brand-primary">
                     <Icon className="size-4 shrink-0" />
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-body-sm font-medium text-foreground group-hover:text-brand-primary">
-                    {item.label}
-                  </span>
+                  <MiddleTruncate text={item.label} className="min-w-0 flex-1 text-body-sm font-medium text-foreground group-hover:text-brand-primary" />
                   <span className="shrink-0 text-body-xs text-muted-foreground">{item.meta}</span>
                   <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-brand-primary" />
                 </Link>

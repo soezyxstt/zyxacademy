@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { ArrowRight, BookOpen, Check, ChevronDown, Eye, FileArchive } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FormattedDate } from "@/components/ui/formatted-date";
@@ -106,11 +107,10 @@ export function WorkflowStepBar({ steps, currentStep }: { steps: WorkflowStep[];
             >
               {complete ? <Check className="size-3" aria-hidden /> : step.number}
             </span>
-            <span className="min-w-0 flex-1 truncate">
-              <span className={cn("block truncate text-body-xs font-semibold", active ? "text-foreground" : "text-muted-foreground")}>
-                {step.title}
-              </span>
-            </span>
+            <MiddleTruncate
+              text={step.title}
+              className={cn("min-w-0 flex-1 text-body-xs font-semibold", active ? "text-foreground" : "text-muted-foreground")}
+            />
           </li>
         );
       })}
@@ -198,9 +198,11 @@ export function MaterialArtifactCard({
             </Badge>
           )}
         </div>
-        <h3 className="truncate font-heading text-body-base font-semibold text-foreground">
-          {cardTitle}
-        </h3>
+        <MiddleTruncate
+          as="h3"
+          text={cardTitle}
+          className="font-heading text-body-base font-semibold text-foreground"
+        />
         {showCourse && courseLabel && cardTitle !== courseLabel && (
           <p className="text-body-xs font-medium text-muted-foreground">
             {courseLabel}

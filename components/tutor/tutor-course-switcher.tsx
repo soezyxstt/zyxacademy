@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
 import { hapticMedium } from "@/lib/native/haptics";
 import { SidebarTooltip } from "@/components/sidebar-shell";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 export interface AssignedTutorCourse {
   courseId: string;
@@ -90,10 +91,8 @@ export function TutorCourseSwitcher({
           <BookOpen className="size-4" />
         </div>
         <div className="min-w-0 flex-1 text-left">
-          <p className="truncate text-body-sm font-semibold text-foreground">
-            {currentCourse.title}
-          </p>
-          {currentCourse.code && <p className="truncate text-body-xs text-muted-foreground">{currentCourse.code}</p>}
+          <MiddleTruncate as="p" text={currentCourse.title} className="text-body-sm font-semibold text-foreground" />
+          {currentCourse.code && <MiddleTruncate as="p" text={currentCourse.code} className="text-body-xs text-muted-foreground" />}
         </div>
       </Link>
     );
@@ -131,10 +130,8 @@ export function TutorCourseSwitcher({
         <BookOpen className="size-4" />
       </div>
       <div className="min-w-0 flex-1 text-left">
-        <p className="truncate text-body-sm font-semibold text-foreground">
-          {currentCourse.title}
-        </p>
-        {currentCourse.code && <p className="truncate text-body-xs text-muted-foreground">{currentCourse.code}</p>}
+        <MiddleTruncate as="p" text={currentCourse.title} className="text-body-sm font-semibold text-foreground" />
+        {currentCourse.code && <MiddleTruncate as="p" text={currentCourse.code} className="text-body-xs text-muted-foreground" />}
       </div>
       <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground transition-colors" />
     </button>
@@ -175,9 +172,9 @@ export function TutorCourseSwitcher({
                   )}
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-body-sm font-semibold">{course.title}</p>
+                    <MiddleTruncate as="p" text={course.title} className="text-body-sm font-semibold" />
                     {course.code && (
-                      <p className="truncate text-body-xs text-muted-foreground">{course.code}</p>
+                      <MiddleTruncate as="p" text={course.code} className="text-body-xs text-muted-foreground" />
                     )}
                   </div>
                   {isSelected && <Check className="size-4 shrink-0 text-brand-primary" />}

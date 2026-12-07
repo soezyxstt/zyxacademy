@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { AdminTable } from "@/components/admin/table";
 import { getNotificationHistoryAction, type NotificationHistoryRow } from "../actions";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 
 // ─── Type labels and colors ───────────────────────────────────────────────────
 
@@ -137,7 +138,7 @@ export function NotificationHistoryTable({ history: initialHistory, total, pageS
               >
                 {/* Message */}
                 <div className="min-w-0">
-                  <p className="text-body-sm font-medium text-foreground truncate">{row.title}</p>
+                  <MiddleTruncate as="p" text={row.title} className="text-body-sm font-medium text-foreground" />
                   {row.body ? (
                     <p className="text-body-xs text-muted-foreground truncate mt-0.5">{row.body}</p>
                   ) : null}

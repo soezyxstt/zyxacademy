@@ -8,6 +8,7 @@ import { useTranslations } from "@/lib/i18n/client";
 import { useLocale } from "next-intl";
 import { explainBundleError } from "@/lib/bundle/admin-errors";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1613,9 +1614,7 @@ export function BatchUploadDialog({
                               <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-brand-primary/15 text-brand-primary border border-brand-primary/30 shrink-0">
                                 B{ch.orderIndex}
                               </span>
-                              <span className="font-heading text-body-sm font-bold text-foreground truncate" title={t("documents.batch.chapterWithTitle", { number: ch.orderIndex, title: ch.title })}>
-                                {ch.title}
-                              </span>
+                              <MiddleTruncate text={ch.title} title={t("documents.batch.chapterWithTitle", { number: ch.orderIndex, title: ch.title })} className="font-heading text-body-sm font-bold text-foreground" />
                             </div>
                             <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-muted/60 text-muted-foreground border border-border shrink-0">
                               {chapterDocs.length}
@@ -1787,12 +1786,11 @@ function StagedCard({
           className="shrink-0"
         />
         <GripVertical className="size-3 shrink-0 text-muted-foreground/60 cursor-grab" />
-        <span
-          className="min-w-0 flex-1 truncate font-mono text-body-xs font-semibold text-foreground"
+        <MiddleTruncate
+          text={doc.generatedName}
           title={t("documents.batch.fileNameTitle", { target: doc.generatedName, original: doc.originalName })}
-        >
-          {doc.generatedName}
-        </span>
+          className="min-w-0 flex-1 font-mono text-body-xs font-semibold text-foreground"
+        />
         <span className="shrink-0 font-mono text-[10px] text-muted-foreground font-medium">{formatBytes(doc.size, locale)}</span>
         <Button
           type="button"
@@ -2000,13 +1998,9 @@ function ChapterKanbanCard({
         />
         <GripVertical className="size-3 shrink-0 text-muted-foreground/60 mt-0.5 cursor-grab" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-body-xs font-semibold text-foreground" title={doc.generatedName}>
-            {doc.generatedName}
-          </p>
+          <MiddleTruncate as="p" text={doc.generatedName} className="font-mono text-body-xs font-semibold text-foreground" />
           {doc.title && (
-            <p className="truncate text-[10px] text-muted-foreground" title={doc.title}>
-              {doc.title}
-            </p>
+            <MiddleTruncate as="p" text={doc.title} className="text-[10px] text-muted-foreground" />
           )}
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
             <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold border capitalize ${catTheme.badgeBg}`}>
@@ -2261,9 +2255,7 @@ function ChapterTableView({
                   />
                 </td>
                 <td className="px-3.5 py-2.5 max-w-[260px]">
-                  <p className="truncate font-mono text-body-xs font-semibold text-foreground" title={doc.generatedName}>
-                    {doc.generatedName}
-                  </p>
+                  <MiddleTruncate as="p" text={doc.generatedName} className="font-mono text-body-xs font-semibold text-foreground" />
                   <p className="truncate text-[10px] text-muted-foreground mt-0.5" title={t("documents.batch.fileNameTitle", { target: doc.title, original: doc.originalName })}>
                     {doc.title ? `${doc.title} (${doc.originalName})` : doc.originalName}
                   </p>

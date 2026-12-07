@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { DropdownMenu, HoverCard } from "radix-ui";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
 import { useCommandMenu } from "@/components/command-menu";
@@ -116,7 +117,7 @@ export function NavItem({
     <>
       <Icon className={cn("shrink-0", isChild ? "size-3.5" : "size-4")} />
       {!collapsed && (
-        <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">{label}</span>
+        <MiddleTruncate text={label} className="whitespace-nowrap flex-1 text-left min-w-0" />
       )}
       {!collapsed && (
         <div className="flex items-center gap-1 shrink-0">
@@ -281,7 +282,7 @@ export function NavCollapsible({
       <Icon className="size-4 shrink-0" />
       {!collapsed && (
         <>
-          <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">{label}</span>
+          <MiddleTruncate text={label} className="whitespace-nowrap flex-1 text-left min-w-0" />
           {trailing}
           <ChevronDown
             className={cn(
@@ -337,7 +338,7 @@ export function NavCollapsible({
                   <Icon className="size-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-body-sm font-semibold text-foreground truncate">{label}</p>
+                  <MiddleTruncate as="p" text={label} className="text-body-sm font-semibold text-foreground" />
                 </div>
               </div>
               <div className="flex flex-col gap-0.5 max-h-80 overflow-y-auto ds-scrollbar">
@@ -363,7 +364,7 @@ export function NavCollapsible({
                   <Icon className="size-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-body-sm font-semibold text-foreground truncate">{label}</p>
+                  <MiddleTruncate as="p" text={label} className="text-body-sm font-semibold text-foreground" />
                   <p className="text-body-xs text-muted-foreground">{navCopy("moduleCategory")}</p>
                 </div>
               </div>
@@ -379,7 +380,7 @@ export function NavCollapsible({
                         className="flex items-center gap-2 text-body-xs text-foreground/80 px-1.5 py-1 rounded-md bg-muted/40"
                       >
                         <span className="size-1.5 rounded-full bg-brand-primary/70 shrink-0" />
-                        <span className="truncate">{item}</span>
+                        <MiddleTruncate text={item} />
                       </div>
                     ))}
                   </div>
@@ -420,9 +421,11 @@ export function NavGroup({
   }
   return (
     <div className="flex items-center justify-between gap-1 px-2.5 pt-3 pb-1">
-      <p className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans truncate">
-        {label}
-      </p>
+      <MiddleTruncate
+        as="p"
+        text={label}
+        className="text-body-2xs font-semibold tracking-wider text-muted-foreground/80 uppercase font-sans"
+      />
       {trailing}
     </div>
   );
@@ -450,7 +453,7 @@ export function SidebarBackLink({
         )}
       >
         <ArrowLeft className={cn("shrink-0", collapsed ? "size-4" : "size-3.5")} />
-        {!collapsed && <span className="truncate">{label}</span>}
+        {!collapsed && <MiddleTruncate text={label} />}
       </Link>
     </SidebarTooltip>
   );

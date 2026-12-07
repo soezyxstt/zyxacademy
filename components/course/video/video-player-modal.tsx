@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { toast } from "@/components/ui/toast";
 import { useDialogHistory } from "@/hooks/use-dialog-history";
 import {
@@ -334,7 +335,7 @@ export function VideoPlayerModal({
             <div className="flex items-center justify-between rounded-lg border border-border/40 bg-muted/20 px-3 py-1.5 text-body-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-muted-foreground shrink-0 font-medium">{t("courseVideos.upNext")}</span>
-                <span className="font-semibold text-foreground truncate">{nextVideo.title}</span>
+                <MiddleTruncate text={nextVideo.title} className="font-semibold text-foreground" />
               </div>
               <Button
                 type="button"
@@ -386,9 +387,7 @@ export function VideoPlayerModal({
                       </span>
                     </div>
                     {playlist?.title && (
-                      <p className="truncate text-body-xs text-muted-foreground">
-                        {playlist.title}
-                      </p>
+                      <MiddleTruncate as="p" text={playlist.title} className="text-body-xs text-muted-foreground" />
                     )}
                   </div>
                 </div>
@@ -496,21 +495,20 @@ export function VideoPlayerModal({
                             #{idx + 1}
                           </span>
                           {item.chapterTitle && (
-                            <span className="truncate text-body-2xs text-muted-foreground">
-                              {item.chapterTitle}
-                            </span>
+                            <MiddleTruncate text={item.chapterTitle} className="text-body-2xs text-muted-foreground" />
                           )}
                         </div>
-                        <p
+                        <MiddleTruncate
+                          as="p"
+                          text={item.title}
+                          lines={2}
                           className={cn(
-                            "line-clamp-2 font-heading text-body-xs font-semibold leading-snug",
+                            "font-heading text-body-xs font-semibold leading-snug",
                             isActive
                               ? "text-brand-primary"
                               : "text-foreground group-hover:text-brand-primary"
                           )}
-                        >
-                          {item.title}
-                        </p>
+                        />
                       </div>
                     </button>
                   );

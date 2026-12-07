@@ -11,6 +11,7 @@ import { getAppLocale, getTranslations } from "@/lib/i18n/server";
 import { LocalizedPublicLink } from "@/components/localized-public-link";
 import { LocalizedAuthLink } from "@/components/localized-auth-link";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { buildBlogPostingJsonLd, buildBreadcrumbJsonLd, serializeJsonLd } from "@/lib/seo-jsonld";
 import { storage } from "@/lib/storage";
 
@@ -214,9 +215,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
                     className="group flex gap-4 py-3 hover:text-brand-primary transition-colors items-center justify-between"
                   >
                     <div className="space-y-1 min-w-0 flex-1">
-                      <h4 className="text-body-sm font-semibold text-foreground group-hover:text-brand-primary transition-colors line-clamp-2 leading-snug">
-                        {other.title}
-                      </h4>
+                      <MiddleTruncate as="h4" text={other.title} lines={2} className="text-body-sm font-semibold text-foreground group-hover:text-brand-primary transition-colors leading-snug" />
                       <div className="flex items-center gap-2 text-body-xs text-muted-foreground">
                         {other.publishedAt && (
                           <span>

@@ -27,6 +27,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useTranslations } from "@/lib/i18n/client";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
+import { normalizeMathInText } from "@/lib/math/math-normalizer";
+import { splitScientificText } from "@/lib/math/text-segments";
+
+// MiddleTruncate only handles plain strings, so summaries that MathText
+// would render (delimited or normalized math, code, markdown, images)
+// keep the MathText path with end ellipsis instead of breaking formulas.
+function canUseMiddleTruncate(value: string): boolean {
+  if (value.includes("![") || /[*`]|https?:\/\/|\[[^\]]*\]\([^)]*\)/.test(value)) return false;
+  return (
+    splitScientificText(value).every((segment) => segment.type === "text") &&
+    splitScientificText(normalizeMathInText(value)).every((segment) => segment.type === "text")
+  );
+}
 
 // Demos
 import { DEMO_TEMPLATES } from "@/packages/native-parity/operations/evaluation-ast-templates";
@@ -325,6 +339,7 @@ export function ASTInspectorClient() {
                       const isCanonical = ![
                         "p", "h", "list", "blockquote", "table", "code", "hr"
                       ].includes(block.type);
+                      const summary = getBlockSummary(block);
 
                       return (
                         <div
@@ -335,7 +350,7 @@ export function ASTInspectorClient() {
                             onClick={() => toggleBlock(block.id)}
                             className="flex items-center justify-between px-4 py-3 hover:bg-muted/30 cursor-pointer select-none"
                           >
-                            <div className="flex items-center gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
                               <span className="font-mono text-body-xs text-muted-foreground w-8">
                                 [{block.globalOrderIndex}]
                               </span>
@@ -347,11 +362,15 @@ export function ASTInspectorClient() {
                               )}>
                                 {block.type}
                               </span>
-                              <span className="text-body-sm font-semibold text-foreground truncate max-w-md">
-                                <MathText as="span">{getBlockSummary(block)}</MathText>
-                              </span>
+                              {canUseMiddleTruncate(summary) ? (
+                                <MiddleTruncate text={summary} className="text-body-sm font-semibold text-foreground max-w-md" />
+                              ) : (
+                                <span className="text-body-sm font-semibold text-foreground truncate max-w-md">
+                                  <MathText as="span">{summary}</MathText>
+                                </span>
+                              )}
                             </div>
-                            <span className="text-body-xs text-muted-foreground">
+                            <span className="shrink-0 text-body-xs text-muted-foreground">
                               {isExpanded ? t("astInspectorUI.hide") : t("astInspectorUI.showJson")}
                             </span>
                           </div>

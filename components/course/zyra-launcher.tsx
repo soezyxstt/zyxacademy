@@ -6,6 +6,7 @@ import { ZyraCosmeticAvatar } from "@/components/gamification/zyra-cosmetic-avat
 import { MobileTopNavActionButton } from "@/components/navigation/mobile-top-navbar";
 import { SidebarTooltip } from "@/components/sidebar-shell";
 import { Button } from "@/components/ui/button";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import {
   Tooltip,
   TooltipContent,
@@ -110,7 +111,7 @@ export function ZyraLauncher({ variant, collapsed }: ZyraLauncherProps) {
           )}
         >
           {avatar}
-          {!collapsed && <span className="truncate">{label}</span>}
+          {!collapsed && <MiddleTruncate text={label} />}
           {!collapsed && isDrawerOpen && <span aria-hidden="true" className="ml-auto size-2 rounded-full bg-primary" />}
         </Button>
       </SidebarTooltip>
