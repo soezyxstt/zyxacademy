@@ -63,11 +63,11 @@ export function QuietHoursSettings() {
      <Switch id={id+"-enabled"} checked={settings.enabled} disabled={pending} onCheckedChange={enabled => setSettings(v => v && ({...v,enabled}))}/>
     </div>
     {settings.enabled && <div className="space-y-3">
-     <div className="grid grid-cols-2 gap-3">
+     <div className="grid max-w-md grid-cols-2 gap-3">
       <label className="text-body-xs font-medium space-y-1">{t("from")}<Input type="time" value={timeText(settings.startMinute)} disabled={pending} onChange={e => {const startMinute=fromTime(e.target.value);if(Number.isFinite(startMinute)) setSettings(v => v && ({...v,startMinute}));}}/></label>
       <label className="text-body-xs font-medium space-y-1">{t("until")}<Input type="time" value={timeText(settings.endMinute)} disabled={pending} onChange={e => {const endMinute=fromTime(e.target.value);if(Number.isFinite(endMinute)) setSettings(v => v && ({...v,endMinute}));}}/></label>
      </div>
-     <label className="block text-body-xs font-medium space-y-1">{t("timeZone")}<select className="w-full rounded-md border border-input bg-background p-2 text-body-sm" value={settings.timeZone} disabled={pending} onChange={e => setSettings(v => v && ({...v,timeZone:e.target.value}))}>{zones.map(zone => <option key={zone} value={zone}>{zone.replaceAll("_"," ")}</option>)}</select></label>
+     <label className="block max-w-md text-body-xs font-medium space-y-1">{t("timeZone")}<select className="w-full rounded-md border border-input bg-background p-2 text-body-sm" value={settings.timeZone} disabled={pending} onChange={e => setSettings(v => v && ({...v,timeZone:e.target.value}))}>{zones.map(zone => <option key={zone} value={zone}>{zone.replaceAll("_"," ")}</option>)}</select></label>
      {!valid && <p role="alert" className="text-body-xs text-destructive">{t("differentTimes")}</p>}
      <p className="text-body-xs text-muted-foreground">{t("exceptions")}</p>
      {settings.startMinute > settings.endMinute && <p className="text-body-xs text-muted-foreground">{t("nextMorning")}</p>}
