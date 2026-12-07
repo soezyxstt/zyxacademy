@@ -476,12 +476,16 @@ jobs:
           fi
           pinned_image="${image_repo}@${digest}"
 
-          secret_version="$(gcloud --quiet --project "$GCP_PROJECT" secrets versions list "$ORIGIN_TOKEN_SECRET" \
-            --filter='state=ENABLED' --sort-by='~createTime' --limit=1 --format='value(name)' | awk -F/ '{print $NF}')"
-          if ! [[ "$secret_version" =~ ^[1-9][0-9]*$ ]]; then
-            echo "Could not resolve enabled numeric version for $ORIGIN_TOKEN_SECRET." >&2
-            exit 1
-          fi
+          read -r origin_secret_name secret_version < <(gcloud --quiet --project "$GCP_PROJECT" run services describe zyx-academy-staging-web \
+            --region "$GCP_REGION" --format=json | python3 -c '
+          import json, re, sys
+          rows = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+          ref = next((r.get("valueFrom", {}).get("secretKeyRef", {}) for r in rows if r.get("name") == "CLOUD_RUN_ORIGIN_TOKEN"), {})
+          name, key = ref.get("name", ""), ref.get("key", "")
+          if not re.fullmatch(r"zyx-staging-web-[a-z0-9-]+", name) or not re.fullmatch(r"[1-9][0-9]*", key):
+              raise SystemExit("Could not resolve pinned CLOUD_RUN_ORIGIN_TOKEN secret ref from zyx-academy-staging-web.")
+          print(name, key)
+          ')
 
           env_vars="ZYX_ENVIRONMENT=${ZYX_ENVIRONMENT},NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL},NEXT_PUBLIC_LMS_URL=${NEXT_PUBLIC_LMS_URL},NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL},NEXT_PUBLIC_RELEASE_CHANNEL=${NEXT_PUBLIC_RELEASE_CHANNEL},NEXT_PUBLIC_STAGING_MEDIA_ORIGIN=${NEXT_PUBLIC_STAGING_MEDIA_ORIGIN}"
 
@@ -491,7 +495,7 @@ jobs:
             --image "$pinned_image"
             --service-account "$RUNTIME_SERVICE_ACCOUNT"
             --set-env-vars "$env_vars"
-            --set-secrets "CLOUD_RUN_ORIGIN_TOKEN=${ORIGIN_TOKEN_SECRET}:${secret_version}"
+            --set-secrets "CLOUD_RUN_ORIGIN_TOKEN=${origin_secret_name}:${secret_version}"
             --tag "$traffic_tag"
             --revision-suffix "$revision_suffix"
             --labels "zyx-source-sha=${GITHUB_SHA},environment=staging,surface=marketing"
@@ -529,7 +533,7 @@ jobs:
           print(matches[0])
           ' "$traffic_tag" "$revision")"
 
-          origin_token="$(gcloud --quiet --project "$GCP_PROJECT" secrets versions access "$secret_version" --secret "$ORIGIN_TOKEN_SECRET")"
+          origin_token="$(gcloud --quiet --project "$GCP_PROJECT" secrets versions access "$secret_version" --secret "$origin_secret_name")"
           unauth="$(curl --silent --output /dev/null --write-out '%{http_code}' "$smoke_url/")"
           if [[ "$unauth" != 403 ]]; then
             echo "Remote smoke failed: expected 403 without token, got $unauth." >&2
@@ -592,9 +596,17 @@ jobs:
 
           service_url="$(gcloud --quiet --project "$GCP_PROJECT" run services describe "$CLOUD_RUN_SERVICE" \
             --region "$GCP_REGION" --format='value(status.url)')"
-          secret_version="$(gcloud --quiet --project "$GCP_PROJECT" secrets versions list "$ORIGIN_TOKEN_SECRET" \
-            --filter='state=ENABLED' --sort-by='~createTime' --limit=1 --format='value(name)' | awk -F/ '{print $NF}')"
-          origin_token="$(gcloud --quiet --project "$GCP_PROJECT" secrets versions access "$secret_version" --secret "$ORIGIN_TOKEN_SECRET")"
+          read -r origin_secret_name secret_version < <(gcloud --quiet --project "$GCP_PROJECT" run services describe zyx-academy-staging-web \
+            --region "$GCP_REGION" --format=json | python3 -c '
+          import json, re, sys
+          rows = json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env", [])
+          ref = next((r.get("valueFrom", {}).get("secretKeyRef", {}) for r in rows if r.get("name") == "CLOUD_RUN_ORIGIN_TOKEN"), {})
+          name, key = ref.get("name", ""), ref.get("key", "")
+          if not re.fullmatch(r"zyx-staging-web-[a-z0-9-]+", name) or not re.fullmatch(r"[1-9][0-9]*", key):
+              raise SystemExit("Could not resolve pinned CLOUD_RUN_ORIGIN_TOKEN secret ref from zyx-academy-staging-web.")
+          print(name, key)
+          ')
+          origin_token="$(gcloud --quiet --project "$GCP_PROJECT" secrets versions access "$secret_version" --secret "$origin_secret_name")"
           live_status="$(curl --silent --output /dev/null --write-out '%{http_code}' -H "X-Zyx-Origin-Token: $origin_token" "$service_url/")"
           if [[ "$live_status" != 200 ]]; then
             echo "Post-switch smoke failed with HTTP $live_status." >&2
