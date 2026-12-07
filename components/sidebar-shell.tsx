@@ -819,8 +819,16 @@ export function SidebarShell({
 
   useEffect(() => {
     if (!mounted) return;
-    const frame = requestAnimationFrame(() => setIsReady(true));
-    return () => cancelAnimationFrame(frame);
+    let innerFrame = 0;
+    const outerFrame = requestAnimationFrame(() => {
+      innerFrame = requestAnimationFrame(() => {
+        setIsReady(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outerFrame);
+      cancelAnimationFrame(innerFrame);
+    };
   }, [mounted]);
 
   useEffect(() => {

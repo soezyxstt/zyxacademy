@@ -375,6 +375,7 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
     const isExpandedRef = React.useRef(isExpanded);
     const rawExpandedRef = React.useRef(rawExpanded);
     const queryLengthRef = React.useRef(query.length);
+    const isExpandedControlledRef = React.useRef(isExpandedControlled);
     const lastCollapsedReservedRef = React.useRef<number | null>(null);
     const remeasureSpaceRef = React.useRef<(() => void) | null>(null);
 
@@ -395,8 +396,17 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
       isExpandedRef.current = isExpanded;
       rawExpandedRef.current = rawExpanded;
       queryLengthRef.current = query.length;
+      isExpandedControlledRef.current = isExpandedControlled;
       setExpandedStateRef.current = setExpandedState;
-    }, [hasAmpleSpace, canCollapse, isExpanded, rawExpanded, query.length, setExpandedState]);
+    }, [
+      hasAmpleSpace,
+      canCollapse,
+      isExpanded,
+      rawExpanded,
+      query.length,
+      isExpandedControlled,
+      setExpandedState,
+    ]);
 
     // Combine forwarded ref and local ref
     React.useImperativeHandle(ref, () => inputRef.current as HTMLInputElement);
@@ -581,7 +591,9 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
           if (walkPathChanged) {
             mutationObserver?.disconnect();
             mutationObserver = new MutationObserver(() => {
-              lastCollapsedReservedRef.current = 0;
+              if (!isExpandedRef.current) {
+                lastCollapsedReservedRef.current = 0;
+              }
               measure();
             });
             for (const target of measured.walkPath) {
@@ -618,7 +630,12 @@ export const SearchBar = React.forwardRef<HTMLInputElement, SearchBarProps>(
         if (nextHasAmpleSpace !== previousHasAmpleSpace) {
           hasAmpleSpaceRef.current = nextHasAmpleSpace;
           setHasAmpleSpace(nextHasAmpleSpace);
-          if (nextHasAmpleSpace && rawExpandedRef.current && queryLengthRef.current === 0) {
+          if (
+            nextHasAmpleSpace &&
+            rawExpandedRef.current &&
+            queryLengthRef.current === 0 &&
+            !isExpandedControlledRef.current
+          ) {
             setExpandedStateRef.current(false);
           }
         }

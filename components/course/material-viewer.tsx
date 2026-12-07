@@ -381,6 +381,37 @@ function MaterialViewerContent({
   const searchParams = useSearchParams();
   const articleScrollRef = useRef<HTMLDivElement>(null);
   const initialScrolledRef = useRef(false);
+  const pendingInitialSectionScrollRef = useRef(false);
+  const initialScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const initialScrollSettleFrameRef = useRef<number | null>(null);
+
+  // Reset the initial deep link scroll when the material changes, and clear
+  // its pending timer on unmount. Keeping the timer in a ref, instead of an
+  // effect cleanup tied to the section param, stops self-written URL updates
+  // from cancelling the scheduled scroll before it runs.
+  useEffect(() => {
+    initialScrolledRef.current = false;
+    pendingInitialSectionScrollRef.current = false;
+    if (initialScrollTimerRef.current) {
+      clearTimeout(initialScrollTimerRef.current);
+      initialScrollTimerRef.current = null;
+    }
+    if (initialScrollSettleFrameRef.current != null) {
+      cancelAnimationFrame(initialScrollSettleFrameRef.current);
+      initialScrollSettleFrameRef.current = null;
+    }
+    return () => {
+      if (initialScrollTimerRef.current) {
+        clearTimeout(initialScrollTimerRef.current);
+        initialScrollTimerRef.current = null;
+      }
+      if (initialScrollSettleFrameRef.current != null) {
+        cancelAnimationFrame(initialScrollSettleFrameRef.current);
+        initialScrollSettleFrameRef.current = null;
+      }
+      pendingInitialSectionScrollRef.current = false;
+    };
+  }, [material.id]);
   const { chapterTitle, sections: articleSections } = useMemo(() => {
     return parseArticleSections(material.body || "", material.title);
   }, [material.body, material.title]);
@@ -619,6 +650,10 @@ function MaterialViewerContent({
     if (!sections.length) return;
     let frame = 0;
     const update = () => {
+      // The initial deep link scroll owns the reading position until it has
+      // run. Answering from the mount-time position at the top would rewrite
+      // the section param and cancel that scroll.
+      if (pendingInitialSectionScrollRef.current) return;
       let current = sections[0];
       const edge = container.getBoundingClientRect().top + 32;
       for (const section of sections) {
@@ -647,7 +682,11 @@ function MaterialViewerContent({
     };
   }, [articleSections, material.kind, setActiveSectionIdx, syncSectionUrl]);
 
-  // Scroll to target section once on initial load if ?section= query param is present
+  // Scroll to target section once on initial load if ?section= query param is present.
+  // The pending flag blocks the scroll observer above until this scroll has
+  // run, and the timer lives in a ref cleared only on unmount or material
+  // change (see the reset effect near the top), so a self-written section
+  // param update cannot cancel it through effect cleanup.
   useEffect(() => {
     if (initialScrolledRef.current) return;
     if (material.kind !== "article" || articleSections.length === 0) return;
@@ -657,8 +696,20 @@ function MaterialViewerContent({
       activeSectionIdxRef.current = targetIdx;
       setActiveSectionIdx(targetIdx);
       syncSectionUrl(targetIdx);
-      const timer = setTimeout(() => scrollToArticleSection(targetIdx), 80);
-      return () => clearTimeout(timer);
+      if (targetIdx > 0) pendingInitialSectionScrollRef.current = true;
+      if (initialScrollTimerRef.current) clearTimeout(initialScrollTimerRef.current);
+      initialScrollTimerRef.current = setTimeout(() => {
+        initialScrollTimerRef.current = null;
+        scrollToArticleSection(targetIdx);
+        if (targetIdx > 0) {
+          initialScrollSettleFrameRef.current = window.requestAnimationFrame(() => {
+            initialScrollSettleFrameRef.current = window.requestAnimationFrame(() => {
+              initialScrollSettleFrameRef.current = null;
+              pendingInitialSectionScrollRef.current = false;
+            });
+          });
+        }
+      }, 80);
     }
   }, [articleSections.length, material.kind, requestedSectionParam, scrollToArticleSection, setActiveSectionIdx, syncSectionUrl]);
 
