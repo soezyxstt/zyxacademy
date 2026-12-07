@@ -207,6 +207,84 @@ test("passes client cancellation and starts forwarding SSE before it completes",
   await assert.rejects(reader.read(), { name: "AbortError" });
 });
 
+test("proxied HTTPS responses emit HSTS for staging and production LMS and marketing", async t => {
+  setup(t, async () => new Response("ok", { headers: { "Cache-Control": "no-store" } }));
+  const ctx = { waitUntil() {} };
+  const stagingMarketing = {
+    ...env,
+    ZYX_ENVIRONMENT: "staging",
+    PUBLIC_ORIGIN: "https://staging.zyxacademy.com",
+    CLOUD_RUN_ORIGIN: "https://zyx-academy-staging-marketing-123.asia-southeast3.run.app",
+  };
+  const productionLms = {
+    ...env,
+    ZYX_ENVIRONMENT: "production",
+    PUBLIC_ORIGIN: "https://app.zyxacademy.com",
+    CLOUD_RUN_ORIGIN: "https://zyx-academy-production-web-123.asia-southeast3.run.app",
+  };
+  const productionMarketing = {
+    ...env,
+    ZYX_ENVIRONMENT: "production",
+    PUBLIC_ORIGIN: "https://www.zyxacademy.com",
+    CLOUD_RUN_ORIGIN: "https://zyx-academy-production-marketing-123.asia-southeast3.run.app",
+  };
+  const cases = [
+    [env, publicUrl + "/"],
+    [{ ...env, ZYX_ENVIRONMENT: "staging", PUBLIC_ORIGIN: "https://app-staging.zyxacademy.com" }, "https://app-staging.zyxacademy.com/"],
+    [stagingMarketing, "https://staging.zyxacademy.com/"],
+    [productionLms, "https://app.zyxacademy.com/"],
+    [productionMarketing, "https://www.zyxacademy.com/"],
+  ];
+  for (const [settings, url] of cases) {
+    const response = await worker.fetch(new Request(url), settings, ctx);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+  }
+});
+
+test("HTTP to HTTPS redirects and edge failures do not emit HSTS", async t => {
+  const notCalled = t.mock.fn(async () => assert.fail("unexpected origin request"));
+  const proxy = setup(t, notCalled);
+  const redirect = await proxy.request(new Request(publicUrl.replace("https:", "http:")));
+  assert.equal(redirect.status, 308);
+  assert.equal(redirect.headers.get("Location"), publicUrl + "/");
+  assert.equal(redirect.headers.get("Strict-Transport-Security"), null);
+  const failure503 = await proxy.request(new Request(publicUrl), { ...env, CLOUD_RUN_ORIGIN: "https://other.run.app" });
+  assert.equal(failure503.status, 503);
+  assert.equal(failure503.headers.get("Strict-Transport-Security"), null);
+  const failure421 = await proxy.request(new Request("https://fake.example/"));
+  assert.equal(failure421.status, 421);
+  assert.equal(failure421.headers.get("Strict-Transport-Security"), null);
+  assert.equal(notCalled.mock.callCount(), 0);
+});
+
+test("upstream http Cloud Run redirects rewrite strictly to https", async t => {
+  setup(t, async (url) => {
+    const target = new URL(url);
+    target.protocol = "http:";
+    target.pathname = "/sign-in";
+    target.search = "?q=1";
+    return Response.redirect(target.href, 302);
+  });
+  const ctx = { waitUntil() {} };
+  const productionMarketing = {
+    ...env,
+    ZYX_ENVIRONMENT: "production",
+    PUBLIC_ORIGIN: "https://www.zyxacademy.com",
+    CLOUD_RUN_ORIGIN: "https://zyx-academy-production-marketing-123.asia-southeast3.run.app",
+  };
+  const cases = [
+    [env, publicUrl + "/", publicUrl + "/sign-in?q=1"],
+    [productionMarketing, "https://www.zyxacademy.com/", "https://www.zyxacademy.com/sign-in?q=1"],
+  ];
+  for (const [settings, url, expected] of cases) {
+    const response = await worker.fetch(new Request(url), settings, ctx);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("Location"), expected);
+    assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000; includeSubDomains");
+  }
+});
+
 test("rejects bad origin configuration, hosts and unsupported methods", async t => {
   const notCalled = t.mock.fn(async () => assert.fail("unexpected origin request"));
   const proxy = setup(t, notCalled);

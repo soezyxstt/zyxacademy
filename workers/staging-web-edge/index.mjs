@@ -87,8 +87,9 @@ function responseForClient(response, cacheStatus, requestedOrigin, cloudOrigin) 
     try {
       if (/^(?:[a-z]+:)?\/\//i.test(location)) {
         const redirect = new URL(location, cloudOrigin);
-        if (redirect.origin === cloudOrigin.origin && !redirect.username && !redirect.password) {
-          redirect.protocol = requestedOrigin.protocol;
+        if ((redirect.protocol === "http:" || redirect.protocol === "https:") &&
+            redirect.host === cloudOrigin.host && !redirect.username && !redirect.password) {
+          redirect.protocol = "https:";
           redirect.host = requestedOrigin.host;
           result.headers.set("Location", redirect.href);
         }
@@ -97,6 +98,7 @@ function responseForClient(response, cacheStatus, requestedOrigin, cloudOrigin) 
       // Preserve application-defined redirects outside the origin rewrite.
     }
   }
+  result.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   result.headers.set("X-Zyx-Edge-Cache", cacheStatus);
   return result;
 }
