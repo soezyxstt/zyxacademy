@@ -97,11 +97,12 @@ class CloudRunStagingTest(unittest.TestCase):
         self.assertEqual({name: environment for name, _, environment in jobs},
                          {'release': 'staging-cloud-run', 'import-secrets': 'staging',
                           'fly-preflight': 'staging', 'fly-cloud-run-readiness': 'staging-cloud-run',
-                          'fly-candidate-secret': 'staging'})
+                          'fly-candidate-secret': 'staging', 'marketing-release': 'staging-cloud-run'})
         for name, condition, _ in jobs:
             for event in ('push', 'pull_request', 'workflow_call', 'workflow_dispatch'):
                 for branch in ('staging', 'main'):
-                    for operation in ('candidate', 'promote', 'rollback', 'import-secrets', 'fly-preflight', 'fly-candidate'):
+                    for operation in ('candidate', 'promote', 'rollback', 'import-secrets', 'fly-preflight', 'fly-candidate',
+                                      'marketing-candidate', 'marketing-promote', 'marketing-rollback'):
                         values = {'github.event_name': event, 'github.repository': 'soezyxstt/zyxacademy',
                                   'github.ref': f'refs/heads/{branch}', 'inputs.operation': operation,
                                   'needs.fly-candidate-secret.result': 'success'}
@@ -114,6 +115,7 @@ class CloudRunStagingTest(unittest.TestCase):
                                 'import-secrets': ('import-secrets',),
                                 'fly-preflight': ('fly-preflight',),
                                 'fly-cloud-run-readiness': ('fly-preflight',),
+                                'marketing-release': ('marketing-candidate', 'marketing-promote', 'marketing-rollback'),
                             }[name]
                             self.assertEqual(eval(expression.replace('&&', 'and').replace('||', 'or'), {'__builtins__': {}}),
                                              event == 'workflow_dispatch' and branch == 'staging' and expected_operation)

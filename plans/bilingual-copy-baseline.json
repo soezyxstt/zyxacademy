@@ -39,6 +39,14 @@
   "app/layout.tsx": {
     "jsx:child window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-ENY8EJ44WD');": 1
   },
+  "apps/marketing/app/about/about-client.tsx": {
+    "jsx:child Adi Haditya Nursyam": 1,
+    "jsx:child LinkedIn": 1,
+    "jsx:child Instagram": 1
+  },
+  "apps/marketing/app/layout.tsx": {
+    "jsx:child window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-ENY8EJ44WD');": 1
+  },
   "apps/mobile-native/app/internal/files.tsx": {
     "jsx:child KiB": 1
   },
