@@ -7,7 +7,7 @@ import { assertV4OperationTarget } from "../../scripts/authoring/v4-operation-ta
 
 const staging = {
   ZYX_ENVIRONMENT: "staging",
-  NEXT_PUBLIC_APP_URL: "https://staging.zyxacademy.com",
+  NEXT_PUBLIC_APP_URL: "https://app-staging.zyxacademy.com",
   DATABASE_URL: "postgresql://synthetic:synthetic@ep-sparkling-lab-azrp3ymj-pooler.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full",
   STORAGE_PROVIDER_MODE: "neon",
   AWS_ENDPOINT_URL_S3: "https://br-gentle-scene-azq0gp91.storage.c-3.ap-southeast-1.aws.neon.tech",
