@@ -364,20 +364,25 @@ def smoke(url, refs):
         except HTTPError as error:
             response = error
         with response:
-            require(response.status == expected, f"Unexpected HTTP status at {path}: {response.status}.")
-            return response.read(2_000_000).decode("utf-8", errors="replace"), response.headers
+            allowed = expected if isinstance(expected, tuple) else (expected,)
+            require(response.status in allowed, f"Unexpected HTTP status at {path}: {response.status}.")
+            return response.read(2_000_000).decode("utf-8", errors="replace"), response.headers, response.status
 
     request("/", 403, {"X-Forwarded-Host": urlsplit(TARGET["origin"]).hostname, "X-Forwarded-Proto": "https"})
     headers = {"X-Zyx-Origin-Token": token}
-    home, _ = request("/", 200, headers)
-    require("<html" in home.lower(), "Cloud Run did not return the application landing page.")
+    home, home_headers, home_status = request("/", (200, 307), headers)
+    if home_status == 307:
+        location = home_headers.get("Location", "")
+        require(location.endswith("/sign-in"), f"Unexpected split LMS root redirect: {location}")
+        home, _, _ = request("/sign-in", 200, headers)
+    require("<html" in home.lower(), "Cloud Run did not return the application entry page.")
     static = re.search(r'["\'](/_next/static/[-a-zA-Z0-9_./]+\.js(?:\?dpl=[-a-zA-Z0-9]+)?)["\']', home)
     require(static, "No standalone static JavaScript chunk found.")
-    _, asset_headers = request(static.group(1), 200, headers, method="HEAD")
+    _, asset_headers, _ = request(static.group(1), 200, headers, method="HEAD")
     require("immutable" in asset_headers.get("Cache-Control", ""), "Static JavaScript cache policy is missing.")
-    session, _ = request("/api/auth/get-session", 200, headers)
+    session, _, _ = request("/api/auth/get-session", 200, headers)
     require(json.loads(session) is None, "Anonymous Better Auth session must be empty.")
-    _, attachment_headers = request("/api/storage/file/zyx-attachments/2099-01-01/cloud-run-smoke.png", 404, headers)
+    _, attachment_headers, _ = request("/api/storage/file/zyx-attachments/2099-01-01/cloud-run-smoke.png", 404, headers)
     require("no-store" in attachment_headers.get("Cache-Control", ""), "Private file denial must not be cached.")
     request("/api/storage/file/courses/cloud-run-smoke/diktats/untitled.pdf", 404, headers)
     request("/cloud-run-smoke-missing-page", 404, headers)
