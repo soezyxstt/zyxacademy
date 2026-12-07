@@ -65,7 +65,7 @@ for (const destination of ["apps/mobile/www", "apps/desktop/dist"]) {
   await mkdir(join(folder, "vendor/fonts"), { recursive: true });
   await writeFile(join(folder, "offline-shell.js"), bundle.contents);
   await writeFile(join(folder, "offline-shell.css"), css);
-  const origin = process.env.ZYX_APP_CHANNEL === "nightly" ? "https://app-staging.zyxacademy.com" : "https://www.zyxacademy.com";
+  const origin = process.env.ZYX_APP_CHANNEL === "nightly" ? "https://app-staging.zyxacademy.com" : "https://app.zyxacademy.com";
   await writeFile(join(folder, "offline-origin.js"), `window.__ZYX_NATIVE_SERVER_ORIGIN__=${JSON.stringify(origin)};\n`);
   for (const font of ["inter-latin.woff2", "lexend-latin.woff2", "inter-OFL.txt", "lexend-OFL.txt"]) {
     await cp(join(root, "tests/visual/fixtures/fonts", font), join(folder, "vendor/fonts", font));

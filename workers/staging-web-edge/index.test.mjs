@@ -19,6 +19,17 @@ test("production routing rejects staging origins and preserves the apex redirect
   const apex = await worker.fetch(new Request("https://zyxacademy.com/course?x=1"), production, ctx);
   assert.equal(apex.status, 308);
   assert.equal(apex.headers.get("Location"), "https://www.zyxacademy.com/course?x=1");
+  const productionMarketing = {
+    ...env,
+    ZYX_ENVIRONMENT: "production",
+    PUBLIC_ORIGIN: "https://www.zyxacademy.com",
+    CLOUD_RUN_ORIGIN: "https://zyx-academy-production-marketing-123.asia-southeast3.run.app",
+  };
+  assert.equal((await worker.fetch(new Request("https://www.zyxacademy.com/"), productionMarketing, ctx)).status, 200);
+  const marketingApex = await worker.fetch(new Request("https://zyxacademy.com/pricing?plan=pro"), productionMarketing, ctx);
+  assert.equal(marketingApex.status, 308);
+  assert.equal(marketingApex.headers.get("Location"), "https://www.zyxacademy.com/pricing?plan=pro");
+  assert.equal((await worker.fetch(new Request("https://www.zyxacademy.com/"), { ...productionMarketing, CLOUD_RUN_ORIGIN: "https://zyx-academy-staging-marketing-123.asia-southeast3.run.app" }, ctx)).status, 503);
   assert.equal((await worker.fetch(new Request("https://www.zyxacademy.com/"), { ...production, CLOUD_RUN_ORIGIN: runUrl }, ctx)).status, 503);
   assert.equal((await worker.fetch(new Request(publicUrl), { ...env, CLOUD_RUN_ORIGIN: production.CLOUD_RUN_ORIGIN }, ctx)).status, 503);
 });

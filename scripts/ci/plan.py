@@ -203,7 +203,10 @@ def plan(changed, head, base=None, force=False):
             result['web'] = True
         if path.startswith(('workers/neon-background/', 'jobs/', 'scripts/neon/')):
             result['worker'] = True
-        if path.startswith('apps/marketing/') or path in {'Dockerfile.cloud-run-marketing', 'Dockerfile.cloud-run-marketing.dockerignore'}:
+        if (path.startswith('apps/marketing/')
+                or path in {'Dockerfile.cloud-run-marketing', 'Dockerfile.cloud-run-marketing.dockerignore',
+                            'workers/staging-web-edge/wrangler.marketing-staging.jsonc',
+                            'workers/staging-web-edge/wrangler.marketing-production.jsonc'}):
             result['marketing'] = True
         if (path in {'Dockerfile.cloud-run', 'Dockerfile.cloud-run-marketing', 'Dockerfile.cloud-run-marketing.dockerignore',
                      '.dockerignore', 'next.config.ts', 'proxy.ts',

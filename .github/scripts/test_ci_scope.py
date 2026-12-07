@@ -38,6 +38,7 @@ class ScopeTest(unittest.TestCase):
             '.github/workflows/deploy-cloud-run-staging.yml',
             '.github/workflows/deploy-cloud-run-production.yml',
             'workers/staging-web-edge/index.mjs',
+            'workers/staging-web-edge/wrangler.marketing-production.jsonc',
             'proxy.ts',
             'next.config.ts',
         ]:
@@ -124,6 +125,9 @@ class ScopeTest(unittest.TestCase):
         self.assertTrue(result['marketing'])
         self.assertFalse(result['worker'])
         self.assertFalse(result['cloud_run'])
+        edge = self.plan('workers/staging-web-edge/wrangler.marketing-production.jsonc')
+        self.assertTrue(edge['marketing'])
+        self.assertTrue(edge['cloud_run'])
 
     def test_plans_and_android_do_not_build_application(self):
         for path in ['plans/example.md', 'android/app/build.gradle']:

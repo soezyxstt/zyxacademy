@@ -128,8 +128,9 @@ class WorkerRuntimeTest(unittest.TestCase):
         staging = prepare_worker_runtime("staging", fixture("staging") | {"NEXT_PUBLIC_APP_URL": "https://staging.zyxacademy.com"}, {})
         self.assertEqual(staging["NEXT_PUBLIC_APP_URL"], "https://app-staging.zyxacademy.com")
         self.assertEqual(staging["BETTER_AUTH_URL"], "https://app-staging.zyxacademy.com")
-        production = prepare_worker_runtime("production", fixture("production") | {"NEXT_PUBLIC_APP_URL": "https://app.zyxacademy.com/"}, {})
-        self.assertEqual(production["NEXT_PUBLIC_APP_URL"], "https://www.zyxacademy.com")
+        production = prepare_worker_runtime("production", fixture("production") | {"NEXT_PUBLIC_APP_URL": "https://www.zyxacademy.com/"}, {})
+        self.assertEqual(production["NEXT_PUBLIC_APP_URL"], "https://app.zyxacademy.com")
+        self.assertEqual(production["BETTER_AUTH_URL"], "https://app.zyxacademy.com")
         with self.assertRaisesRegex(ValueError, "WORKER_APP_ORIGIN_MISMATCH"):
             prepare_worker_runtime("staging", fixture("staging") | {"NEXT_PUBLIC_APP_URL": "https://app.zyxacademy.com"}, {})
         with self.assertRaisesRegex(ValueError, "WORKER_APP_ORIGIN_MISMATCH"):

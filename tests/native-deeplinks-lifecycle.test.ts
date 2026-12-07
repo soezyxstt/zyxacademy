@@ -566,7 +566,8 @@ describe("Item #7: Direct deep links, safe redirects, and .well-known config", (
     expect(manifest).toContain('android:autoVerify="true"');
     expect(manifest).toContain('android:host="${zyxAppLinkPrimaryHost}"');
     const gradleSource = readFileSync(join(root, "apps/mobile/android/app/build.gradle"), "utf8");
-    expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "www.zyxacademy.com"');
+    expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "app.zyxacademy.com"');
+    expect(gradleSource).toContain('zyxAppLinkAliasHostOne: "www.zyxacademy.com"');
     expect(gradleSource).toContain('zyxAppLinkPrimaryHost: "app-staging.zyxacademy.com"');
     expect(gradleSource).toContain('zyxAppLinkAliasHostTwo: "staging.zyxacademy.com"');
     expect(manifest).toContain('android:path="/dashboard/schedule"');

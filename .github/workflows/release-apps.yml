@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Release channel (nightly -> app-staging.zyxacademy.com, stable -> www.zyxacademy.com)"
+        description: "Release channel (nightly -> app-staging.zyxacademy.com, stable -> app.zyxacademy.com)"
         required: true
         default: "nightly"
         type: choice
@@ -115,7 +115,7 @@ jobs:
             else
               PRERELEASE="false"
             fi
-            DEFAULT_URL="https://www.zyxacademy.com"
+            DEFAULT_URL="https://app.zyxacademy.com"
           fi
 
           {

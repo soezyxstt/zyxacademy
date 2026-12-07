@@ -8,6 +8,15 @@ The package keeps the inventory declared in its release manifest and gives every
 
 The staging entry in `authoring-skills.lock.json` is the authority for the external source commit used by the build. Read the matching release manifest for its version and payload digest. The production entry remains unchanged by this staging release. A normal pinned build, the deployed endpoint and the host's installed package each require their own verification.
 
+## Workspace release 0.8.4
+
+Workspace release `0.8.4` updates the plugin MCP endpoints to the dedicated LMS origins for the two-deployment marketing and LMS split:
+
+- Staging (live): `https://app-staging.zyxacademy.com/api/mcp/authoring` (`https://staging.zyxacademy.com` serves marketing).
+- Production (rollout pending): `https://app.zyxacademy.com/api/mcp/authoring` (`https://www.zyxacademy.com` serves production until cutover, then serves marketing).
+
+During transition, `scripts/build-authoring-skills.ts` accepts both legacy (`staging.zyxacademy.com`, `www.zyxacademy.com`) and split LMS (`app-staging.zyxacademy.com`, `app.zyxacademy.com`) endpoints for their respective environments. Publishing the external plugin mirror, updating `authoring-skills.lock.json`, deploying the server, and refreshing installed hosts remain separate release steps.
+
 ## Workspace release 0.8.0
 
 Create new Product Bundles and assessments with Indonesian and English by default. Product nodes use optional `translations.en`. Quiz and tryout tools use optional `titleEn` and `english`. To add English to a stored Product, read its current edit context, patch its stable IDs, and validate and review the returned checksum. Existing grants and bootstrap protocol 1 apply. Read the active contract and tool schemas before using the fields.
@@ -112,7 +121,7 @@ Steel uses `POST https://api.steel.dev/v1/sessions`, connects Playwright to `wss
 
 Official [Steel pricing](https://docs.steel.dev/overview/pricinglimits), [lifecycle](https://docs.steel.dev/overview/sessions-api/session-lifecycle) and [Playwright integration](https://docs.steel.dev/integrations/playwright) were checked on 2026-10-23. Launch lists $30 one-time credits valid for 90 days, $0.10 per browser hour rounded up by minute, 10 concurrent sessions and 15 minutes per session. This verifier uses no paid proxy, CAPTCHA or Browser Tools endpoints. Do not add a payment method, buy credits, enable top-up or upgrade. Exhausted credits require operator action.
 
-Store the key in the exact staging GitHub environment secret for deployment, or an ignored local environment file for a local probe. Configure provider/version consistently in the web and Deno environments. GitHub workflows accept these two settings from environment Variables or Secrets, preferring Variables when both exist. The API key always comes from Secrets. First run `AUTHORING_VERIFICATION_BROWSER_PROVIDER=steel bun scripts/authoring/probe-v4-browser.ts` with `NEXT_PUBLIC_APP_URL=https://staging.zyxacademy.com` and the key supplied securely through the environment. Without a version pin this diagnostic reports the observed browser version only; it cannot sign evidence. Review that version, configure its exact pin, and repeat the probe. It creates a session, connects CDP, visits the empty public verification preview without cookies or bundle data, captures a screenshot and PDF in memory, and releases the session. It logs only version, status and byte lengths. The diagnostic does not retry long provider delays inside an open request. The manual deployment diagnostic workflow uses the same provider selection and skips Cloudflare-specific account diagnostics for Steel.
+Store the key in the exact staging GitHub environment secret for deployment, or an ignored local environment file for a local probe. Configure provider/version consistently in the web and Deno environments. GitHub workflows accept these two settings from environment Variables or Secrets, preferring Variables when both exist. The API key always comes from Secrets. First run `AUTHORING_VERIFICATION_BROWSER_PROVIDER=steel bun scripts/authoring/probe-v4-browser.ts` with `NEXT_PUBLIC_APP_URL=https://app-staging.zyxacademy.com` and the key supplied securely through the environment. Without a version pin this diagnostic reports the observed browser version only; it cannot sign evidence. Review that version, configure its exact pin, and repeat the probe. It creates a session, connects CDP, visits the empty public verification preview without cookies or bundle data, captures a screenshot and PDF in memory, and releases the session. It logs only version, status and byte lengths. The diagnostic does not retry long provider delays inside an open request. The manual deployment diagnostic workflow uses the same provider selection and skips Cloudflare-specific account diagnostics for Steel.
 
 Before recovering a chapter attempt, use `Operate V4 verification` with `inspect`, the matching environment branch and the intended purpose. Recheck the current revision and plan. Cancel only an observed obsolete attempt of that purpose, then retry through the deployed worker with consistent identity. Logic needs no successful Steel smoke. PDF provider diagnostics establish runtime availability, not content approval. Keep logic checks, semantic review and any required final PDF artifact proof as separate acceptance results. No completed chapter run is established by a smoke test.
 
@@ -154,8 +163,8 @@ A read-only host doctor observed an existing Antigravity staging package at `0.2
 After deployment, supply a short-lived read-only token through `AUTHORING_MCP_SMOKE_TOKEN`, without printing or saving it:
 
 ```powershell
-bun scripts/smoke-authoring-skills.ts --url https://staging.zyxacademy.com/api/mcp/authoring
-bun scripts/smoke-authoring-skills.ts --url 'https://staging.zyxacademy.com/api/mcp/authoring?skills=all'
+bun scripts/smoke-authoring-skills.ts --url https://app-staging.zyxacademy.com/api/mcp/authoring
+bun scripts/smoke-authoring-skills.ts --url 'https://app-staging.zyxacademy.com/api/mcp/authoring?skills=all'
 ```
 
 Repeat on the exact authorized production hostname after staging passes. The smoke calls initialize, every catalog page, skills/get, and every resources/read, verifying all bytes. It makes no authoring or database writes and does not prove ChatGPT import.

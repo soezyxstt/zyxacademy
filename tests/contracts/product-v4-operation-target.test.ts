@@ -19,7 +19,7 @@ const staging = {
 const production = {
   ...staging,
   ZYX_ENVIRONMENT: "production",
-  NEXT_PUBLIC_APP_URL: "https://www.zyxacademy.com",
+  NEXT_PUBLIC_APP_URL: "https://app.zyxacademy.com",
   DATABASE_URL: "postgresql://synthetic:synthetic@ep-quiet-math-azyey0mb-pooler.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full",
   AWS_ENDPOINT_URL_S3: "https://br-wandering-butterfly-azi11h8r.storage.c-3.ap-southeast-1.aws.neon.tech",
   NEON_STORAGE_BUCKET: "zyx-production",

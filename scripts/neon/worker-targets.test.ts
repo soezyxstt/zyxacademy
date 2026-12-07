@@ -13,9 +13,9 @@ function envFor(name: string, appUrl: string) {
   };
 }
 
-test("staging targets the LMS app host and production stays on www", () => {
+test("staging and production target their LMS app hosts", () => {
   expect(workerTarget("staging").appOrigin).toBe("https://app-staging.zyxacademy.com");
-  expect(workerTarget("production").appOrigin).toBe("https://www.zyxacademy.com");
+  expect(workerTarget("production").appOrigin).toBe("https://app.zyxacademy.com");
 });
 
 test("assertWorkerEnvironment accepts transition origins and rejects cross-environment origins", () => {

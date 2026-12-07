@@ -2,6 +2,8 @@
 
 This package connects an MCP host to one explicitly named Zyx environment. Focused skills route academic authoring, content revisions, blogs, forms, media and recovery to the server's current capabilities.
 
+Release 0.8.4 updates the MCP resource endpoints to the dedicated LMS origins (`https://app-staging.zyxacademy.com/api/mcp/authoring` for staging and `https://app.zyxacademy.com/api/mcp/authoring` for production) for the two-deployment marketing and LMS split.
+
 Release 0.8.1 documents the atomic cutover from published Product V3 chapters to Article V5 and Diktat V4.
 
 Release 0.8.0 guides agents to author Product Bundles and assessments in Indonesian and English by default and add English to existing records through stable-ID edits. Check the server, published package, immutable skill pin and installed host separately.
@@ -25,10 +27,10 @@ For a local MCP snapshot, render an environment package with `scripts/configure_
 
 - Environment: `staging`
 - Plugin ID: `zyx-stg`
-- Release version: `0.8.1`
+- Release version: `0.8.4`
 - Bootstrap protocol: `1`
 - MCP server ID: `zyx-stg`
-- Endpoint: `https://staging.zyxacademy.com/api/mcp/authoring`
+- Endpoint: `https://app-staging.zyxacademy.com/api/mcp/authoring`
 <!-- END:environment-config -->
 
 Production and staging have distinct plugin IDs, MCP server IDs and skill IDs:
@@ -57,7 +59,7 @@ Older installations need a host package/configuration update as well as the serv
 | Staging | `zyx-authoring-mcp-staging` | `zyx-authoring-staging` | `zyx-stg` |
 | Production | `zyx-authoring-mcp` | `zyx-authoring-production` | `zyx-prd` |
 
-Install the reviewed package for the intended environment, replace its previous entry through the host's supported plugin or MCP settings, and reload or rescan tools. Do not keep both entries active for the same endpoint. Update staging and production separately; the generator does not publish either variant. If the host creates a new OAuth client, complete its consent flow. The endpoint URL stays the same. Existing narrow grants do not gain permissions from a package upgrade; reauthorize for the additional scopes needed by the task. Do not edit host cache files or replace OAuth with a manually issued bearer proxy to recover admin/provider delegation.
+Install the reviewed package for the intended environment, replace its previous entry through the host's supported plugin or MCP settings, and reload or rescan tools. Do not keep both entries active for the same endpoint. Update staging and production separately; the generator does not publish either variant. If the host creates a new OAuth client or connects to the new LMS origin (`app-staging.zyxacademy.com` for staging, `app.zyxacademy.com` for production), complete its consent flow. Existing narrow grants do not gain permissions from a package upgrade; reauthorize for the additional scopes needed by the task. Do not edit host cache files or replace OAuth with a manually issued bearer proxy to recover admin/provider delegation.
 
 A production build of this source is only a candidate until its own reviewed release. Updating the staging package does not change the production package, marketplace entry or server pin.
 
