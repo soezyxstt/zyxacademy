@@ -149,8 +149,11 @@ function GeneralPreferences({ credentials }: { credentials?: ReactNode }) {
   const { locale, setLocale, isPending, error } = useAppLocale();
   const { enabled: hapticsEnabled, setEnabled: setHapticsEnabled } = useHapticsPreference();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const hapticsSupported = mounted && isHapticsSupported();
+  const [hapticsSupported, setHapticsSupported] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    setHapticsSupported(isHapticsSupported());
+  }, []);
 
   return (
     <div className="space-y-(--section-gap)">
@@ -187,14 +190,14 @@ function GeneralPreferences({ credentials }: { credentials?: ReactNode }) {
               <p className="mt-0.5 text-body-xs text-muted-foreground">{t("preferences.offlineReadingsDescription")}</p>
             </div>
             <Button asChild variant="outline" className="min-h-9">
-              <Link href="/offline"><HardDriveDownload aria-hidden="true" />{t("preferences.manageReadings")}</Link>
+              <Link prefetch={false} href="/offline"><HardDriveDownload aria-hidden="true" />{t("preferences.manageReadings")}</Link>
             </Button>
           </div>
         )}
         {mounted && experience.mode !== "demo" && !isNativeApp() && (
           <div className="py-3">
             <Button asChild variant="outline" className="min-h-9">
-              <Link href="/download"><Download aria-hidden="true" />{t("preferences.downloadApp")}<ArrowRight aria-hidden="true" /></Link>
+              <Link prefetch={false} href="/download"><Download aria-hidden="true" />{t("preferences.downloadApp")}<ArrowRight aria-hidden="true" /></Link>
             </Button>
           </div>
         )}
@@ -335,7 +338,7 @@ export function SettingsClient({
         <TabsContent value="profile" forceMount className="mt-3 w-full space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
           {profile ?? (
             <Button asChild variant="outline" size="sm">
-              <Link href={href("/profile/edit")}>{t("profile.editTitle")}</Link>
+              <Link prefetch={false} href={href("/profile/edit")}>{t("profile.editTitle")}</Link>
             </Button>
           )}
         </TabsContent>
@@ -343,7 +346,7 @@ export function SettingsClient({
           <OnScreenAlertPreferences />
           {email ?? (
             <Button asChild variant="outline" size="sm">
-              <Link href={href("/settings/notifications")}>{t("settings.manageNotifications")}</Link>
+              <Link prefetch={false} href={href("/settings/notifications")}>{t("settings.manageNotifications")}</Link>
             </Button>
           )}
         </TabsContent>

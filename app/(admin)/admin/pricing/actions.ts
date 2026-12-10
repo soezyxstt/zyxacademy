@@ -6,6 +6,7 @@ import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { discountVouchers, pricingSettings } from "@/db/schema";
 import { pricingDiscountsSchema, type PricingDiscounts } from "@/lib/pricing-discounts";
+import { invalidatePricingDiscountsCache } from "@/lib/pricing-settings";
 
 import { assertAdmin } from "@/lib/auth/admin-guards";
 import { calendarDateToJakartaInstant, isCalendarDate, normalizeDate } from "@/lib/date-utils";
@@ -17,6 +18,7 @@ export async function savePricingDiscounts(input: PricingDiscounts): Promise<Act
     if (!parsed.success) return { success: false, error: "Periksa persentase 0 sampai 100 dan urutan tanggal diskon." };
     await db.insert(pricingSettings).values({ id: "default", discounts: parsed.data })
       .onConflictDoUpdate({ target: pricingSettings.id, set: { discounts: parsed.data, updatedAt: new Date() } });
+    invalidatePricingDiscountsCache();
     revalidatePath("/admin/pricing");
     return { success: true, data: parsed.data };
   } catch {

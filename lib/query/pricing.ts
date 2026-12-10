@@ -6,9 +6,9 @@ import { queryKeys } from "./keys";
 export const pricingDiscountsQuery = () => queryOptions({
   queryKey: queryKeys.public.pricing(),
   queryFn: ({ signal }) => requestJson("/api/pricing", pricingDiscountsSchema, { signal }),
-  staleTime: 0,
+  staleTime: 30_000,
   refetchInterval: 30_000,
   refetchIntervalInBackground: false,
-  refetchOnWindowFocus: "always",
+  refetchOnWindowFocus: true,
   retry: false,
 });

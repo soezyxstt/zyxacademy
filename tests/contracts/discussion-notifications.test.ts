@@ -89,6 +89,7 @@ let failPushFor = "";
 let failAccessFor = "";
 let knownChannels = new Set<string>();
 let scopeCalls = 0;
+let accessCalls = 0;
 let queryCount = 0;
 let session = { user: { id: "owner", role: "student" } };
 let requestHeaders = new Headers({ cookie: "session=test" });
@@ -124,6 +125,13 @@ beforeAll(async () => {
    const allowed = [...knownChannels].filter(channelId => !denied.has(`${id}:${channelId}`));
    return { actor: { id, role: roles.get(id) ?? "student" }, predicate: allowed.length ? inArray(discussionChannels.id, allowed) : sql`false` };
   },
+  getAccessibleDiscussionChannels: async (userId: string, options: { channelIds?: readonly string[] } = {}) => {
+   accessCalls++;
+   return [...knownChannels]
+    .filter(channelId => !denied.has(`${userId}:${channelId}`))
+    .filter(channelId => !options.channelIds || options.channelIds.includes(channelId))
+    .map(id => ({ id }));
+  },
  }));
  mock.module("@/lib/discussions/recipient-access", () => ({
   getDiscussionRecipientAccess: async (channelId: string, ids: readonly string[]) => {
@@ -156,7 +164,7 @@ async function seed(kind = "course") {
 
 beforeEach(async () => {
  await client.exec("truncate notifications, discussion_notification_deliveries, activity_notification_preferences, account_locale_preferences, discussion_events, discussion_messages, discussion_message_observations, discussion_thread_participants, discussion_threads, discussion_channels, discussion_channel_preferences, discussion_thread_reads, pengguna, pengguna_peran, peran");
- denied.clear(); roles.clear(); staff = []; pushes = []; failPushFor = ""; failAccessFor = ""; knownChannels = new Set(); scopeCalls = 0;
+ denied.clear(); roles.clear(); staff = []; pushes = []; failPushFor = ""; failAccessFor = ""; knownChannels = new Set(); scopeCalls = 0; accessCalls = 0;
  session = { user: { id: "owner", role: "student" } };
  requestHeaders = new Headers({ cookie: "session=test" });
  process.env.FIREBASE_SERVICE_ACCOUNT_JSON = "test-only";
@@ -593,7 +601,8 @@ describe("notification history and read", () => {
   await testDb.insert(notifications).values({ id: "row-0", userId: "owner", title: "Title", body: "Body", type: "discussion", read: false,
    metadata: { channelId: "channel-0" }, createdAt: eventTime });
   expect((await (await GET(new NextRequest("http://localhost/api/notifications/history?countOnly=true"))).json()).unreadCount).toBe(1);
-  expect(scopeCalls).toBe(1);
+  expect(accessCalls).toBe(1);
+  expect(scopeCalls).toBe(0);
   const rows = Array.from({ length: 599 }, (_, i) => {
    const channelId = `channel-${i + 1}`;
    knownChannels.add(channelId);
@@ -602,8 +611,9 @@ describe("notification history and read", () => {
   });
   await testDb.insert(notifications).values(rows);
   await testDb.insert(discussionChannels).values(rows.map(row => ({ id: row.metadata.channelId, kind: "course" })));
-  scopeCalls = 0;
+  scopeCalls = 0; accessCalls = 0;
   expect((await (await GET(new NextRequest("http://localhost/api/notifications/history?countOnly=true"))).json()).unreadCount).toBe(600);
-  expect(scopeCalls).toBe(1);
+  expect(accessCalls).toBe(1);
+  expect(scopeCalls).toBe(0);
  });
 });

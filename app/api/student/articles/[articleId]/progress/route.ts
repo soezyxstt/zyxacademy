@@ -35,7 +35,7 @@ async function resolveProgressArticle(userId: string, articleId: string) {
   if (access.tier === "free" && !isFreeChapterScoped([articleRecord.chapterId].filter((id): id is string => Boolean(id)), access.hasFullContentAccess ? access.policy.scopedChapterIds : access.freeChapterIds)) {
     return { response: NextResponse.json({ error: "Materi ini tersedia setelah aktivasi kelas." }, { status: 403 }) };
   }
-  return { articleRecord };
+  return { articleRecord, access };
 }
 
 export async function GET(req: NextRequest, { params }: RouteProps) {
@@ -55,27 +55,35 @@ export async function GET(req: NextRequest, { params }: RouteProps) {
     const { articleId } = await params;
     const resolved = await resolveProgressArticle(session.user.id, articleId);
     if (resolved.response) return resolved.response;
-    const { articleRecord } = resolved;
+    const { articleRecord, access } = resolved;
     if (articleRecord.version !== version.data) {
       return NextResponse.json({ error: "Versi artikel berubah. Muat ulang halaman." }, { status: 409 });
     }
-    const rows = await db.select({
-      sectionId: kemajuanBacaArtikel.bagianArtikelId,
-      maxReadPercent: kemajuanBacaArtikel.maxReadPercent,
-      completedAt: kemajuanBacaArtikel.completedAt,
-      timeSpentSeconds: kemajuanBacaArtikel.timeSpentSeconds,
-      lastReadAt: kemajuanBacaArtikel.lastReadAt,
-    }).from(kemajuanBacaArtikel).where(and(
-      eq(kemajuanBacaArtikel.penggunaId, session.user.id),
-      eq(kemajuanBacaArtikel.artikelId, articleRecord.id),
-      eq(kemajuanBacaArtikel.artikelVersion, articleRecord.version),
-    ));
-    const history = await readChapterReadingHistory(session.user.id,articleRecord,async()=>{
-      const current=await auth.api.getSession({headers:await headers()});
-      if (current?.user?.id!==session.user.id) return false;
-      const access=await getStudentCourseAccess(session.user.id,articleRecord.courseId);
-      return Boolean(access && canAccessCourseContent(access.policy,"article",[articleRecord.chapterId]));
-    }).catch(()=>undefined);
+    const initialHistoryAllowed = canAccessCourseContent(access.policy, "article", [articleRecord.chapterId]);
+    let historyAllowsChecks = 0;
+    const [rows, history] = await Promise.all([
+      db.select({
+        sectionId: kemajuanBacaArtikel.bagianArtikelId,
+        maxReadPercent: kemajuanBacaArtikel.maxReadPercent,
+        completedAt: kemajuanBacaArtikel.completedAt,
+        timeSpentSeconds: kemajuanBacaArtikel.timeSpentSeconds,
+        lastReadAt: kemajuanBacaArtikel.lastReadAt,
+      }).from(kemajuanBacaArtikel).where(and(
+        eq(kemajuanBacaArtikel.penggunaId, session.user.id),
+        eq(kemajuanBacaArtikel.artikelId, articleRecord.id),
+        eq(kemajuanBacaArtikel.artikelVersion, articleRecord.version),
+      )),
+      initialHistoryAllowed
+        ? readChapterReadingHistory(session.user.id, articleRecord, async () => {
+            historyAllowsChecks += 1;
+            if (historyAllowsChecks === 1) return true;
+            const current = await auth.api.getSession({ headers: await headers() });
+            if (current?.user?.id !== session.user.id) return false;
+            const freshAccess = await getStudentCourseAccess(session.user.id, articleRecord.courseId);
+            return Boolean(freshAccess && canAccessCourseContent(freshAccess.policy, "article", [articleRecord.chapterId]));
+          }).catch(() => undefined)
+        : Promise.resolve(undefined),
+    ]);
     return NextResponse.json({
       articleId: articleRecord.id,
       articleVersion: articleRecord.version,

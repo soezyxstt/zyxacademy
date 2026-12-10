@@ -19,23 +19,36 @@ import { CommandMenuProvider } from "@/components/command-menu";
 import { PushPermissionInit } from "@/components/notifications/push-permission-init";
 import { AppDownloadReminder } from "@/components/native/app-download-reminder";
 import { getDownloadChannel } from "@/lib/native/published-release";
+import { InitialSessionProvider } from "@/components/providers/initial-session-provider";
 import { LocaleMessagesScope } from "@/components/providers/locale-provider";
-import { TUTOR_NAMESPACES } from "@/lib/i18n/catalogs";
+import { toInitialSessionSeed } from "@/lib/auth/client-session-seed";
+import { TUTOR_NAMESPACES, pickCatalogSections } from "@/lib/i18n/catalogs";
 import { getAppLocale, getAppMessages } from "@/lib/i18n/server";
 
 export default async function TutorLayout({ children }: { children: ReactNode }) {
-  const session = await getAuthSession();
+  const [session, locale] = await Promise.all([
+    getAuthSession(),
+    getAppLocale(),
+  ]);
   if (!session?.user) redirect("/");
+
+  const messagesPromise = Promise.all([
+    getAppMessages(locale, TUTOR_NAMESPACES),
+    getAppMessages(locale, ["student"]),
+  ]).then(([baseMessages, shellSlices]) => ({
+    ...baseMessages,
+    student: pickCatalogSections(shellSlices.student, ["preferences", "notificationPreferences"]),
+  }));
+  void messagesPromise.catch(() => {});
+
+  // First-identity provisioning must complete before role checks run.
   await ensureLegacyIdentity(session.user.id);
 
-  const isAuthorized = await hasAnyPeran(session.user.id, ["tutor"], { allowAdmin: false });
-  if (!isAuthorized) redirect("/");
-
-  const [locale, accessible] = await Promise.all([
-    getAppLocale(),
+  const [isAuthorized, accessible] = await Promise.all([
+    hasAnyPeran(session.user.id, ["tutor"], { allowAdmin: false }),
     listTutorAccessibleCourses(session.user.id, { allowAdmin: false }),
   ]);
-  const messagesPromise = getAppMessages(locale, TUTOR_NAMESPACES);
+  if (!isAuthorized) redirect("/");
 
   let assignedCourses: AssignedTutorCourse[] = [];
   if (accessible.length > 0) {
@@ -83,9 +96,11 @@ export default async function TutorLayout({ children }: { children: ReactNode })
   }
 
   const messages = await messagesPromise;
+  const initialSession = toInitialSessionSeed(session);
 
   return (
     <LocaleMessagesScope initialLocale={locale} messages={messages}>
+    <InitialSessionProvider session={initialSession}>
     <GuidedTourProvider role="tutor" courseId={assignedCourses[0]?.courseId ?? null}>
     <CommandMenuProvider>
       <ApplicationShell
@@ -100,6 +115,7 @@ export default async function TutorLayout({ children }: { children: ReactNode })
       </ApplicationShell>
     </CommandMenuProvider>
     </GuidedTourProvider>
+    </InitialSessionProvider>
     </LocaleMessagesScope>
   );
 }

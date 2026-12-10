@@ -36,7 +36,15 @@ async function CourseProgressSummarySection({
   courseId: string;
   studentId?: string;
 }) {
-  const hasFullContentAccess = await checkFullCourseContentAccess(courseId);
+  const accessPromise = checkFullCourseContentAccess(courseId);
+  const summaryPromise = studentId
+    ? getCourseLearningSummary(courseId, studentId).then(
+        (value) => ({ ok: true as const, value }),
+        (error) => ({ ok: false as const, error }),
+      )
+    : Promise.resolve({ ok: true as const, value: null });
+
+  const hasFullContentAccess = await accessPromise;
 
   if (!hasFullContentAccess) {
     return (
@@ -54,7 +62,9 @@ async function CourseProgressSummarySection({
     );
   }
 
-  const learningSummary = studentId ? await getCourseLearningSummary(courseId, studentId) : null;
+  const summaryResult = await summaryPromise;
+  if (!summaryResult.ok) throw summaryResult.error;
+  const learningSummary = summaryResult.value;
 
   return <StudentCourseProgressView courseId={courseId} statistics={learningSummary?.studyStatistics ?? null} activities={learningSummary?.recentActivities ?? null} />;
 }

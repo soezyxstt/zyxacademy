@@ -102,7 +102,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
           </h2>
           <div className="flex items-center gap-2">
             {activateClassAction}
-            <Link
+            <Link prefetch={false}
               href={href("/courses")}
               className="flex min-h-9 shrink-0 items-center gap-0.5 text-body-xs font-semibold text-brand-primary"
             >
@@ -152,7 +152,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
             {inProgressDocuments.map((doc) => {
               if (!doc) return null;
               return (
-                <Link
+                <Link prefetch={false}
                   key={doc.id}
                   href={
                     doc.href ??
@@ -235,7 +235,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
 
         {firstCourseWithQueue && (
           <Button asChild className="min-h-11 w-full rounded-lg text-body-sm font-semibold">
-            <Link href={href(`/courses/${firstCourseWithQueue}/flashcard`)}>
+            <Link prefetch={false} href={href(`/courses/${firstCourseWithQueue}/flashcard`)}>
               {totalDueFlashcards > 0 ? (
                 <TranslatedText namespace="student" messageKey="dashboard.startFlashcardReview" />
               ) : (
@@ -309,7 +309,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
         {availableExams.length > 0 ? (
           <div className="divide-y divide-border/25">
             {availableExams.slice(0, 4).map((exam) => (
-              <Link
+              <Link prefetch={false}
                 key={exam.id}
                 href={href(`/courses/${exam.courseId}/${exam.type}/${exam.id}`)}
                 className="flex min-h-11 min-w-0 items-center justify-between gap-3 py-2.5 active:bg-muted/40"
@@ -338,7 +338,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
 
             {availableExams.length > 4 && (
               <div className="border-t border-border/30 pt-2 text-center">
-                <Link
+                <Link prefetch={false}
                   href={href(
                     availableExams[0] ? `/courses/${availableExams[0].courseId}/quiz` : "/courses"
                   )}
@@ -373,7 +373,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
             showHeader={true}
           />
           {enrollments[0]?.id && (
-            <Link
+            <Link prefetch={false}
               href={href(`/courses/${enrollments[0].id}/mastery`)}
               className="mt-2.5 inline-flex min-h-9 items-center gap-1 border-t border-border/30 pt-2 text-body-xs font-semibold text-brand-primary"
             >
@@ -399,7 +399,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
                 </span>
               )}
             </div>
-            <Link
+            <Link prefetch={false}
               href={href("/courses")}
               className="flex min-h-9 shrink-0 items-center gap-0.5 text-body-xs font-semibold text-brand-primary"
             >
@@ -410,7 +410,7 @@ export function StudentDashboardMobile(props: StudentDashboardViewProps) {
 
           <div className="divide-y divide-border/25">
             {recommendedUnenrolledCourses.map((course) => (
-              <Link
+              <Link prefetch={false}
                 key={course.id}
                 href={href(`/courses/${course.id}`)}
                 className="flex min-h-11 min-w-0 items-center justify-between gap-3 py-2.5 active:bg-muted/40"

@@ -1,11 +1,17 @@
 "use client";
 
 import { useId, useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "@/lib/i18n/client";
 import { getZyraAvatar } from "@/lib/gamification/zyra-cosmetics";
 import { getZyraGlbMascot } from "@/lib/gamification/zyra-glb-mascots";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ZyraMascot3D, type ZyraMascot3DProps } from "./zyra-mascot-3d";
+import type { ZyraMascot3DProps } from "./zyra-mascot-3d";
+
+const ZyraMascot3D = dynamic(
+  () => import("./zyra-mascot-3d").then((module) => module.ZyraMascot3D),
+  { ssr: false },
+);
 
 const actionLabels: Readonly<Record<string, string>> = {
   idle: "idle",

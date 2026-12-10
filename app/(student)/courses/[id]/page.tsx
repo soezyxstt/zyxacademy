@@ -86,18 +86,28 @@ export default async function CourseOverviewPage({ params }: Props) {
     redirect(`/sign-in?next=${encodeURIComponent(`/courses/${id}`)}`);
   }
 
-  const courseResult = await coursePromise;
+  // Start outline and access concurrently with the course lookup now that auth is confirmed.
+  const chapterOutlinePromise = getCourseChapterOutline(id, studentId);
+  // Access or course lookup can fail before a boundary consumes the outline promise.
+  void chapterOutlinePromise.catch(() => {});
+  const studentAccessPromise = getStudentCourseAccess(studentId, id).then(
+    (data) => ({ ok: true as const, data }),
+    (err: unknown) => ({ ok: false as const, error: err }),
+  );
+
+  const [courseResult, studentAccessResult] = await Promise.all([
+    coursePromise,
+    studentAccessPromise,
+  ]);
   if (!courseResult.ok) {
     throw courseResult.error;
   }
   const course = courseResult.data;
   if (!course) return null;
-
-  // Start the outline alongside access, but let the boundaries await it.
-  const chapterOutlinePromise = getCourseChapterOutline(id, studentId);
-  // Access can fail before a boundary consumes the outline promise.
-  void chapterOutlinePromise.catch(() => {});
-  const studentAccess = await getStudentCourseAccess(studentId, id);
+  if (!studentAccessResult.ok) {
+    throw studentAccessResult.error;
+  }
+  const studentAccess = studentAccessResult.data;
   const hasFullContentAccess = Boolean(studentAccess?.hasFullContentAccess);
 
   const jsonLd = {

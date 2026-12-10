@@ -12,6 +12,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -41,8 +42,12 @@ import {
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
-import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk";
 import { cn } from "@/lib/utils";
+
+const AssessmentUiRenderer = dynamic(
+  () => import("@/components/course/assessment-ui-sdk").then((module) => module.AssessmentUiRenderer),
+  { ssr: false },
+);
 import { extractZyraSelection } from "@/lib/zyra/selection-serializer";
 import {
   deriveInlineUiFromMessages,

@@ -1,6 +1,25 @@
 @layer ui-sdk;
 
 @import "tailwindcss";
+@source not "../docs";
+@source not "../scripts";
+@source not "../plugins";
+@source not "../messages";
+@source not "../lib/admin-ops-ai/ops-docs-index.json";
+@source not "../tests/contracts";
+@source not "../tests/unit";
+@source not "../tests/fixtures";
+@source not "../advisor-plans";
+@source not "../plans";
+@source not "../prompts";
+@source not "../drizzle";
+@source not "../drizzle-postgres";
+@source not "../db";
+@source not "../jobs";
+@source not "../deploy";
+@source not "../workers";
+@source not "../app/api";
+@source not "../packages/native-parity";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -842,310 +861,11 @@
  background-size: 40px 40px;
  }
 
- /* Soft aurora blobs ; no grid */
- .bg-landing-aurora {
- background-color: var(--background);
- background-image:
- radial-gradient(
- ellipse 120% 70% at 15% -10%,
- color-mix(in oklch, var(--primary) 16%, transparent),
- transparent 55%
- ),
- radial-gradient(
- ellipse 90% 60% at 95% 5%,
- color-mix(in oklch, var(--color-brand-secondary) 14%, transparent),
- transparent 50%
- ),
- radial-gradient(
- ellipse 70% 50% at 50% 100%,
- color-mix(in oklch, var(--color-tertiary-3) 10%, transparent),
- transparent 55%
- );
- }
-
- /* Subtle diagonal rhythm */
- .bg-landing-diagonal {
- background-color: var(--background);
- background-image: repeating-linear-gradient(
- -14deg,
- transparent,
- transparent 11px,
- color-mix(in oklch, var(--border) 40%, transparent) 11px,
- color-mix(in oklch, var(--border) 40%, transparent) 12px
- );
- }
-
- /* Dot field ; lighter than full grid */
- .bg-landing-dots {
- background-color: var(--background);
- background-image: radial-gradient(
- circle at center,
- color-mix(in oklch, var(--border) 45%, transparent) 1px,
- transparent 1px
- );
- background-size: 22px 22px;
- }
-
- /* Soft dual-tone wash */
- .bg-landing-mesh {
- background-color: var(--muted);
- background-image:
- radial-gradient(
- at 0% 40%,
- color-mix(in oklch, var(--primary) 14%, transparent),
- transparent 55%
- ),
- radial-gradient(
- at 100% 70%,
- color-mix(in oklch, var(--color-brand-secondary) 12%, transparent),
- transparent 50%
- );
- }
-
- /* Warm social band (testimonials) */
- .bg-landing-warm {
- background-color: color-mix(in oklch, var(--muted) 92%, var(--color-brand-secondary) 8%);
- background-image: radial-gradient(
- ellipse 100% 80% at 50% 0%,
- color-mix(in oklch, var(--color-tertiary-2) 12%, transparent),
- transparent 60%
- );
- }
-
- /* Hero: aurora + very faint grid overlay (less monotonous than grid-only) */
- .bg-landing-hero-shell {
- background-color: var(--background);
- background-image:
- radial-gradient(
- ellipse 100% 65% at 50% -15%,
- color-mix(in oklch, var(--primary) 14%, transparent),
- transparent 55%
- ),
- radial-gradient(
- ellipse 60% 45% at 85% 25%,
- color-mix(in oklch, var(--color-brand-secondary) 10%, transparent),
- transparent 50%
- ),
- linear-gradient(
- to right,
- color-mix(in oklch, var(--border) 35%, transparent) 1px,
- transparent 1px
- ),
- linear-gradient(
- to bottom,
- color-mix(in oklch, var(--border) 35%, transparent) 1px,
- transparent 1px
- );
- background-size: auto, auto, 48px 48px, 48px 48px;
- }
-
  .marketing-container {
  @apply container mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
  }
 
- /* Landing motion (respect reduced motion via Tailwind motion-safe in components) */
- @keyframes landing-float {
- 0%,
- 100% {
- transform: translateY(0);
- }
- 50% {
- transform: translateY(-8px);
- }
- }
-
- @keyframes landing-drift {
- 0%,
- 100% {
- transform: translate(0, 0) rotate(0deg);
- }
- 33% {
- transform: translate(3%, -2%) rotate(1deg);
- }
- 66% {
- transform: translate(-2%, 3%) rotate(-1deg);
- }
- }
-
- @keyframes landing-fade-up {
- from {
- opacity: 0;
- transform: translateY(12px);
- }
- to {
- opacity: 1;
- transform: translateY(0);
- }
- }
-
- .landing-float {
- animation: landing-float 5s ease-in-out infinite;
- }
-
- .landing-drift {
- animation: landing-drift 18s ease-in-out infinite;
- }
-
- .landing-stagger > * {
- animation: landing-fade-up 0.65s ease-out both;
- }
-
- /* ── Landing v2: visibility-gated motion ─────────────────
- A small client island (LandingVisible) sets data-visible="true" on its
- wrapper when it scrolls into view. All animations below key off that
- attribute, so server-rendered content animates without shipping JS for
- each effect. Hidden states only apply inside a [data-visible] scope ; 
- content outside the island is never hidden. */
-
- [data-visible="false"] .landing-rise,
- [data-visible="false"] .landing-pop,
- [data-visible="false"] .landing-stagger-on-visible > * {
- opacity: 0;
- }
-
- [data-visible="true"] .landing-rise,
- [data-visible="true"] .landing-stagger-on-visible > * {
- animation: landing-fade-up 0.6s ease-out both;
- }
-
- @keyframes landing-pop-in {
- from {
- opacity: 0;
- transform: scale(0.95);
- }
- to {
- opacity: 1;
- transform: scale(1);
- }
- }
-
- [data-visible="true"] .landing-pop {
- animation: landing-pop-in 350ms var(--ease-out) both;
- }
-
- /* Mastery / streak bar fill (transform-only, compositor friendly) */
- @keyframes landing-bar-fill {
- from {
- transform: scaleX(0);
- }
- to {
- transform: scaleX(1);
- }
- }
-
- .landing-bar {
- transform-origin: left;
- }
-
- [data-visible="false"] .landing-bar {
- transform: scaleX(0);
- }
-
- [data-visible="true"] .landing-bar {
- animation: landing-bar-fill 0.9s var(--ease-snappy) both;
- }
-
- /* SVG connector draw-in (set --draw-length to path length) */
- @keyframes landing-draw {
- to {
- stroke-dashoffset: 0;
- }
- }
-
- .landing-draw-line {
- stroke-dasharray: var(--draw-length, 240);
- }
-
- [data-visible="false"] .landing-draw-line {
- stroke-dashoffset: var(--draw-length, 240);
- }
-
- [data-visible="true"] .landing-draw-line {
- stroke-dashoffset: var(--draw-length, 240);
- animation: landing-draw 0.9s ease-out both;
- }
-
- /* Flashcard 3D flip (toggled via data-flipped on .landing-flip) */
- .landing-flip {
- perspective: 1200px;
- }
-
- .landing-flip-inner {
- position: relative;
- transform-style: preserve-3d;
- transition: transform 400ms var(--ease-in-out);
- }
-
- .landing-flip[data-flipped="true"] .landing-flip-inner {
- transform: rotateY(180deg);
- }
-
- .landing-flip-face {
- backface-visibility: hidden;
- }
-
- .landing-flip-back {
- transform: rotateY(180deg);
- }
-
- /* Tutor chat typing indicator */
- @keyframes landing-typing-dot {
- 0%,
- 80%,
- 100% {
- transform: translateY(0);
- opacity: 0.45;
- }
- 40% {
- transform: translateY(-3px);
- opacity: 1;
- }
- }
-
- .landing-typing-dot {
- animation: landing-typing-dot 1s ease-in-out infinite;
- }
-
- /* Decorative-only scroll-driven parallax (progressive enhancement) */
- @supports (animation-timeline: view()) {
- @keyframes landing-parallax-y {
- from {
- transform: translateY(28px);
- }
- to {
- transform: translateY(-28px);
- }
- }
-
- .landing-parallax-drift {
- animation: landing-parallax-y linear both;
- animation-timeline: view();
- animation-range: entry 0% exit 100%;
- }
- }
-
  @media (prefers-reduced-motion: reduce) {
-  .landing-float,
-  .landing-drift,
-  .landing-stagger > *,
-  .landing-rise,
-  .landing-pop,
-  .landing-stagger-on-visible > *,
-  .landing-bar,
-  .landing-draw-line,
-  .landing-typing-dot,
-  .landing-parallax-drift {
-  animation: none !important;
-  /* Keyframe used both ; without animation some engines leave opacity/transform from the animation start state. */
-  opacity: 1 !important;
-  transform: none !important;
-  stroke-dashoffset: 0 !important;
-  }
-
-  .landing-flip-inner {
-  transition: none !important;
-  }
-
   /* Reduced motion removes movement, not comprehension: transform and
      position transitions snap, keyframe and scroll-driven animation ends
      immediately, while opacity and color transitions stay gentle. Loading

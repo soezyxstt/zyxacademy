@@ -28,6 +28,7 @@ import {
   DashboardOnboardingSkeleton,
   DashboardPrimaryLearningSkeleton,
   DashboardSectionSkeleton,
+  DashboardTodayPlanSkeleton,
 } from "./dashboard-skeletons";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -102,8 +103,8 @@ export default async function DashboardPage() {
                   fallbackHeader={<DashboardHeaderShell firstName={firstName} />}
                   sectionTitle={<TranslatedText namespace="student" messageKey="dashboard.studyPlan" />}
                 >
-                  <Suspense fallback={<DashboardHeaderShell firstName={firstName} />}>
-                    <TodayPlanSection userId={user.id} firstName={firstName} />
+                  <Suspense fallback={<DashboardTodayPlanSkeleton firstName={firstName} />}>
+                    <TodayPlanSection userId={user.id} firstName={firstName} enrolledCourseIds={enrolledCourseIds} />
                   </Suspense>
                 </DashboardSectionErrorBoundary>
               ) : (

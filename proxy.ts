@@ -32,6 +32,11 @@ export function proxy(request: NextRequest) {
   // routing below can set it for the rendered page.
   requestHeaders.delete("x-app-locale");
 
+  // Trusted request path for server layouts that must gate before rendering
+  // (for example the Tutorial PKA enrollment check). Always overwritten from
+  // the routed URL, never taken from caller-provided headers.
+  requestHeaders.set("x-pathname", pathname);
+
   // Fast, Edge-safe coarse cookie check without internal HTTP round-trip
   const sessionToken =
     request.cookies.get("better-auth.session_token")?.value ||

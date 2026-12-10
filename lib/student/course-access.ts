@@ -379,11 +379,30 @@ async function resolveActor(
     };
   }
 
-  const [existingIdentity] = await client
+  // Fetch identity status and active roles concurrently in a single round-trip
+  // when the executor supports joins (minimal test executors may omit innerJoin).
+  const roleFrom = client
+    .select({ code: peran.code })
+    .from(penggunaPeran);
+  const canSpeculativelyFetchRoles = typeof roleFrom?.innerJoin === "function";
+  const [[existingIdentity], initialRoleRows] = await Promise.all([
+    client
       .select({ status: pengguna.status })
       .from(pengguna)
       .where(eq(pengguna.id, userId))
-      .limit(1);
+      .limit(1),
+    canSpeculativelyFetchRoles
+      ? roleFrom
+          .innerJoin(pengguna, eq(penggunaPeran.penggunaId, pengguna.id))
+          .innerJoin(peran, eq(penggunaPeran.peranId, peran.id))
+          .where(and(
+            eq(penggunaPeran.penggunaId, userId),
+            eq(pengguna.status, "active"),
+            inArray(peran.code, [...ROLE_CODES]),
+          ))
+      : Promise.resolve([] as Array<{ code: string }>),
+  ]);
+
   let identity: { status: "active" | "suspended" } | null | undefined = existingIdentity;
   if (identity?.status === "suspended") {
     return {
@@ -396,6 +415,8 @@ async function resolveActor(
       isActive: false,
     };
   }
+
+  let provisioned = false;
 
   // Older Better Auth accounts can predate the canonical identity migration.
   // Provision the identity before granting the Free lane so every downstream
@@ -429,6 +450,7 @@ async function resolveActor(
           .where(eq(pengguna.id, userId))
           .limit(1);
         identity = provisionedIdentity ?? null;
+        provisioned = Boolean(identity);
       } catch {
         identity = null;
       }
@@ -437,7 +459,7 @@ async function resolveActor(
 
   // An arbitrary caller-supplied user ID, or a failed provisioning attempt,
   // must not receive the authenticated Free fallback.
-  if (!identity) {
+  if (!identity || identity.status === "suspended") {
     return {
       role: null,
       roles: new Set(),
@@ -449,16 +471,18 @@ async function resolveActor(
     };
   }
 
-  const roleRows = await client
-    .select({ code: peran.code })
-    .from(penggunaPeran)
-    .innerJoin(pengguna, eq(penggunaPeran.penggunaId, pengguna.id))
-    .innerJoin(peran, eq(penggunaPeran.peranId, peran.id))
-    .where(and(
-      eq(penggunaPeran.penggunaId, userId),
-      eq(pengguna.status, "active"),
-      inArray(peran.code, [...ROLE_CODES]),
-    ));
+  const roleRows = provisioned
+    ? await client
+        .select({ code: peran.code })
+        .from(penggunaPeran)
+        .innerJoin(pengguna, eq(penggunaPeran.penggunaId, pengguna.id))
+        .innerJoin(peran, eq(penggunaPeran.peranId, peran.id))
+        .where(and(
+          eq(penggunaPeran.penggunaId, userId),
+          eq(pengguna.status, "active"),
+          inArray(peran.code, [...ROLE_CODES]),
+        ))
+    : initialRoleRows;
 
   const roles = new Set<CourseAccessRoleCode>(
     roleRows

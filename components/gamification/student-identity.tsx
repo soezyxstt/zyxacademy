@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/state-panels";
@@ -14,7 +15,11 @@ import { useStudentSocial } from "./social-provider";
 import { AchievementBoard, profileBadgeFamilies } from "./achievement-board";
 import { RankArtwork } from "./artwork";
 import { StudentAvatar } from "./student-avatar";
-import { ProfileMascot } from "./profile-mascot";
+
+const ProfileMascot = dynamic(
+  () => import("./profile-mascot").then((module) => module.ProfileMascot),
+  { ssr: false, loading: () => null },
+);
 
 const ranks: RankKey[] = ["rakyat", "kades", "camat", "bupati", "gubernur", "presiden"];
 function safeRank(rank: string): RankKey | undefined {
@@ -26,7 +31,7 @@ export function StudentIdentity({ name, identity, showAvatar = true }: { name: s
   const [open, setOpen] = useState(false);
   const content = <StudentIdentityContent name={name} identity={identity} showAvatar={showAvatar} />;
   if (!identity) return <span className="inline-flex min-w-0 items-center gap-2">{content}</span>;
-  return <><button type="button" onClick={() => setOpen(true)} className="inline-flex min-w-0 items-center gap-2 rounded-md text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{content}</button><StudentProfileDialog publicId={identity.publicId} open={open} onOpenChange={setOpen} /></>;
+  return <><button type="button" onClick={() => setOpen(true)} className="inline-flex min-w-0 items-center gap-2 rounded-md text-left hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{content}</button>{open && <StudentProfileDialog publicId={identity.publicId} open={open} onOpenChange={setOpen} />}</>;
 }
 
 /** Shared noninteractive content for buttons and command-menu items. */

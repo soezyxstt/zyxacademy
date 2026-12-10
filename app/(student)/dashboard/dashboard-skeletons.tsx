@@ -16,18 +16,42 @@ export function DashboardHeaderShell({ firstName }: { firstName: string }) {
   );
 }
 
+export function DashboardTodayPlanSkeleton({ firstName }: { firstName: string }) {
+  return (
+    <div>
+      <DashboardHeaderShell firstName={firstName} />
+      <div aria-hidden="true">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Skeleton className="h-6 w-40 max-w-full" />
+          <Skeleton className="h-4 w-20 shrink-0" />
+        </div>
+        <div className="divide-y divide-border/30 zebra-no-rows">
+          {[0, 1].map((index) => (
+            <div key={index} className="flex items-center gap-3 rounded-lg px-2 py-3.5 -mx-2">
+              <Skeleton className="size-5 shrink-0 rounded-md" />
+              <Skeleton className="size-4 shrink-0 rounded-md" />
+              <Skeleton className="h-5 min-w-0 flex-1" />
+              <Skeleton className="size-8 shrink-0 rounded-md" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DashboardSectionSkeleton({ rows = 2 }: { rows?: number }) {
   return (
-    <div className="space-y-3" aria-hidden="true">
-      <div className="flex items-center justify-between border-b border-border/50 pb-2.5">
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-4 w-16" />
+    <div aria-hidden="true">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <Skeleton className="h-6 w-40 max-w-full" />
+        <Skeleton className="h-4 w-16 shrink-0" />
       </div>
-      <div className="divide-y divide-border/30">
+      <div className="divide-y divide-border/25">
         {Array.from({ length: rows }, (_, index) => (
-          <div key={index} className="space-y-2 py-(--row-padding)">
-            <Skeleton className="h-4 w-3/5" />
-            <Skeleton className="h-3 w-2/5" />
+          <div key={index} className="py-(--row-padding)">
+            <Skeleton className="h-5 w-3/5 max-w-full" />
+            <Skeleton className="mt-1 h-4 w-2/5 max-w-full" />
           </div>
         ))}
       </div>
@@ -36,10 +60,49 @@ export function DashboardSectionSkeleton({ rows = 2 }: { rows?: number }) {
 }
 
 export function DashboardPrimaryLearningSkeleton({ count = 2 }: { count?: number }) {
+  const courseRows = Math.min(Math.max(count, 1), 3);
   return (
     <div className="space-y-10" aria-hidden="true">
-      <DashboardSectionSkeleton rows={Math.min(Math.max(count, 1), 3)} />
-      <DashboardSectionSkeleton rows={2} />
+      <div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Skeleton className="h-6 w-44 max-w-full" />
+          <Skeleton className="h-4 w-20 shrink-0" />
+        </div>
+        <div className="divide-y divide-border/25">
+          {Array.from({ length: courseRows }, (_, index) => (
+            <div key={index} className="px-2 py-4 -mx-2">
+              <Skeleton className="h-6 w-3/5 max-w-full" />
+              <div className="mt-2 flex items-center gap-3">
+                <Skeleton className="h-1.5 w-28 max-w-full rounded-full" />
+                <Skeleton className="h-5 w-10 shrink-0" />
+                <Skeleton className="h-4 w-24 max-w-full" />
+              </div>
+              {index === 0 && <Skeleton className="mt-2 h-5 w-2/5 max-w-full" />}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Skeleton className="h-6 w-40 max-w-full" />
+          <Skeleton className="h-4 w-16 shrink-0" />
+        </div>
+        <div className="divide-y divide-border/30">
+          {[0, 1].map((index) => (
+            <div key={index} className="flex items-center justify-between gap-3 px-2 py-3.5 -mx-2">
+              <div className="min-w-0 flex-1">
+                <Skeleton className="h-5 w-3/5 max-w-full" />
+                <div className="mt-1 flex items-center gap-2">
+                  <Skeleton className="h-4 w-28 max-w-[40%]" />
+                  <Skeleton className="h-1 w-16 shrink-0 rounded-full" />
+                  <Skeleton className="h-4 w-8 shrink-0" />
+                </div>
+              </div>
+              <Skeleton className="size-4 shrink-0" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

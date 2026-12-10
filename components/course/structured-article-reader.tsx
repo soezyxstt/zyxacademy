@@ -2,6 +2,7 @@
 
 import { prefersAppReducedMotion } from "@/components/appearance-preferences";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   BookOpen,
@@ -56,7 +57,28 @@ import { useReaderToc } from "@/hooks/use-reader-toc";
 import { isZyraSelectionAskEnabled } from "@/lib/zyra/murid";
 import { extractZyraSelection, type ZyraSelectionContext } from "@/lib/zyra/selection-serializer";
 import { ZyraSelectionToolbar } from "@/components/course/zyra-selection-toolbar";
-import { InlineZyraConversation, createInlineUuid, type InlineZyraQuote, type InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
+import type { InlineZyraQuote, InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
+
+const InlineZyraConversation = dynamic(
+  () => import("@/components/course/inline-zyra-conversation").then((module) => module.InlineZyraConversation),
+  { ssr: false },
+);
+
+function createInlineUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 import {
   type PublicArticleReadModel,
   type PublicSectionReadModel,
@@ -1232,15 +1254,19 @@ function StructuredArticleReaderContent({
                   <ul className="list-disc pl-5">{history.retiredSections.map(row=><li key={row.key}>{row.title} ({row.maxReadPercent}%)</li>)}</ul>
                 </details> : null}
               </aside>}
-              {article.sections.map((sec) => {
+              {article.sections.map((sec, sectionIndex) => {
                 const earlier = history?.sections[sec.id];
                 const isSecDone = hasDisplayedSectionCompletion(sectionProgressMap[sec.id], earlier);
+                const deferOffscreenLayout = sectionIndex >= 2 && sec.slug !== activeSectionSlug;
                 return (
                   <article
                     key={sec.id}
                     id={`section-${sec.slug}`}
                     data-section-slug={sec.slug}
-                    className="scroll-mt-16 space-y-3.5 sm:space-y-6 [&+article]:mt-7 [&+article]:border-t [&+article]:border-border/40 [&+article]:pt-4 md:[&+article]:mt-14 md:[&+article]:pt-5"
+                    className={cn(
+                      "scroll-mt-16 space-y-3.5 sm:space-y-6 [&+article]:mt-7 [&+article]:border-t [&+article]:border-border/40 [&+article]:pt-4 md:[&+article]:mt-14 md:[&+article]:pt-5",
+                      deferOffscreenLayout && "[content-visibility:auto] [contain-intrinsic-size:auto_480px] print:[content-visibility:visible] print:[contain-intrinsic-size:none]",
+                    )}
                   >
                     {earlier?.completed && <p className="text-body-sm text-muted-foreground">
                       {t(earlier.relation === "unchanged" ? "articleReader.previousEditionUnchanged" : "articleReader.previousEditionChanged")}

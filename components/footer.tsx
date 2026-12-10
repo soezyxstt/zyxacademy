@@ -18,7 +18,7 @@ export async function Footer() {
       <div className="container mx-auto max-w-7xl px-(--page-gutter)">
         <div className="grid gap-(--section-gap) py-8 md:grid-cols-12 md:gap-8 md:py-10 lg:gap-12">
           <div className="md:col-span-5 lg:col-span-6">
-            <Link href={localizedPublicPath(locale, "/") ?? "/"} aria-label={t("nav.homeBrand")} className="inline-flex">
+            <Link prefetch={false} href={localizedPublicPath(locale, "/") ?? "/"} aria-label={t("nav.homeBrand")} className="inline-flex">
               <Logo className="[--logo-height:1.75rem] md:[--logo-height:2rem]" />
             </Link>
             <p className="mt-4 max-w-md text-support text-muted-foreground">
@@ -30,27 +30,27 @@ export async function Footer() {
             <h3 className="font-heading text-body-sm font-semibold tracking-tight text-foreground">{t("footer.company")}</h3>
             <ul className="mt-4 space-y-3">
               <li>
-                <Link href={localizedPublicPath(locale, "/plans") ?? "/plans"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                <Link prefetch={false} href={localizedPublicPath(locale, "/plans") ?? "/plans"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("footer.plans")}
                 </Link>
               </li>
               <li>
-                <Link href={localizedPublicPath(locale, "/about") ?? "/about"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                <Link prefetch={false} href={localizedPublicPath(locale, "/about") ?? "/about"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("nav.about")}
                 </Link>
               </li>
               <li>
-                <Link href={localizedPublicPath(locale, "/testimonial") ?? "/testimonial"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                <Link prefetch={false} href={localizedPublicPath(locale, "/testimonial") ?? "/testimonial"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("nav.testimonials")}
                 </Link>
               </li>
               <li>
-                <Link href={localizedPublicPath(locale, "/blog") ?? "/blog"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                <Link prefetch={false} href={localizedPublicPath(locale, "/blog") ?? "/blog"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("nav.blog")}
                 </Link>
               </li>
               <li>
-                <Link href={localizedPublicPath(locale, "/demo") ?? "/demo"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                <Link prefetch={false} href={localizedPublicPath(locale, "/demo") ?? "/demo"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("footer.demo")}
                 </Link>
               </li>
@@ -61,19 +61,19 @@ export async function Footer() {
             <h3 className="font-heading text-body-sm font-semibold tracking-tight text-foreground">{t("footer.legal")}</h3>
             <ul className="mt-4 space-y-3">
               <li>
-                <Link href={localizedPublicPath(locale, "/privacy") ?? "/privacy"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                <Link prefetch={false} href={localizedPublicPath(locale, "/privacy") ?? "/privacy"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("footer.privacy")}
                 </Link>
               </li>
               <li>
-                <Link href={localizedPublicPath(locale, "/terms") ?? "/terms"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
+                <Link prefetch={false} href={localizedPublicPath(locale, "/terms") ?? "/terms"} className="interactive text-body-sm text-muted-foreground transition-colors hover:text-foreground">
                   {t("footer.terms")}
                 </Link>
               </li>
             </ul>
             <div className="mt-6 flex flex-wrap items-center gap-2">
               {env.NEXT_PUBLIC_BRAND_INSTAGRAM && (
-                <Link
+                <Link prefetch={false}
                   href={env.NEXT_PUBLIC_BRAND_INSTAGRAM}
                   className={socialClass}
                   aria-label={t("footer.instagram")}
@@ -84,7 +84,7 @@ export async function Footer() {
                 </Link>
               )}
               {env.NEXT_PUBLIC_BRAND_TIKTOK && (
-                <Link
+                <Link prefetch={false}
                   href={env.NEXT_PUBLIC_BRAND_TIKTOK}
                   className={socialClass}
                   aria-label={t("footer.tiktok")}

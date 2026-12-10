@@ -27,6 +27,7 @@ import {
   NavCollapsible,
   SidebarBackLink,
   SidebarTooltip,
+  prefetchHrefOnIntent,
 } from "@/components/sidebar-shell";
 import { DesktopSidebarShell } from "@/components/navigation/desktop-sidebar-shell";
 import { ADMIN_PINNED_SYNC_EVENT, buildAdminCourseSidebarGroups, decodePathnameSegments, isAdminSubTabActive, resolveAdminCourseSwitchHref } from "@/components/navigation/admin/admin-nav-model";
@@ -826,6 +827,9 @@ function AdminSidebarInner({
                       >
                         <Link
                           href={tab.href}
+                          prefetch={false}
+                          onMouseEnter={() => prefetchHrefOnIntent(router, tab.href)}
+                          onFocus={() => prefetchHrefOnIntent(router, tab.href)}
                           className="flex items-center gap-2 flex-1 min-w-0 text-left"
                         >
                           <tab.icon className="size-3.5 shrink-0" />

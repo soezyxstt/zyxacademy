@@ -1,9 +1,9 @@
 "use client";
 
 import { useId } from "react";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { AssessmentSubmitDialog } from "./assessment-submit-dialog";
-import { ScientificInput } from "@/components/ui/scientific-input";
 import { cn } from "@/lib/utils";
 import {
   Check,
@@ -15,6 +15,19 @@ import {
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { AssessmentUiRenderer } from "@/components/course/assessment-ui-sdk/assessment-ui-renderer";
 import { InteractiveDocumentAttempt } from "@/components/course/interactive-document-context";
+
+const LazyScientificInput = dynamic(
+  () => import("@/components/ui/scientific-input").then((module) => module.ScientificInput),
+  {
+    ssr: false,
+    loading: () => (
+      <output
+        aria-busy="true"
+        className="block h-11 w-full animate-pulse rounded-md border border-border bg-muted/30"
+      />
+    ),
+  },
+);
 import { quizOptionIndicatorClasses } from "@/components/course/quiz-option-styles";
 import { QuestionSourceCitation } from "@/components/course/question-source-citation";
 import type { useQuizPlayer } from "@/hooks/use-quiz-player";
@@ -211,7 +224,7 @@ export function QuizQuestionBody({
             {q.type === "short_answer" ? t("quiz.shortAnswerLabel") : t("quiz.essayLabel")}
           </label>
           {q.type === "short_answer" ? (
-            <ScientificInput
+            <LazyScientificInput
               id={writtenAnswerId}
               disabled={locked}
               value={answerText}

@@ -37,10 +37,18 @@ export default async function AdminCourseAnalyticsPage({ params }: Props) {
   }
 
   const { slug } = await params;
-  const data = await getCourseDetailData(slug);
+  const [data, courseIdentity] = await Promise.all([
+    getCourseDetailData(slug, {
+      includeChapters: false,
+      includeMaterials: false,
+      includeQuizzes: false,
+      includeQuestionCount: false,
+      includeDemoEligibility: false,
+    }),
+    resolveCourseIdentity(slug),
+  ]);
   if (!data) notFound();
 
-  const courseIdentity = await resolveCourseIdentity(slug);
   const compatibleCourseIds = courseIdentity ? courseIdentity.allIds : [data.course.id];
 
   return (

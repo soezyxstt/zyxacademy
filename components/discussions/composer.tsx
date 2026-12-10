@@ -14,7 +14,7 @@ import { ZyraCosmeticAvatar } from "@/components/gamification/zyra-cosmetic-avat
 import { StudentAvatar } from "@/components/gamification/student-avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ZyraComposerInput, type ZyraComposerInputHandle } from "@/components/course/zyra-composer-input";
+import { ZyraComposerInput, type ZyraComposerInputHandle } from "@/components/course/zyra-composer-lazy";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DiscussionReplayTarget, DiscussionSendError, DiscussionSendFailure } from "@/lib/discussions/contracts";
 import { discussionMentionTokens, validDiscussionId } from "@/lib/discussions/policy";

@@ -30,7 +30,13 @@ export default async function AdminCourseDocumentsPage({ params, searchParams }:
   const { slug } = await params;
   const { tab, view } = await searchParams;
   const [data, identity] = await Promise.all([
-    getCourseDetailData(slug),
+    getCourseDetailData(slug, {
+      includeChapters: true,
+      includeMaterials: false,
+      includeQuizzes: false,
+      includeQuestionCount: false,
+      includeDemoEligibility: false,
+    }),
     resolveCourseIdentity(slug),
   ]);
   if (!data || !identity) notFound();

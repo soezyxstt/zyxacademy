@@ -27,11 +27,32 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
   const client = useQueryClient();
   const currentAccount = useQueryAccountCurrent(studentId ?? "");
   const canSave = enabled && Boolean(studentId) && currentAccount;
+  const [idleReady, setIdleReady] = useState(false);
+  useEffect(() => {
+    if (!canSave) return;
+    let cancelled = false;
+    const activate = () => {
+      if (!cancelled) setIdleReady(true);
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      const idleId = window.requestIdleCallback(activate, { timeout: 500 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+      };
+    }
+    const timer = window.setTimeout(activate, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [canSave]);
+  const fetchReady = canSave && idleReady;
   const activeSectionId = activeSection?.id;
   const options = articleProgressQuery(studentId ?? "", article.id, article.version);
   const query = useQuery({
     ...options,
-    enabled: canSave,
+    enabled: canSave && fetchReady,
     initialDataUpdatedAt: 0,
     refetchOnMount: "always",
     // The write path needs a successful signed-in GET even when the display cache is fresh.
@@ -43,7 +64,7 @@ export function useArticleReadingProgress({ article, studentId, courseId, active
   });
   // SSR/initial data deliberately contains no account-private history. Never let
   // a write cancel the first GET or race a new permission/revision check.
-  const hydrated = canSave && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
+  const hydrated = canSave && fetchReady && query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
   const history = canSave && query.isSuccess ? query.data?.history : undefined;
   const writeBoundary = useRef({ hydrated, history });
   writeBoundary.current = { hydrated, history };

@@ -11,6 +11,7 @@ import { resolveCourseIdentity } from "@/lib/admin/course-identity";
 import { canAccessCourseContent, resolveCourseAccess } from "@/lib/student/course-access";
 import { isCourseVideoKey, isCourseVideoThumbnailKey, isPrivateAttachmentKey, isProtectedCourseDiktatPdfKey, isProtectedProductDiktatPdfKey, isSafeKey, leafFilename, quizAttachmentPrefix, scopedStorageFileKind } from "@/lib/storage/keys";
 import { getS3StorageConfig } from "@/lib/storage/r2";
+import { isConditionalRequestFresh, isImmutablePublicThumbnailKey } from "@/lib/storage/cache-headers";
 
 let cachedS3: { client: S3Client; bucket: string } | null = null;
 function getNeonS3() {
@@ -529,7 +530,7 @@ function buildStorageResponseHeaders(
   // public storage objects on the cacheable response path.
   if (isScopedFile || isFormFile || diktatAuthorization.matched || quizAuthorization.matched || videoAuthorization.matched) {
     headers.set("Cache-Control", "private, no-store");
-  } else if (isVideoThumbnail) {
+  } else if (isVideoThumbnail || isImmutablePublicThumbnailKey(key)) {
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
   } else {
     headers.set("Cache-Control", "public, max-age=300, stale-while-revalidate=86400");
@@ -594,6 +595,34 @@ export async function GET(
     const rangeHeader = req.headers.get("range");
 
     const { client: s3, bucket } = getNeonS3();
+
+    // Conditional revalidation for public objects only. Protected delivery
+    // above already ran every authorization branch, and it must never answer
+    // 304 ahead of the object fetch. Range requests keep their own semantics.
+    const isProtectedDelivery = authResult.isScopedFile || authResult.isFormFile || authResult.diktatAuthorization.matched || authResult.quizAuthorization.matched || authResult.videoAuthorization.matched;
+    const ifNoneMatch = req.headers.get("if-none-match");
+    const ifModifiedSince = req.headers.get("if-modified-since");
+    if (!isProtectedDelivery && !rangeHeader && (ifNoneMatch || ifModifiedSince)) {
+      try {
+        const head = await s3.send(new HeadObjectCommand({
+          Bucket: bucket,
+          Key: authResult.key,
+          ...(authResult.objectVersion ? { IfMatch: authResult.objectVersion } : {}),
+        }));
+        if (isConditionalRequestFresh(
+          { ifNoneMatch, ifModifiedSince },
+          { etag: head.ETag, lastModified: head.LastModified },
+        )) {
+          const headers = buildStorageResponseHeaders(authResult, head);
+          headers.delete("Content-Length");
+          headers.delete("Content-Range");
+          return new Response(null, { status: 304, headers });
+        }
+      } catch {
+        // Fall through to the canonical GET so missing or failing objects
+        // surface through the existing error mapping.
+      }
+    }
     const command = new GetObjectCommand({
       Bucket: bucket,
       Key: authResult.key,
@@ -649,6 +678,16 @@ export async function HEAD(
 
     const s3Res = await s3.send(command);
     const headers = buildStorageResponseHeaders(authResult, s3Res);
+
+    const isProtectedDelivery = authResult.isScopedFile || authResult.isFormFile || authResult.diktatAuthorization.matched || authResult.quizAuthorization.matched || authResult.videoAuthorization.matched;
+    if (!isProtectedDelivery && isConditionalRequestFresh(
+      { ifNoneMatch: req.headers.get("if-none-match"), ifModifiedSince: req.headers.get("if-modified-since") },
+      { etag: s3Res.ETag, lastModified: s3Res.LastModified },
+    )) {
+      headers.delete("Content-Length");
+      headers.delete("Content-Range");
+      return new Response(null, { status: 304, headers });
+    }
 
     return new Response(null, {
       status: 200,

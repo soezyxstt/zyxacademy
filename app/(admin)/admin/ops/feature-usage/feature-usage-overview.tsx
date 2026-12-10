@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Activity, AlertCircle, MousePointerClick, TrendingDown, TrendingUp, Trophy, Users } from "lucide-react";
 import { AdminSectionTitle } from "@/components/admin/section-title";
 import { AdminTable, AdminTableHead } from "@/components/admin/table";
@@ -31,11 +31,13 @@ export function FeatureUsageOverview({
   const t = useTranslations("adminOps.featureUsageUI");
   const { locale } = useAppLocale();
   const localeTag = locale === "id" ? "id-ID" : "en-US";
-  const number = new Intl.NumberFormat(localeTag, { maximumFractionDigits: 1 });
-  const percent = new Intl.NumberFormat(localeTag, { style: "percent" });
-  const signedPercent = new Intl.NumberFormat(localeTag, { style: "percent", signDisplay: "exceptZero" });
+  const { number, percent, signedPercent } = useMemo(() => ({
+    number: new Intl.NumberFormat(localeTag, { maximumFractionDigits: 1 }),
+    percent: new Intl.NumberFormat(localeTag, { style: "percent" }),
+    signedPercent: new Intl.NumberFormat(localeTag, { style: "percent", signDisplay: "exceptZero" }),
+  }), [localeTag]);
   const average = totals.activeUsers > 0 ? totals.events / totals.activeUsers : 0;
-  const highlights = [
+  const highlights = useMemo(() => [
     insights.fastestGrowing && {
       title: t("insightFastestGrowing"),
       feature: insights.fastestGrowing.key,
@@ -55,7 +57,7 @@ export function FeatureUsageOverview({
       icon: AlertCircle,
       iconClass: "text-status-warning",
     },
-  ].filter((highlight) => highlight !== null);
+  ].filter((highlight) => highlight !== null), [insights, percent, signedPercent, t]);
 
   return (
     <div className="min-w-0 space-y-8 md:space-y-10">

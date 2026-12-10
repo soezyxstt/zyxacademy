@@ -306,7 +306,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
             >
               <div className="min-w-0 space-y-1">
                 <h3 className="wrap-break-word font-heading text-body-sm font-bold">
-                  <Link href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()} className="text-foreground hover:underline">
+                  <Link prefetch={false} href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()} className="text-foreground hover:underline">
                     {c.title}
                   </Link>
                 </h3>
@@ -341,7 +341,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
                 </TooltipProvider>
                 <DropdownMenuContent align="end" className="w-40">
                   <DropdownMenuItem asChild>
-                    <Link href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()}>
+                    <Link prefetch={false} href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()}>
                       <ArrowRight className="size-4 text-muted-foreground" />
                       <span>{t("courses.manage")}</span>
                     </Link>
@@ -370,7 +370,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
             {filteredCourses.map((c) => (
               <div key={c.id} className="flex items-start justify-between gap-3 py-(--row-padding)">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <Link href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()} className="block wrap-break-word font-heading text-body-sm font-bold text-foreground hover:underline">
+                  <Link prefetch={false} href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()} className="block wrap-break-word font-heading text-body-sm font-bold text-foreground hover:underline">
                     {c.title}
                   </Link>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -397,7 +397,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-40">
                     <DropdownMenuItem asChild>
-                      <Link href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()}>
+                      <Link prefetch={false} href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()}>
                         <ArrowRight className="size-4 text-muted-foreground" />
                         <span>{t("courses.manage")}</span>
                       </Link>
@@ -440,7 +440,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
                     {c.id}
                   </td>
                   <td className="px-3.5 py-2.5">
-                    <Link href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()} className="font-semibold text-foreground hover:text-primary">
+                    <Link prefetch={false} href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()} className="font-semibold text-foreground hover:text-primary">
                       {c.title}
                     </Link>
                     <span className="block text-body-xs text-muted-foreground">{t(`courses.pricing.${c.pricing?.category ?? "premium"}`)}</span>
@@ -473,7 +473,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-40">
                         <DropdownMenuItem asChild>
-                          <Link href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()}>
+                          <Link prefetch={false} href={`/admin/courses/${c.id}`} onClick={() => void hapticMedium()}>
                             <ArrowRight className="size-4 text-muted-foreground" />
                             <span>{t("courses.manage")}</span>
                           </Link>

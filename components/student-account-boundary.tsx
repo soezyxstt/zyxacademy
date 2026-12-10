@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useSession } from "@/lib/auth-client";
+import { useInitialSession } from "@/components/providers/initial-session-provider";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { useSyncQueryAccount } from "@/hooks/use-query-account";
 
@@ -27,7 +28,11 @@ export function StudentAccountBoundary({ children }: Props) {
 }
 
 function LiveAccountBoundary({ children }: Props) {
+  const initialSession = useInitialSession();
   const session = useSession();
-  useSyncQueryAccount(session.data?.user.id, session.isPending);
-  return children(session);
+  const resolved: StudentAccountState = session.isPending && initialSession
+    ? { data: initialSession, isPending: false }
+    : session;
+  useSyncQueryAccount(resolved.data?.user.id, resolved.isPending);
+  return children(resolved);
 }

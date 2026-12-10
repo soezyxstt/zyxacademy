@@ -14,8 +14,10 @@ export async function generateMetadata() {
 }
 
 export default async function TutorPage() {
-  const locale = await getAppLocale();
-  const session = await getAuthSession();
+  const [locale, session] = await Promise.all([
+    getAppLocale(),
+    getAuthSession(),
+  ]);
   if (!session?.user) redirect("/");
 
   const isAuthorized = await hasAnyPeran(session.user.id, ["tutor"], { allowAdmin: false });

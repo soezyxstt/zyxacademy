@@ -129,7 +129,7 @@ export function ChapterOutlineList({ chapters, showCount = true }: { chapters: C
           return (
             <li key={chapter.id}>
               {chapter.href ? (
-                <Link href={chapter.href} className={courseListRowClass("-mx-2.5 block px-2.5 py-0")}>
+                <Link prefetch={false} href={chapter.href} className={courseListRowClass("-mx-2.5 block px-2.5 py-0")}>
                   {row}
                 </Link>
               ) : (

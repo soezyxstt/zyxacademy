@@ -19,7 +19,7 @@ import {
   ide,
   knowledgeObjects,
 } from "@/db/schema";
-import { eq, and, lte, or, isNull, inArray, gte, sql, desc, asc, notInArray } from "drizzle-orm";
+import { eq, and, lte, or, isNull, inArray, gte, sql, desc, asc, notInArray, ne } from "drizzle-orm";
 import {
   CourseLearningSummary,
   CourseDailyPlan,
@@ -28,7 +28,7 @@ import {
   CourseOverviewActionCard,
   CourseAttentionItem,
 } from "@/types/course-learning";
-import { getCourseChapterOutline, getStudentVisibleCourseQuizzes } from "@/lib/course-utils";
+import { getCourseChapterOutline, resolveStudentCourse } from "@/lib/course-utils";
 import { getMastery } from "@/lib/mastery-store";
 import { getOrUpdateStreak } from "@/lib/streak-service";
 import { learningActivityDescription, learningActivityReferenceCandidates } from "@/lib/learning-activity";
@@ -213,10 +213,10 @@ export async function getCourseLearningSummary(
     lastProgress,
     dueCount,
     recentEvents,
-    totalSeconds,
-    completedMatsRows,
+    materialStatsRows,
     reviewedCardsRows,
     streakInfo,
+    canonicalCourseRows,
   ] = await Promise.all([
     getContinueReading(studentId, courseId),
     getCardsDueToday(studentId, courseId),
@@ -236,16 +236,17 @@ export async function getCourseLearningSummary(
       )
       .orderBy(desc(learningEvents.createdAt))
       .limit(5),
-    getTotalStudyTime(studentId, courseId),
     db
-      .select({ count: sql<number>`count(*)` })
+      .select({
+        totalTime: sql<number>`coalesce(sum(${studentMaterialProgress.timeSpentSeconds}), 0)`,
+        completedCount: sql<number>`count(*) filter (where ${studentMaterialProgress.completionPercent} >= 90)`,
+      })
       .from(studentMaterialProgress)
       .innerJoin(websiteMaterials, eq(studentMaterialProgress.materialId, websiteMaterials.id))
       .where(
         and(
           eq(studentMaterialProgress.studentId, studentId),
           eq(websiteMaterials.courseId, courseId),
-          gte(studentMaterialProgress.completionPercent, 90)
         )
       ),
     db
@@ -263,6 +264,11 @@ export async function getCourseLearningSummary(
       console.error("Failed to load streak for summary:", e);
       return null;
     }),
+    db
+      .select({ id: mataKuliah.id, legacyId: mataKuliah.legacyCourseId })
+      .from(mataKuliah)
+      .where(or(eq(mataKuliah.id, courseId), eq(mataKuliah.legacyCourseId, courseId)))
+      .limit(1),
   ]);
 
   const continueReading = lastProgress
@@ -288,10 +294,7 @@ export async function getCourseLearningSummary(
     event.conceptName ? learningActivityReferenceCandidates(event.conceptName) : []
   ))];
   if (references.length > 0) {
-    const [canonicalCourse] = await db.select({ id: mataKuliah.id, legacyId: mataKuliah.legacyCourseId })
-      .from(mataKuliah)
-      .where(or(eq(mataKuliah.id, courseId), eq(mataKuliah.legacyCourseId, courseId)))
-      .limit(1);
+    const [canonicalCourse] = canonicalCourseRows;
     const courseIds = [...new Set([courseId, canonicalCourse?.id, canonicalCourse?.legacyId].filter((id): id is string => Boolean(id)))];
     const titleGroups = await Promise.all([
       db.select({ id: artikel.id, title: artikel.title }).from(artikel)
@@ -333,9 +336,10 @@ export async function getCourseLearningSummary(
     };
   });
 
+  const totalSeconds = Number(materialStatsRows[0]?.totalTime) || 0;
   const studyTimeMin = Math.round(totalSeconds / 60);
-  const completedMaterialsCount = completedMatsRows[0]?.count || 0;
-  const cardsReviewedCount = reviewedCardsRows[0]?.count || 0;
+  const completedMaterialsCount = Number(materialStatsRows[0]?.completedCount) || 0;
+  const cardsReviewedCount = Number(reviewedCardsRows[0]?.count) || 0;
   const currentStreakDays = streakInfo?.current ?? 0;
 
   const studyStatistics = {
@@ -592,7 +596,9 @@ export async function getChapterProgressSummary(studentId: string, courseId: str
 export async function getCourseOverviewData(
   studentId: string,
   courseId: string,
-  preloadedChapterOutline?: Awaited<ReturnType<typeof getCourseChapterOutline>>
+  preloadedChapterOutline?:
+    | Awaited<ReturnType<typeof getCourseChapterOutline>>
+    | ReturnType<typeof getCourseChapterOutline>
 ): Promise<CourseOverviewData> {
   const [
     lastProgress,
@@ -605,7 +611,23 @@ export async function getCourseOverviewData(
     preloadedChapterOutline
       ? Promise.resolve(preloadedChapterOutline)
       : getCourseChapterOutline(courseId, studentId),
-    getStudentVisibleCourseQuizzes(courseId),
+    resolveStudentCourse(courseId).then((course) => {
+      const compatibilityCourseId = course?.legacyId ?? courseId;
+      return db
+        .select({
+          id: quizTemplates.id,
+          selectionRules: quizTemplates.selectionRules,
+        })
+        .from(quizTemplates)
+        .where(
+          and(
+            eq(quizTemplates.courseId, compatibilityCourseId),
+            eq(quizTemplates.status, "published"),
+            ne(quizTemplates.category, "simulation")
+          )
+        )
+        .orderBy(desc(quizTemplates.createdAt));
+    }),
     getCardsDueToday(studentId, courseId),
     getMastery(studentId, courseId),
   ]);

@@ -55,16 +55,27 @@ export function CourseOverviewPrimaryActionsSkeleton({ announce = true }: Announ
           {[0, 1, 2].map((index) => (
             <div
               key={index}
-              className="flex min-w-0 items-center gap-3 rounded-xl border border-border/60 bg-card/70 p-(--compact-gap)"
+              className="flex min-w-0 items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-3"
             >
               <Skeleton className="size-9 shrink-0 rounded-lg" />
               <div className="min-w-0 flex-1">
-                <Skeleton className="h-4 w-16 max-w-full" />
-                <Skeleton className="mt-0.5 h-3 w-24 max-w-full" />
+                <Skeleton className="h-5 w-16 max-w-full" />
+                <Skeleton className="mt-0.5 h-4 w-24 max-w-full" />
               </div>
               <Skeleton className="size-4 shrink-0" />
             </div>
           ))}
+        </div>
+      </div>
+      <div className="mb-6 text-left" aria-hidden="true">
+        <div className="mb-1.5 flex items-center gap-1.5">
+          <Skeleton className="size-3.5 shrink-0" />
+          <Skeleton className="h-4 w-28 max-w-full" />
+        </div>
+        <div className="flex items-center gap-3 rounded-lg px-2.5 py-2.5">
+          <Skeleton className="size-7 shrink-0 rounded-lg" />
+          <Skeleton className="h-5 min-w-0 flex-1" />
+          <Skeleton className="size-4 shrink-0" />
         </div>
       </div>
     </CourseSkeletonRegion>

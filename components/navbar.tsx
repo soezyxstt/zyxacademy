@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowDownToLine, ArrowUpRight, Menu, Search, SquareArrowOutUpRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -15,6 +15,7 @@ import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { LanguageMenu } from "@/components/language-menu";
 import { localizedPublicPath } from "@/lib/public-locale-routes";
 import { useOpenInstalledAppHref } from "@/hooks/use-open-installed-app";
+import { prefetchHrefOnIntent } from "@/components/sidebar-shell";
 import { cn } from "@/lib/utils";
 
 const links = [
@@ -25,6 +26,7 @@ const links = [
 export function Navbar() {
   const t = useTranslations("marketing");
   const pathname = usePathname();
+  const router = useRouter();
   const installedAppHref = useOpenInstalledAppHref();
   const common = useTranslations("common");
   const { locale } = useAppLocale();
@@ -80,7 +82,7 @@ export function Navbar() {
     <Button variant="marketingPrimary" asChild className="h-10 gap-2 px-4 no-underline! max-lg:mb-1 max-lg:h-14 max-lg:w-full max-lg:justify-between max-lg:px-5">
       {installedAppHref
         ? <a href={installedAppHref} onClick={() => setOpen(false)}>{common("openInstalledApp")}<SquareArrowOutUpRight aria-hidden /></a>
-        : <Link href={hrefFor("/download")} onClick={() => setOpen(false)}>{t("nav.download")}<ArrowDownToLine aria-hidden /></Link>}
+        : <Link href={hrefFor("/download")} prefetch={false} onMouseEnter={() => prefetchHrefOnIntent(router, hrefFor("/download"))} onFocus={() => prefetchHrefOnIntent(router, hrefFor("/download"))} onClick={() => setOpen(false)}>{t("nav.download")}<ArrowDownToLine aria-hidden /></Link>}
     </Button>
   );
 
@@ -88,7 +90,7 @@ export function Navbar() {
     <header ref={header} className="fixed inset-x-0 top-0 z-50 h-(--marketing-navbar-height) border-b border-border/70 bg-background/95 backdrop-blur-md">
       <div aria-hidden="true" className={cn("fixed inset-x-0 top-full -z-10 h-dvh bg-black/25 lg:hidden transition-opacity duration-200 motion-reduce:transition-none", open ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none")} onClick={() => { setOpen(false); toggle.current?.focus(); }} />
       <nav aria-label={t("nav.primary")} className="marketing-container flex h-full items-center justify-between gap-2 lg:justify-start lg:gap-0">
-        <Link href={hrefFor("/")} onClick={() => setOpen(false)} aria-label={t("nav.homeBrand")} className="flex min-h-10 shrink-0 items-center">
+        <Link href={hrefFor("/")} prefetch={false} onMouseEnter={() => prefetchHrefOnIntent(router, hrefFor("/"))} onFocus={() => prefetchHrefOnIntent(router, hrefFor("/"))} onClick={() => setOpen(false)} aria-label={t("nav.homeBrand")} className="flex min-h-10 shrink-0 items-center">
           <Logo className="[--logo-height:0.95rem] sm:[--logo-height:1.15rem]" />
         </Link>
         <div id="mobile-navigation" ref={panel} aria-hidden={open || desktopNav || !navSynced ? undefined : true} inert={!open && !desktopNav && navSynced} className={cn(
@@ -102,7 +104,7 @@ export function Navbar() {
           <ul className="flex flex-col lg:mx-auto lg:flex-row lg:items-center lg:gap-5 xl:gap-6">
             {links.map(([key, path]) => (
               <li key={path} className="max-lg:border-b max-lg:border-border">
-                <Link href={hrefFor(path)} onClick={() => setOpen(false)} aria-current={pathname === hrefFor(path) || pathname === path ? "page" : undefined}
+                <Link href={hrefFor(path)} prefetch={false} onMouseEnter={() => prefetchHrefOnIntent(router, hrefFor(path))} onFocus={() => prefetchHrefOnIntent(router, hrefFor(path))} onClick={() => setOpen(false)} aria-current={pathname === hrefFor(path) || pathname === path ? "page" : undefined}
                   className="flex min-h-14 select-none items-center justify-between text-body-base font-medium no-underline! hover:text-primary active:bg-muted/60 aria-[current=page]:text-primary lg:min-h-10 lg:text-body-sm">
                   {t(key)}<ArrowUpRight className="size-4 text-muted-foreground lg:hidden" aria-hidden />
                 </Link>

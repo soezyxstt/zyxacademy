@@ -71,7 +71,7 @@ import {
 } from "@/components/course/zyra-attachment-composer";
 import { ZyraAllowanceSummary } from "@/components/course/zyra-allowance-summary";
 import { ZyraMathPalette } from "@/components/course/zyra-math-palette";
-import { ZyraComposerInput, type ZyraComposerInputHandle } from "@/components/course/zyra-composer-input";
+import { ZyraComposerInput, type ZyraComposerInputHandle } from "@/components/course/zyra-composer-lazy";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { getPlaygroundBridge, subscribePlaygroundBridge } from "@/components/coding/playground-bridge";
 import { PythonPresets, pythonPresets, type PythonPreset } from "@/components/coding/python-presets";

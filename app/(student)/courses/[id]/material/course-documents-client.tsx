@@ -217,19 +217,19 @@ function HierarchyDocumentCard({
   };
 
   return (
-    <Link
+    <Link prefetch={false}
       href={itemHref}
       onClick={handleClick}
       className={isAdmin
-        ? "group flex min-w-0 items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-        : courseListRowClass("items-center justify-between px-2.5 sm:px-3.5 py-2.5 text-left")}
+        ? "group flex min-h-[80px] min-w-0 items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 sm:min-h-[90px]"
+        : courseListRowClass("min-h-[70px] items-center justify-between px-2.5 py-2.5 text-left sm:min-h-[90px] sm:px-3.5")}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         {/* Document Thumbnail Preview */}
         <div
           className={cn(
-            "relative aspect-[16/10] w-20 sm:w-28 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/30 shadow-2xs transition-colors group-hover:border-border",
-            isAdmin && cn("w-24 rounded-md border-l-[3px]", tierStyle.borderAccent)
+            "relative aspect-[16/10] h-[50px] w-20 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/30 shadow-2xs transition-colors group-hover:border-border sm:h-[70px] sm:w-28",
+            isAdmin && cn("h-[60px] w-24 rounded-md border-l-[3px] sm:h-[70px] sm:w-28", tierStyle.borderAccent)
           )}
         >
           {material.thumbnailUrl && failedThumbnail !== material.thumbnailUrl ? (
@@ -257,7 +257,7 @@ function HierarchyDocumentCard({
           >
             {cleanDocTitle(material.title, courseTitle, tier)}
           </p>
-          <p className="mt-1 break-words text-body-xs leading-tight text-muted-foreground">
+          <p className="mt-1 min-h-4 break-words text-body-xs leading-tight text-muted-foreground">
             <span className={isAdmin ? tierStyle.textColor : "font-medium text-foreground/75"}>{t(`documents.materialTypes.${tier}`)}</span>
             {secondaryMeta.length > 0 && <span> · {secondaryMeta.join(" · ")}</span>}
           </p>
@@ -283,13 +283,13 @@ function HierarchyDocumentCard({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem asChild>
-              <Link href={`${itemHref}?mode=edit`}>
+              <Link prefetch={false} href={`${itemHref}?mode=edit`}>
                 <Pencil className="size-3.5 mr-2" />
                 {t("documents.editDocument")}
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href={itemHref}>
+              <Link prefetch={false} href={itemHref}>
                 <Eye className="size-3.5 mr-2" />
                 {t("documents.preview")}
               </Link>
@@ -322,7 +322,7 @@ function HierarchyDocumentCard({
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
-                  <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
+                  <Link prefetch={false} href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
                     <BookOpenCheck className="size-3.5 mr-2" />
                     {t("documents.manageReview")}
                   </Link>
@@ -396,11 +396,15 @@ function CollapsibleDocumentSection({
 }) {
   const t = useTranslations("learning");
   const hasDocuments = materials.length > 0;
+  const [interacted, setInteracted] = useState(false);
 
   return (
     <Collapsible
       open={open && hasDocuments}
-      onOpenChange={onOpenChange}
+      onOpenChange={(nextOpen) => {
+        setInteracted(true);
+        onOpenChange(nextOpen);
+      }}
       className={cn("border-b last:border-b-0", isAdmin ? "border-border/45" : "border-border/35")}
     >
       <CollapsibleTrigger
@@ -429,7 +433,7 @@ function CollapsibleDocumentSection({
         )}
       </CollapsibleTrigger>
       {hasDocuments ? (
-        <CollapsibleContent>
+        <CollapsibleContent style={interacted ? undefined : { animation: "none" }}>
           <div className={isAdmin ? "divide-y divide-border/40 border-t border-border/40 bg-card/25" : "divide-y divide-border/25 pb-1.5"}>
             {materials.map((material) => (
               <HierarchyDocumentCard
@@ -619,7 +623,7 @@ export function CourseDocumentsClient({
           <div className="flex min-w-0 items-center gap-2 text-body-xs text-muted-foreground">
             <span>{t("documents.lockedArticleNotice")}</span>
           </div>
-          <Link href="/plans" className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1.5 text-body-sm font-semibold text-foreground hover:bg-muted">
+          <Link prefetch={false} href="/plans" className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1.5 text-body-sm font-semibold text-foreground hover:bg-muted">
             {t("documents.activateAccess")}
           </Link>
         </div>

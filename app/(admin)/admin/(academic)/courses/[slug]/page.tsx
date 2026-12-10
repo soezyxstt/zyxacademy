@@ -68,7 +68,14 @@ export default async function AdminCourseDetailPage({
   }
 
   const [data, identity] = await Promise.all([
-    getCourseDetailData(slug),
+    getCourseDetailData(slug, {
+      includeChapters: true,
+      includeMaterials: false,
+      includeQuizzes: true,
+      includeQuestions: false,
+      includeQuestionCount: true,
+      includeDemoEligibility: false,
+    }),
     resolveCourseIdentity(slug),
   ]);
   if (!data || !identity) {

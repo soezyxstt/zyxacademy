@@ -36,7 +36,7 @@ import { StudentAccountBoundary } from "@/components/student-account-boundary";
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { cn } from "@/lib/utils";
 import { StudentNavigationItems, type StudentNavigationItem } from "@/components/student-navigation-items";
-import { NavGroup, NavItem, SidebarBackLink, SidebarTooltip } from "@/components/sidebar-shell";
+import { NavGroup, NavItem, SidebarBackLink, SidebarTooltip, prefetchHrefOnIntent } from "@/components/sidebar-shell";
 import { useStudentTabLinkOptions } from "@/components/navigation/student/student-tab-reuse";
 import { DesktopSidebarShell } from "@/components/navigation/desktop-sidebar-shell";
 import { StreakCalendarStrip } from "@/components/dashboard/streak-calendar-strip";
@@ -429,7 +429,10 @@ function StudentSidebarContent({
           trailing={
             <Link
               href={href("/courses")}
+              prefetch={false}
               {...optionsFor(href("/courses"))}
+              onMouseEnter={() => prefetchHrefOnIntent(router, href("/courses"), optionsFor(href("/courses")).prefetch)}
+              onFocus={() => prefetchHrefOnIntent(router, href("/courses"), optionsFor(href("/courses")).prefetch)}
               aria-label={t("navigation.exploreCourses")}
               title={t("navigation.exploreCourses")}
               className={cn(

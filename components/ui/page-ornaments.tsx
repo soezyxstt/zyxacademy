@@ -4,9 +4,14 @@
  *   1. Radial glow blobs (brand colors, stronger than before)
  *   2. SVG ring clusters (concentric circles from corners)
  *   3. SVG geometric shapes (hexagons, triangles)
- *   4. Floating math/science symbols (HTML, uses heading font)
+ *   4. Floating math/science symbols (SVG text, uses heading font)
  *
  * Place as the FIRST child inside a `relative overflow-hidden` container.
+ * The layer is anchored to a constant `100svh` height (clipped to the
+ * container when the container is shorter) with strict containment, so
+ * container growth from async content can never shift the decorations.
+ * Math symbols render as SVG text, which Chromium never treats as an
+ * HTML largest-contentful-paint candidate.
  */
 
 import type { CSSProperties } from "react";
@@ -117,7 +122,7 @@ function GeometricLayer({ shapes }: { shapes: ShapeSpec[] }) {
   );
 }
 
-// ─── Layer: Math/science symbols (HTML for proper font rendering) ─────────────
+// ─── Layer: Math/science symbols (SVG vector paths, never an LCP text candidate) ─
 
 type MathSpec = {
   symbol: string;
@@ -129,29 +134,56 @@ type MathSpec = {
   opacity?: number;
 };
 
+/** Normalized stroke paths in a -50..50 coordinate box so SVG never emits text nodes. */
+const MATH_GLYPH_PATHS: Record<string, string> = {
+  "∑": "M 28 -32 H -26 L 6 0 L -26 32 H 28",
+  "∫": "M 18 -38 C 6 -44 -2 -34 -2 -18 L -2 18 C -2 34 -10 44 -22 38",
+  "π": "M -32 -22 H 32 M -14 -22 V 28 M 14 -22 V 20 C 14 28 20 30 26 28",
+  "∇": "M -30 -28 H 30 L 0 30 Z",
+  "φ": "M 0 -38 V 38 M -24 2 C -24 -14 -12 -22 0 -22 C 12 -22 24 -14 24 2 C 24 18 12 24 0 24 C -12 24 -24 18 -24 2 Z",
+  "∞": "M 0 0 C -10 -18 -34 -18 -34 0 C -34 18 -10 18 0 0 C 10 -18 34 -18 34 0 C 34 18 10 18 0 0",
+  "Δ": "M 0 -30 L 30 28 H -30 Z",
+  "∂": "M -14 -26 C -4 -36 20 -34 22 -10 C 24 16 14 32 -4 32 C -20 32 -26 18 -22 4 C -18 -10 4 -12 18 2",
+  "λ": "M -24 -32 C -12 -34 -4 -24 4 -4 L 24 32 M 2 -4 L -22 32",
+  "√": "M -34 4 L -20 4 L -6 30 L 14 -30 H 34",
+  "×": "M -24 -24 L 24 24 M 24 -24 L -24 24",
+  "σ": "M 30 -20 H 2 C -14 -20 -26 -8 -26 8 C -26 22 -14 30 0 30 C 14 30 24 20 24 6 C 24 -8 14 -20 2 -20",
+  "θ": "M 0 -32 C -18 -32 -26 -16 -26 0 C -26 16 -18 32 0 32 C 18 32 26 16 26 0 C 26 -16 18 -32 0 -32 Z M -24 0 H 24",
+};
+
 function MathLayer({ symbols }: { symbols: MathSpec[] }) {
   return (
-    <>
-      {symbols.map((s, i) => (
-        <span
-          key={i}
-          aria-hidden
-          className="absolute select-none pointer-events-none font-heading leading-none font-bold"
-          style={
-            {
-              left: s.x,
-              top: s.y,
-              fontSize: s.size,
-              color: s.color ?? "var(--primary)",
-              opacity: s.opacity ?? 0.08,
-              transform: `translate(-50%, -50%) rotate(${s.rotation ?? 0}deg)`,
-            } as CSSProperties
-          }
-        >
-          {s.symbol}
-        </span>
-      ))}
-    </>
+    <svg
+      className="absolute inset-0 w-full h-full pointer-events-none"
+      viewBox={`0 0 ${ornamentViewBox.width} ${ornamentViewBox.height}`}
+      fill="none"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden
+      focusable="false"
+    >
+      {symbols.map((s, i) => {
+        const path = MATH_GLYPH_PATHS[s.symbol];
+        if (!path) return null;
+        const x = (parseFloat(s.x) / 100) * ornamentViewBox.width;
+        const y = (parseFloat(s.y) / 100) * ornamentViewBox.height;
+        const scale = s.size / 100;
+        return (
+          <g
+            key={i}
+            transform={`translate(${x} ${y}) rotate(${s.rotation ?? 0}) scale(${scale})`}
+            opacity={s.opacity ?? 0.08}
+          >
+            <path
+              d={path}
+              stroke={s.color ?? "var(--primary)"}
+              strokeWidth={11}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -237,9 +269,9 @@ export function PageOrnaments({ variant }: { variant: Variant }) {
   return (
     <div
       data-page-ornaments
-      className={`pointer-events-none select-none absolute inset-0 overflow-hidden ${opacity
+      className={`pointer-events-none select-none absolute inset-x-0 top-0 h-svh max-h-full overflow-hidden ${opacity
         ? "opacity-[var(--ornament-opacity)] dark:opacity-[var(--ornament-opacity-dark)]" : "opacity-35 dark:opacity-25"}`}
-      style={opacity}
+      style={{ ...(opacity ?? {}), contain: "strict" }}
       aria-hidden
     >
       {cfg.glows.map((g, i) => <GlowBlob key={i} {...g} />)}

@@ -1,6 +1,7 @@
 "use client";
 import { useTranslations } from "@/lib/i18n/client";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Play, Square, RotateCcw, ExternalLink, Loader2, CheckCircle2, AlertCircle, PanelRightClose, PanelRightOpen, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,9 +17,16 @@ import { StudentAccountBoundary, type StudentAccountState } from "@/components/s
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { prefersAppReducedMotion } from "@/components/appearance-preferences";
 import type { InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
-import { PythonEditor } from "./python-editor";
-import { CodingHelp } from "./coding-help";
 import { registerPlaygroundBridge, type PlaygroundBridge } from "./playground-bridge";
+
+const PythonEditor = dynamic(
+  () => import("./python-editor").then((module) => module.PythonEditor),
+  { ssr: false },
+);
+const CodingHelp = dynamic(
+  () => import("./coding-help").then((module) => module.CodingHelp),
+  { ssr: false },
+);
 import { useCodingDraft } from "./use-coding-draft";
 import { StaticCodeBoundary } from "./article-coding";
 import { createBrowserPythonRuntime, preloadPythonAssets } from "@/lib/coding/browser-runtime";
