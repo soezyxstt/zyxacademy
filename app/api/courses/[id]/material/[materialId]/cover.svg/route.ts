@@ -14,6 +14,88 @@ function displayTitle(rawTitle: string): string {
   return trimmed;
 }
 
+// Covers are deterministic functions of published content (generationHash
+// and version). A versioned URL (?v= or ?generationHash=) never changes, so
+// it can be cached immutably; unversioned URLs get a long shared-cache
+// lifetime with stale-while-revalidate and ETag revalidation.
+function cacheControlFor(request: Request): string {
+  let versioned = false;
+  try {
+    const params = new URL(request.url).searchParams;
+    versioned = params.has("v") || params.has("generationHash");
+  } catch {
+    versioned = false;
+  }
+  return versioned
+    ? "public, max-age=31536000, immutable"
+    : "public, max-age=86400, stale-while-revalidate=604800";
+}
+
+function ifNoneMatchMatches(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  if (header.trim() === "*") return true;
+  return header
+    .split(",")
+    .some((candidate) => candidate.trim().replace(/^W\//, "") === etag);
+}
+
+// Short-lived in-process LRU so repeat renders (for example the material
+// list re-rendering the same cards) are served from memory instead of the
+// database. Entries expire quickly, so a republished cover still refreshes
+// through normal ETag revalidation within a minute.
+const COVER_CACHE_TTL_MS = 60_000;
+const COVER_CACHE_MAX_ENTRIES = 512;
+
+type CachedCover = {
+  svg: string;
+  etag: string;
+  expiresAt: number;
+};
+
+const coverCache = new Map<string, CachedCover>();
+
+function readCoverCache(key: string): CachedCover | null {
+  const entry = coverCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    coverCache.delete(key);
+    return null;
+  }
+  coverCache.delete(key);
+  coverCache.set(key, entry);
+  return entry;
+}
+
+function writeCoverCache(key: string, svg: string, etag: string): void {
+  coverCache.delete(key);
+  coverCache.set(key, { svg, etag, expiresAt: Date.now() + COVER_CACHE_TTL_MS });
+  while (coverCache.size > COVER_CACHE_MAX_ENTRIES) {
+    const oldest = coverCache.keys().next().value;
+    if (oldest === undefined) break;
+    coverCache.delete(oldest);
+  }
+}
+
+function coverResponse(request: Request, svg: string, etag: string): Response {
+  const cacheControl = cacheControlFor(request);
+  if (ifNoneMatchMatches(request.headers.get("if-none-match"), etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: { ETag: etag, "Cache-Control": cacheControl },
+    });
+  }
+  return new Response(svg, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": cacheControl,
+      ETag: etag,
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export async function GET(
   request: Request,
   context: { params: Promise<{ id: string; materialId: string }> },
@@ -21,102 +103,127 @@ export async function GET(
   const { id: courseId, materialId } = await context.params;
   if (!courseId || !materialId) return new Response("Missing parameters", { status: 400 });
 
+  const cacheControl = cacheControlFor(request);
+  const cacheKey = `${courseId.trim().toLowerCase()}:${materialId}`;
+  const cached = readCoverCache(cacheKey);
+  if (cached) {
+    if (ifNoneMatchMatches(request.headers.get("if-none-match"), cached.etag)) {
+      return new Response(null, {
+        status: 304,
+        headers: { ETag: cached.etag, "Cache-Control": cacheControl },
+      });
+    }
+    return coverResponse(request, cached.svg, cached.etag);
+  }
+
   const identity = await resolveCourseIdentity(courseId);
   if (!identity || identity.status !== "active" || !identity.canonicalId) {
     return new Response("Course not found", { status: 404 });
   }
+  const canonicalId = identity.canonicalId;
 
-  const [course] = await db
-    .select({ id: mataKuliah.id, code: mataKuliah.code, title: mataKuliah.title })
-    .from(mataKuliah)
-    .where(and(eq(mataKuliah.id, identity.canonicalId), eq(mataKuliah.status, "active")))
-    .limit(1);
-  if (!course) return new Response("Course not found", { status: 404 });
+  // One parallel wave: article and diktat lookups each JOIN the course and
+  // chapter rows, replacing the previous sequential chain of course,
+  // article, diktat, and chapter queries.
+  const [articleRows, diktatRows] = await Promise.all([
+    db
+      .select({
+        id: artikel.id,
+        title: artikel.title,
+        babId: artikel.babId,
+        generationHash: artikel.generationHash,
+        version: artikel.version,
+        courseId: mataKuliah.id,
+        courseCode: mataKuliah.code,
+        courseTitle: mataKuliah.title,
+        chapterId: bab.id,
+        chapterTitle: bab.title,
+        chapterOrder: bab.orderIndex,
+      })
+      .from(artikel)
+      .innerJoin(mataKuliah, eq(artikel.mataKuliahId, mataKuliah.id))
+      .leftJoin(
+        bab,
+        and(
+          eq(artikel.babId, bab.id),
+          eq(bab.mataKuliahId, mataKuliah.id),
+          eq(bab.status, "active"),
+        ),
+      )
+      .where(
+        and(
+          eq(artikel.mataKuliahId, canonicalId),
+          eq(mataKuliah.status, "active"),
+          eq(artikel.status, "published"),
+          or(eq(artikel.id, materialId), eq(artikel.slug, materialId)),
+        ),
+      )
+      .limit(2),
+    db
+      .select({
+        id: diktatMateri.id,
+        title: diktatMateri.title,
+        babId: diktatMateri.babId,
+        examScope: diktatMateri.examScope,
+        generationHash: diktatMateri.generationHash,
+        version: diktatMateri.version,
+        courseId: mataKuliah.id,
+        courseCode: mataKuliah.code,
+        courseTitle: mataKuliah.title,
+        chapterId: bab.id,
+        chapterTitle: bab.title,
+        chapterOrder: bab.orderIndex,
+      })
+      .from(diktatMateri)
+      .innerJoin(mataKuliah, eq(diktatMateri.mataKuliahId, mataKuliah.id))
+      .leftJoin(
+        bab,
+        and(
+          eq(diktatMateri.babId, bab.id),
+          eq(bab.mataKuliahId, mataKuliah.id),
+          eq(bab.status, "active"),
+        ),
+      )
+      .where(
+        and(
+          eq(diktatMateri.mataKuliahId, canonicalId),
+          eq(mataKuliah.status, "active"),
+          eq(diktatMateri.status, "published"),
+          eq(diktatMateri.id, materialId),
+        ),
+      )
+      .limit(2),
+  ]);
 
-  const articleRows = await db
-    .select({
-      id: artikel.id,
-      title: artikel.title,
-      babId: artikel.babId,
-      generationHash: artikel.generationHash,
-      version: artikel.version,
-    })
-    .from(artikel)
-    .where(
-      and(
-        eq(artikel.mataKuliahId, course.id),
-        eq(artikel.status, "published"),
-        or(eq(artikel.id, materialId), eq(artikel.slug, materialId)),
-      ),
-    )
-    .limit(2);
   if (articleRows.length > 1) return new Response("Material not found", { status: 404 });
-  const article = articleRows[0] ?? null;
-
-  const diktatRows = article
-    ? [null]
-    : await db
-        .select({
-          id: diktatMateri.id,
-          title: diktatMateri.title,
-          babId: diktatMateri.babId,
-          examScope: diktatMateri.examScope,
-          generationHash: diktatMateri.generationHash,
-          version: diktatMateri.version,
-        })
-        .from(diktatMateri)
-        .where(
-          and(
-            eq(diktatMateri.mataKuliahId, course.id),
-            eq(diktatMateri.status, "published"),
-            eq(diktatMateri.id, materialId),
-          ),
-        )
-        .limit(2);
   if (diktatRows.length > 1) return new Response("Material not found", { status: 404 });
-  const diktat = diktatRows[0] ?? null;
 
+  // Articles keep precedence over diktat rows with the same identifier,
+  // matching the previous article-first lookup order.
+  const article = articleRows[0] ?? null;
+  const diktat = article ? null : (diktatRows[0] ?? null);
   const product = article ?? diktat;
   if (!product) return new Response("Material not found", { status: 404 });
-
-  const [chapter] = product.babId
-    ? await db
-        .select({ title: bab.title, orderIndex: bab.orderIndex })
-        .from(bab)
-        .where(and(
-          eq(bab.id, product.babId),
-          eq(bab.mataKuliahId, course.id),
-          eq(bab.status, "active"),
-        ))
-        .limit(1)
-    : [null];
-  if (product.babId && !chapter) return new Response("Material not found", { status: 404 });
+  if (product.babId && !product.chapterId) return new Response("Material not found", { status: 404 });
 
   const title = diktat ? canonicalDiktatDisplayTitle(diktat.title, {
-    courseId: course.id, chapterTitle: chapter?.title, chapterOrder: chapter?.orderIndex, examScope: diktat.examScope,
+    courseId: product.courseId, chapterTitle: product.chapterTitle, chapterOrder: product.chapterOrder, examScope: diktat.examScope,
   }) : product.title;
   const titleVersion = title === product.title ? "" : `-${createHash("sha256").update(title).digest("hex").slice(0, 12)}`;
   const etag = `"${product.generationHash}-${product.version}${titleVersion}"`;
-  if (request.headers.get("if-none-match") === etag) {
-    return new Response(null, { status: 304, headers: { ETag: etag } });
+
+  if (ifNoneMatchMatches(request.headers.get("if-none-match"), etag)) {
+    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControl } });
   }
 
   const svg = createMaterialCoverSvg({
     kind: article ? "article" : "diktat",
     title: displayTitle(title),
-    courseCode: course.code,
-    courseTitle: course.title,
-    chapterTitle: chapter?.title ?? null,
+    courseCode: product.courseCode,
+    courseTitle: product.courseTitle,
+    chapterTitle: product.chapterTitle ?? null,
   });
 
-  return new Response(svg, {
-    status: 200,
-    headers: {
-      "Content-Type": "image/svg+xml; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
-      ETag: etag,
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  writeCoverCache(cacheKey, svg, etag);
+  return coverResponse(request, svg, etag);
 }

@@ -101,6 +101,7 @@ export function StudentMobileCourseSheet({
             <div className="mt-2 border-t border-border/70 pt-2">
               <Link
                 href={exploreHref}
+                prefetch={false}
                 onClick={(event) => {
                   if (
                     event.metaKey ||

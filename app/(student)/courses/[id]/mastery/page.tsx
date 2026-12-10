@@ -17,6 +17,7 @@ import {
 } from "@/lib/student/idea-mastery-read";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locale";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -35,12 +36,20 @@ async function CourseMasteryContent({
   id,
   legacyCourseId,
   studentId,
+  locale,
 }: {
   id: string;
   legacyCourseId: string;
   studentId: string;
+  locale: Locale;
 }) {
-  const enrolled = await checkFullCourseContentAccess(id);
+  const accessPromise = checkFullCourseContentAccess(id);
+  const ideaReadModelPromise = getStudentIdeaMasteryReadModel(studentId, id, locale).then(
+    (value) => ({ ok: true as const, value }),
+    (error) => ({ ok: false as const, error }),
+  );
+
+  const enrolled = await accessPromise;
 
   if (!enrolled) {
     return (
@@ -65,9 +74,10 @@ async function CourseMasteryContent({
     );
   }
 
+  const ideaResult = await ideaReadModelPromise;
+  if (!ideaResult.ok) throw ideaResult.error;
   const readModel =
-    (await getStudentIdeaMasteryReadModel(studentId, id, await getAppLocale()))
-    ?? (await getLegacyMasteryReadModel(studentId, legacyCourseId));
+    ideaResult.value ?? (await getLegacyMasteryReadModel(studentId, legacyCourseId));
 
   const groups = readModel?.groups ?? [];
   if (groups.length === 0) {
@@ -83,9 +93,10 @@ async function CourseMasteryContent({
 
 export default async function CourseMasteryPage({ params }: Props) {
   const { id } = await params;
-  const [course, session] = await Promise.all([
+  const [course, session, locale] = await Promise.all([
     getCourse(id),
     getAuthSession(),
+    getAppLocale(),
   ]);
   if (!course || !session?.user?.id) return null;
 
@@ -96,6 +107,7 @@ export default async function CourseMasteryPage({ params }: Props) {
           id={id}
           legacyCourseId={course.legacyId ?? id}
           studentId={session.user.id}
+          locale={locale}
         />
       </Suspense>
     </CoursePageShell>

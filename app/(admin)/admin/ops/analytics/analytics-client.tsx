@@ -66,6 +66,11 @@ export function AiAnalyticsClient() {
     refetch,
   } = useQuery(adminAnalyticsQuery(userId ?? ""));
 
+  const localeTag = locale === "id" ? "id-ID" : "en-US";
+  const timeFormatter = useMemo(
+    () => new Intl.DateTimeFormat(localeTag, { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    [localeTag],
+  );
   const recentLogs = stats?.recentLogs;
   const modelBreakdown = useMemo(() => aiModelBreakdown(recentLogs ?? []), [recentLogs]);
 
@@ -111,9 +116,7 @@ export function AiAnalyticsClient() {
 
   const refreshedLabel =
     dataUpdatedAt > 0
-      ? new Date(dataUpdatedAt).toLocaleTimeString(
-          locale === "id" ? "id-ID" : "en-US",
-        )
+      ? timeFormatter.format(new Date(dataUpdatedAt))
       : null;
 
   return (
@@ -290,9 +293,7 @@ export function AiAnalyticsClient() {
                         className="hover:bg-muted/20 transition-colors"
                       >
                         <td className="px-4 py-2.5 text-body-xs tabular-nums text-muted-foreground whitespace-nowrap">
-                          {new Date(log.timestamp).toLocaleTimeString(
-                            locale === "id" ? "id-ID" : "en-US",
-                          )}
+                          {timeFormatter.format(new Date(log.timestamp))}
                         </td>
                         <td className="wrap-anywhere px-4 py-2.5 font-medium text-foreground">
                           {log.operation}
@@ -344,9 +345,7 @@ export function AiAnalyticsClient() {
                       </span>
                     </div>
                     <span className="tabular-nums text-muted-foreground">
-                      {new Date(log.timestamp).toLocaleTimeString(
-                        locale === "id" ? "id-ID" : "en-US",
-                      )}
+                      {timeFormatter.format(new Date(log.timestamp))}
                     </span>
                   </div>
                 </li>

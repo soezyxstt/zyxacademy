@@ -15,8 +15,10 @@ import {
   AdminMobileSubTabNav,
   AdminMobileTopNav,
 } from "@/components/navigation/admin";
+import { InitialSessionProvider } from "@/components/providers/initial-session-provider";
 import { LocaleMessagesScope } from "@/components/providers/locale-provider";
-import { ADMIN_NAMESPACES } from "@/lib/i18n/catalogs";
+import { toInitialSessionSeed } from "@/lib/auth/client-session-seed";
+import { ADMIN_NAMESPACES, pickCatalogSections } from "@/lib/i18n/catalogs";
 import { getAppLocale, getAppMessages } from "@/lib/i18n/server";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
@@ -28,10 +30,22 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     getAppLocale(),
   ]);
   if (!isAdmin) redirect("/");
-  const messages = await getAppMessages(locale, ADMIN_NAMESPACES);
+  const [baseMessages, shellSlices] = await Promise.all([
+    getAppMessages(locale, ADMIN_NAMESPACES),
+    getAppMessages(locale, ["adminOps", "student", "learning"]),
+  ]);
+  const messages = {
+    ...baseMessages,
+    adminOps: pickCatalogSections(shellSlices.adminOps, ["opsAi", "opsUI", "analyticsSync"]),
+    student: pickCatalogSections(shellSlices.student, ["notificationPreferences"]),
+    learning: pickCatalogSections(shellSlices.learning, ["catalog"]),
+  };
+
+  const initialSession = toInitialSessionSeed(session);
 
   return (
     <LocaleMessagesScope initialLocale={locale} messages={messages}>
+    <InitialSessionProvider session={initialSession}>
     <CommandMenuProvider>
       <OpsAiProvider>
         <ApplicationShell
@@ -47,6 +61,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         </ApplicationShell>
       </OpsAiProvider>
     </CommandMenuProvider>
+    </InitialSessionProvider>
     </LocaleMessagesScope>
   );
 }

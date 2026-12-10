@@ -1,5 +1,6 @@
 "use client";
 import { useState, useTransition, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "@/lib/i18n/client";
@@ -9,8 +10,12 @@ import type { StudentSocialSettings } from "@/lib/gamification/social-contracts"
 import type { AchievementBadge, GamificationReward, CosmeticSlot } from "@/lib/gamification/contracts";
 import { cosmeticNameKeys } from "@/lib/gamification/labels";
 import { COSMETIC_FIELDS } from "@/lib/gamification/cosmetic-slots";
-import { ZyraMascot3D } from "./zyra-mascot-3d";
 import { StudentAvatar } from "./student-avatar";
+
+const ZyraMascot3D = dynamic(
+  () => import("./zyra-mascot-3d").then((module) => module.ZyraMascot3D),
+  { ssr: false },
+);
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";

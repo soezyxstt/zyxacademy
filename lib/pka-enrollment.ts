@@ -138,3 +138,42 @@ export async function requirePkaSession(currentPath: string): Promise<string> {
   }
   return session.user.id;
 }
+
+/** True for the registration intake route, which unenrolled students may reach. */
+export function isPkaRegisterPath(pathname: string): boolean {
+  return pathname === PKA_REGISTER_PATH || pathname.startsWith(`${PKA_REGISTER_PATH}/`);
+}
+
+/**
+ * Layout-level PKA gate. Runs in the segment layout, before any client
+ * chrome, loading shell, or page work is streamed, so an unauthenticated or
+ * unenrolled request answers with a single server redirect instead of
+ * mounting the course shell and navigating again on the client.
+ *
+ * `pathname` is the trusted request path set by the proxy (`x-pathname`),
+ * normalized by the caller. The registration route itself stays reachable
+ * for unenrolled students, while enrolled students are sent home. When the
+ * path is unknown (null), the layout defers to the per-page
+ * {@link requirePkaSession} guard instead of guessing.
+ */
+export async function requirePkaLayoutAccess(pathname: string | null): Promise<string | null> {
+  if (!pathname) return null;
+
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user?.id) {
+    redirect(`/sign-in?next=${encodeURIComponent(pathname)}`);
+  }
+
+  const enrolled = await isPkaEnrolled(session.user.id);
+  if (isPkaRegisterPath(pathname)) {
+    if (enrolled) {
+      redirect(`/courses/${PKA_COURSE_ID}`);
+    }
+    return session.user.id;
+  }
+
+  if (!enrolled) {
+    redirect(PKA_REGISTER_PATH);
+  }
+  return session.user.id;
+}

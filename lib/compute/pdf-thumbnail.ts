@@ -51,6 +51,49 @@ export async function renderPdfFirstPagePng(bytes: Uint8Array): Promise<Buffer> 
   }
 }
 
+export const PDF_THUMBNAIL_MAX_WIDTH = 640;
+
+export interface OptimizedPdfThumbnail {
+  bytes: Buffer;
+  contentType: "image/webp" | "image/png";
+  extension: "webp" | "png";
+}
+
+/**
+ * Resizes a rendered page preview to at most 640 px wide and re-encodes it as
+ * WebP when that is smaller than the source PNG. `sharp` is loaded lazily
+ * because the compute worker may run in an environment without it; any
+ * failure falls back to the original bytes so thumbnail generation never
+ * breaks because of an optional optimization.
+ */
+export async function optimizePdfThumbnailImage(bytes: Uint8Array): Promise<OptimizedPdfThumbnail> {
+  const source = Buffer.from(bytes);
+  const fallback: OptimizedPdfThumbnail = { bytes: source, contentType: "image/png", extension: "png" };
+  try {
+    const sharpModule = await import("sharp").catch(() => null);
+    const sharp = (sharpModule as { default?: unknown } | null)?.default;
+    if (typeof sharp !== "function") return fallback;
+    const create = sharp as (input: Buffer) => {
+      resize(options: { width: number; withoutEnlargement: boolean }): {
+        webp(options: { quality: number; effort: number }): { toBuffer(): Promise<Buffer> };
+      };
+    };
+    const webp = await create(source)
+      .resize({ width: PDF_THUMBNAIL_MAX_WIDTH, withoutEnlargement: true })
+      .webp({ quality: 80, effort: 4 })
+      .toBuffer();
+    if (!webp.byteLength || webp.byteLength >= source.byteLength) return fallback;
+    return { bytes: webp, contentType: "image/webp", extension: "webp" };
+  } catch {
+    return fallback;
+  }
+}
+
+function thumbnailKeyWithExtension(key: string, extension: "webp" | "png"): string {
+  if (/\.(?:png|jpe?g|webp)$/i.test(key)) return key.replace(/\.(?:png|jpe?g|webp)$/i, `.${extension}`);
+  return `${key}.${extension}`;
+}
+
 export async function generateAndSavePdfThumbnailCompute(params: {
   courseSlug: string;
   materialId: string;
@@ -63,12 +106,16 @@ export async function generateAndSavePdfThumbnailCompute(params: {
     const bytes = await readPdfBytes(params);
     if (!bytes?.byteLength) return null;
     const png = await renderPdfFirstPagePng(bytes);
-    const thumbnailKey = params.thumbnailKey ?? buildCourseThumbnailKey({
+    const optimized = await optimizePdfThumbnailImage(png);
+    const desiredKey = params.thumbnailKey ?? buildCourseThumbnailKey({
       courseSlug: params.courseSlug,
       materialId: params.materialId,
-      extension: "png",
+      extension: optimized.extension,
     });
-    await storage.upload(png, `${params.materialId}.png`, "image/png", { key: thumbnailKey });
+    // Keep the object extension honest when the caller guessed a format the
+    // optimizer did not produce (for example a PNG fallback at a .webp key).
+    const thumbnailKey = thumbnailKeyWithExtension(desiredKey, optimized.extension);
+    await storage.upload(optimized.bytes, `${params.materialId}.${optimized.extension}`, optimized.contentType, { key: thumbnailKey });
     return thumbnailKey;
   } catch (error) {
     console.error(`[ThumbnailCompute] Failed for ${params.courseSlug}/${params.materialId}:`, error);

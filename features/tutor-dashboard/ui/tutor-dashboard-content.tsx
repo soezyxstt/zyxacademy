@@ -56,7 +56,7 @@ export function TutorDashboardContent({
                 </DashboardSectionCount>
               }
               actions={
-                <Link
+                <Link prefetch={false}
                   href="/tutor/schedule"
                   className="group inline-flex min-h-9 items-center gap-0.5 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                 >
@@ -77,7 +77,7 @@ export function TutorDashboardContent({
                 className="items-center justify-between py-2"
                 action={
                   <Button asChild variant="outline" size="sm" className="min-h-9 shrink-0">
-                    <Link href="/tutor/schedule">
+                    <Link prefetch={false} href="/tutor/schedule">
                       <Plus className="size-3.5" aria-hidden />
                       <span>{t("addSlot")}</span>
                     </Link>
@@ -88,7 +88,7 @@ export function TutorDashboardContent({
               <ul className="divide-y divide-border/30">
                 {upcomingSessions.map((booking) => (
                   <li key={booking.id}>
-                    <Link href="/tutor/schedule?tab=sessions" onClick={() => void hapticLight()} className={linkedRow}>
+                    <Link prefetch={false} href="/tutor/schedule?tab=sessions" onClick={() => void hapticLight()} className={linkedRow}>
                       <div className="flex items-start justify-between gap-(--compact-gap)">
                         <div className="min-w-0 flex-1 space-y-1">
                           <p className="m-0 wrap-anywhere text-body-sm font-semibold text-foreground transition-colors group-hover:text-primary">
@@ -145,7 +145,7 @@ export function TutorDashboardContent({
               <ul className="divide-y divide-border/30">
                 {courses.map((course) => (
                   <li key={course.courseId}>
-                    <Link href={`/tutor/${course.courseId}`} onClick={() => void hapticMedium()} className={linkedRow}>
+                    <Link prefetch={false} href={`/tutor/${course.courseId}`} onClick={() => void hapticMedium()} className={linkedRow}>
                       <div className="flex items-center justify-between gap-(--compact-gap)">
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -193,7 +193,7 @@ export function TutorDashboardContent({
               }
               actions={
                 counts.pendingTickets > 0 ? (
-                  <Link
+                  <Link prefetch={false}
                     href="/tutor/schedule?tab=tickets"
                     className="group inline-flex min-h-9 items-center gap-0.5 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
                   >
@@ -218,7 +218,7 @@ export function TutorDashboardContent({
               <ul className="divide-y divide-border/30">
                 {pendingTickets.slice(0, 5).map((ticket) => (
                   <li key={ticket.id}>
-                    <Link href="/tutor/schedule?tab=tickets" onClick={() => void hapticLight()} className={linkedRow}>
+                    <Link prefetch={false} href="/tutor/schedule?tab=tickets" onClick={() => void hapticLight()} className={linkedRow}>
                       <p className="m-0 text-body-sm font-semibold text-foreground transition-colors group-hover:text-primary">
                         {ticket.type === "cancellation"
                           ? t("cancellationRequest")

@@ -2,10 +2,15 @@
 import { useTranslations } from "@/lib/i18n/client";
 import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
-import { CodingWorkspace } from "./coding-workspace";
+import dynamic from "next/dynamic";
 import { codingProblemPublicSchema, type CodingProblemPublic } from "@/lib/coding/contracts";
 import type { z } from "zod";
 import type { liveCodingConfigSchema } from "@/lib/coding/live-server";
+
+const CodingWorkspace = dynamic(
+  () => import("./coding-workspace").then((module) => module.CodingWorkspace),
+  { ssr: false },
+);
 export function LiveCodingExercise({ courseId, sessionId, questionIndex, coding, closed }: { courseId: string; sessionId: string; questionIndex: number; coding: z.infer<typeof liveCodingConfigSchema>; closed: boolean }) {
   const t = useTranslations("ui.coding");
   const locale = useLocale();

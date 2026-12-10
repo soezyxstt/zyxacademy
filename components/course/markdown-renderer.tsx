@@ -14,8 +14,6 @@ import {
   Check 
 } from "lucide-react";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
-import idLearningMessages from "@/messages/id/learning.json";
-import enLearningMessages from "@/messages/en/learning.json";
 import { cn } from "@/lib/utils";
 import { getYoutubeEmbedUrl } from "@/lib/youtube";
 import dynamic from "next/dynamic";
@@ -25,20 +23,25 @@ import { ASTBlock } from "@/lib/ast-validator";
 import { compileSafeExpression, normalizeLegacyGraphExpression } from "@/lib/zyra/canvas";
 import { scientificValueToMathText } from "@/lib/math/scientific-format";
 import { MathText } from "@/components/course/math-text";
-import { ArticleParts, isShortArticleFormula, normalizeSingleStatementFormula } from "@/components/course/article-parts";
+import { ArticleParts } from "@/components/course/article-parts";
+import { isShortArticleFormula, normalizeSingleStatementFormula } from "@/lib/materials/article-formula";
 import { ArticleCodeExample, ArticleMarkdownScope, useArticleMarkdownScope, ScrollableStaticCode, useStaticCodeLabels } from "@/components/coding/article-coding";
 import { markdownPythonId } from "@/lib/coding/article-markdown-scope";
 import { extractEmbeddedArticleParts } from "@/lib/tutor/answer-sanitizer";
 import { parseMermaidToDiagramData } from "@/lib/materials/markdown-mermaid";
 import { EMBEDDED_VISUAL_LANGUAGE, parseEmbeddedVisual } from "@/lib/materials/embedded-visuals";
-import { ProductLearningVisual } from "@/components/course/product-learning-visual";
+
+const LazyProductLearningVisual = dynamic(
+  () => import("@/components/course/product-learning-visual").then((m) => m.ProductLearningVisual),
+  { ssr: false },
+);
 
 function EmbeddedLearningVisual({ source }: { source: string }) {
   const labels = useLocalizedLearningMessages().markdown;
   const spec = React.useMemo(() => parseEmbeddedVisual(source), [source]);
   return (
     <div className="min-w-0 max-w-full" data-learning-visual>
-      {spec ? <ProductLearningVisual spec={spec} /> : (
+      {spec ? <LazyProductLearningVisual spec={spec} /> : (
         <p role="status" data-content-visual-error className="rounded-md border border-border bg-muted/30 p-3 text-body-sm text-muted-foreground">
           {labels.visualInvalid}
         </p>
@@ -91,9 +94,82 @@ export function useMarkdownDensity(): MarkdownDensity {
   return React.useContext(MarkdownDensityContext);
 }
 
+const MARKDOWN_LOCALIZED_MESSAGES = {
+  id: {
+    markdown: {
+      emphasis: { remember: "Ingat", avoid: "Hindari", caution: "Hati-hati", definition: "Definisi", formula: "Rumus" },
+      visualInvalid: "Visual tidak dapat ditampilkan. Periksa format data visual.",
+      graphInvalid: "Grafik tidak dapat dibaca. Periksa rumus fungsi.",
+      media: "Media",
+      source: "Sumber",
+      formula: "Rumus",
+      symbol: "Simbol",
+      unit: "Satuan",
+      description: "Keterangan",
+      formulaReference: "Rujukan rumus",
+      engineeringInsight: "Wawasan teknik",
+      example: "Contoh soal",
+      solution: "Solusi",
+      misconceptions: "Mitos dan kesalahpahaman",
+      commonMisconception: "Salah paham umum",
+      scientificCorrection: "Koreksi ilmiah",
+      physicalRationale: "Penjelasan fisika",
+      independentPractice: "Latihan mandiri",
+      chapterSummary: "Ringkasan bab",
+      glossary: "Glosarium",
+      note: "Catatan",
+      tip: "Tips",
+      important: "Penting",
+      warning: "Peringatan",
+      caution: "Perhatian",
+    },
+    solutionCollection: {
+      mathFormula: "Rumus matematika",
+      primaryFormula: "Rumus utama",
+      copyCode: "Salin kode",
+      copiedCode: "Kode disalin",
+    },
+  },
+  en: {
+    markdown: {
+      emphasis: { remember: "Remember", avoid: "Avoid", caution: "Caution", definition: "Definition", formula: "Formula" },
+      visualInvalid: "The visual could not be displayed. Check the visual data format.",
+      graphInvalid: "The graph could not be read. Check the function formula.",
+      media: "Media",
+      source: "Source",
+      formula: "Formula",
+      symbol: "Symbol",
+      unit: "Unit",
+      description: "Description",
+      formulaReference: "Formula reference",
+      engineeringInsight: "Engineering insight",
+      example: "Worked example",
+      solution: "Solution",
+      misconceptions: "Myths and misconceptions",
+      commonMisconception: "Common misconception",
+      scientificCorrection: "Scientific correction",
+      physicalRationale: "Physical reasoning",
+      independentPractice: "Independent practice",
+      chapterSummary: "Chapter summary",
+      glossary: "Glossary",
+      note: "Note",
+      tip: "Tip",
+      important: "Important",
+      warning: "Warning",
+      caution: "Caution",
+    },
+    solutionCollection: {
+      mathFormula: "Mathematical formula",
+      primaryFormula: "Main formula",
+      copyCode: "Copy code",
+      copiedCode: "Code copied",
+    },
+  },
+} as const;
+
 function useLocalizedLearningMessages() {
   const { locale } = useAppLocale();
-  return locale === "en" ? enLearningMessages : idLearningMessages;
+  return locale === "en" ? MARKDOWN_LOCALIZED_MESSAGES.en : MARKDOWN_LOCALIZED_MESSAGES.id;
 }
 
 function MathRegion({ as: Element = "div", primary = false, ...props }: React.HTMLAttributes<HTMLElement> & { as?: "div" | "span"; primary?: boolean }) {

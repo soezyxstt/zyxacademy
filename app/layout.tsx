@@ -16,7 +16,7 @@ import { ThemeProvider } from "next-themes";
 import Script from "next/script";
 import NextTopLoader from "nextjs-toploader";
 import { LocaleProvider } from "@/components/providers/locale-provider";
-import { ROOT_SHARED_NAMESPACES } from "@/lib/i18n/catalogs";
+import { ROOT_NOTIFICATION_SECTIONS, ROOT_SHARED_NAMESPACES, pickCatalogSections } from "@/lib/i18n/catalogs";
 import { getAppLocaleResolution, getAppMessages, getTranslations } from "@/lib/i18n/server";
 
 export const viewport: Viewport = {
@@ -81,10 +81,14 @@ export default async function RootLayout({
  children: React.ReactNode;
 }>) {
  const { locale, accountPreference } = await getAppLocaleResolution();
- const [messages, t] = await Promise.all([
+ const [rootMessages, t] = await Promise.all([
    getAppMessages(locale, ROOT_SHARED_NAMESPACES),
    getTranslations("core"),
  ]);
+ const messages = {
+   ...rootMessages,
+   notifications: pickCatalogSections(rootMessages.notifications, ROOT_NOTIFICATION_SECTIONS),
+ };
  return (
  <html lang={locale} suppressHydrationWarning className={`${inter.variable} ${lexend.variable} overflow-x-clip`}>
  <head>
@@ -100,9 +104,9 @@ export default async function RootLayout({
         <TelemetryBoundary>
           <Script
             src="https://www.googletagmanager.com/gtag/js?id=G-ENY8EJ44WD"
-            strategy="afterInteractive"
+            strategy="lazyOnload"
           />
-          <Script id="google-analytics" strategy="afterInteractive">
+          <Script id="google-analytics" strategy="lazyOnload">
             {`
             window.dataLayer = window.dataLayer || [];
             function gtag(){dataLayer.push(arguments);}

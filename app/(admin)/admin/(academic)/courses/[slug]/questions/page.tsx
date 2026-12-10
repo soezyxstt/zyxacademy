@@ -24,7 +24,13 @@ export default async function AdminCourseQuestionsPage({ params }: Props) {
   }
 
   const { slug } = await params;
-  const data = await getCourseDetailData(slug, true);
+  const data = await getCourseDetailData(slug, {
+    includeChapters: true,
+    includeMaterials: false,
+    includeQuizzes: false,
+    includeQuestions: true,
+    includeDemoEligibility: false,
+  });
   if (!data) notFound();
 
   return (

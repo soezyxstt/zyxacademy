@@ -26,16 +26,48 @@ const KIND_ICON: Record<PlanItem["kind"], React.ComponentType<{ className?: stri
 
 type TodayAdapter = { data: TodayData; complete: (itemId: string) => void };
 
-export function TodayPlan({ firstName, serverUserId, adapter }: { firstName: string; serverUserId?: string; adapter?: TodayAdapter }) {
+export function TodayPlan({
+  firstName,
+  serverUserId,
+  initialItems,
+  adapter,
+}: {
+  firstName: string;
+  serverUserId?: string;
+  initialItems?: TodayData["items"];
+  adapter?: TodayAdapter;
+}) {
   if (adapter) return <TodayPlanView firstName={firstName} data={adapter.data} loading={false} complete={adapter.complete} />;
-  return <StudentAccountBoundary>{({ data, isPending }) => data?.user.id
-    ? <LiveTodayPlan key={data.user.id} firstName={serverUserId && serverUserId !== data.user.id ? data.user.name.split(" ")[0] ?? "" : firstName} userId={data.user.id} />
-    : <TodayPlanView firstName={firstName} data={null} loading={isPending} complete={() => {}} />}</StudentAccountBoundary>;
+  return <StudentAccountBoundary>{({ data, isPending }) => {
+    if (data?.user.id) {
+      const matchesServerUser = !serverUserId || serverUserId === data.user.id;
+      return (
+        <LiveTodayPlan
+          key={data.user.id}
+          firstName={matchesServerUser ? firstName : data.user.name.split(" ")[0] ?? ""}
+          userId={data.user.id}
+          initialItems={matchesServerUser ? initialItems : undefined}
+        />
+      );
+    }
+    return <TodayPlanView firstName={firstName} data={null} loading={isPending} complete={() => {}} />;
+  }}</StudentAccountBoundary>;
 }
 
-function LiveTodayPlan({ firstName, userId }: { firstName: string; userId: string }) {
+function LiveTodayPlan({
+  firstName,
+  userId,
+  initialItems,
+}: {
+  firstName: string;
+  userId: string;
+  initialItems?: TodayData["items"];
+}) {
   const { data, loading, complete } = useTodayPlan(userId);
-  return <TodayPlanView firstName={firstName} data={data} loading={loading} complete={complete} />;
+  const resolvedData =
+    data ?? (initialItems !== undefined ? { streak: { current: 0, longest: 0 }, items: initialItems } : null);
+  const resolvedLoading = initialItems !== undefined ? false : loading;
+  return <TodayPlanView firstName={firstName} data={resolvedData} loading={resolvedLoading} complete={complete} />;
 }
 
 function TodayPlanView({ firstName, data, loading, complete }: { firstName: string; data: TodayData | null; loading: boolean; complete: (itemId: string) => void }) {
@@ -57,7 +89,7 @@ function TodayPlanView({ firstName, data, loading, complete }: { firstName: stri
         }
       />
 
-      {total > 0 && (
+      {(loading || total > 0) && (
         <section>
           <DashboardSectionHeading
             icon={CalendarCheck}
@@ -74,9 +106,11 @@ function TodayPlanView({ firstName, data, loading, complete }: { firstName: stri
           {loading ? (
             <div className="divide-y divide-border/30 zebra-no-rows">
               {[1, 2].map((i) => (
-                <div key={i} className="flex items-center gap-3 py-3">
-                  <div className="size-7 shrink-0 animate-pulse rounded-md bg-muted" />
-                  <div className="h-4 flex-1 animate-pulse rounded-md bg-muted" />
+                <div key={i} className="flex items-center gap-3 rounded-lg px-2 py-3.5 -mx-2">
+                  <div className="size-5 shrink-0 animate-pulse rounded-md bg-muted" />
+                  <div className="size-4 shrink-0 animate-pulse rounded-md bg-muted" />
+                  <div className="h-5 min-w-0 flex-1 animate-pulse rounded-md bg-muted" />
+                  <div className="size-8 shrink-0 animate-pulse rounded-md bg-muted" />
                 </div>
               ))}
             </div>

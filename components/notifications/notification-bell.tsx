@@ -12,6 +12,7 @@
  * - The notification runtime publishes inbox refresh events.
  */
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DISCUSSION_COUNTS_CHANGED } from "@/components/discussions/discussion-count-badge";
 import { ZYX_LIFECYCLE_REFRESH_EVENT } from "@/lib/native/lifecycle-refresh";
@@ -24,7 +25,21 @@ import { NotificationRuntimeForAccount, ZYX_NOTIFICATIONS_CHANGED } from "./noti
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
 import { getDefaultHomeLinkForRole } from "@/lib/notifications/catalog";
 
-import { NotificationInboxPanel, notificationInboxPanelSurface, type NotificationInboxRow } from "./notification-inbox-panel";
+import type { NotificationInboxRow } from "./notification-inbox-panel";
+
+const NOTIFICATION_INBOX_PANEL_SURFACE =
+  "rounded-md border border-border bg-popover text-popover-foreground shadow-md";
+
+const NotificationInboxPanel = dynamic(
+  () =>
+    import("./notification-inbox-panel").then(
+      (mod) => mod.NotificationInboxPanel,
+    ),
+  {
+    ssr: false,
+    loading: () => null,
+  },
+);
 
 export { ZYX_NOTIFICATIONS_CHANGED } from "./notification-runtime";
 
@@ -33,6 +48,55 @@ interface HistoryResponse {
   unreadCount: number;
   page: number;
   limit: number;
+}
+
+const UNREAD_COUNT_STALE_MS = 30_000;
+const unreadCountCache = new Map<string, { count: number; fetchedAt: number }>();
+const unreadCountInFlight = new Map<string, Promise<number | null>>();
+
+function getCachedUnreadCount(identity: string | undefined): number | undefined {
+  if (!identity) return undefined;
+  const cached = unreadCountCache.get(identity);
+  if (!cached) return undefined;
+  return cached.count;
+}
+
+function isUnreadCountFresh(identity: string): boolean {
+  const cached = unreadCountCache.get(identity);
+  return Boolean(cached && Date.now() - cached.fetchedAt < UNREAD_COUNT_STALE_MS);
+}
+
+function setCachedUnreadCount(identity: string, count: number): void {
+  unreadCountCache.set(identity, { count, fetchedAt: Date.now() });
+}
+
+function invalidateCachedUnreadCount(identity: string): void {
+  unreadCountCache.delete(identity);
+}
+
+function requestUnreadCount(identity: string, force = false): Promise<number | null> {
+  if (!force && isUnreadCountFresh(identity)) {
+    return Promise.resolve(unreadCountCache.get(identity)!.count);
+  }
+  const existing = unreadCountInFlight.get(identity);
+  if (existing && !force) return existing;
+  const promise = fetch("/api/notifications/history?countOnly=true", {
+    credentials: "include",
+  })
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const data = (await res.json()) as HistoryResponse;
+      setCachedUnreadCount(identity, data.unreadCount);
+      return data.unreadCount;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (unreadCountInFlight.get(identity) === promise) {
+        unreadCountInFlight.delete(identity);
+      }
+    });
+  unreadCountInFlight.set(identity, promise);
+  return promise;
 }
 
 function resolveLink(row: NotificationInboxRow, fallbackUrl: string): string {
@@ -63,9 +127,9 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
 
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<NotificationInboxRow[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState(false);
   const identity = session?.user?.id;
+  const [unread, setUnread] = useState(() => getCachedUnreadCount(identity) ?? 0);
+  const [loading, setLoading] = useState(false);
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const fallbackUrl = getDefaultHomeLinkForRole(userRole);
   const currentIdentity = useRef(identity);
@@ -85,6 +149,7 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
       const data = (await res.json()) as HistoryResponse;
       if (identity !== currentIdentity.current || version !== historyVersion.current) return;
       setRows(data.notifications);
+      setCachedUnreadCount(identity, data.unreadCount);
       if (countVersion === unreadVersion.current) setUnread(data.unreadCount);
     } catch {
       // Silent; the bell is an enhancement.
@@ -93,17 +158,14 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
     }
   }, [demo, identity]);
 
-  const fetchUnreadCount = useCallback(async () => {
+  const fetchUnreadCount = useCallback(async (force = false) => {
     if (demo || !identity) return;
     const version = ++unreadVersion.current;
     try {
-      const res = await fetch("/api/notifications/history?countOnly=true", {
-        credentials: "include",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as HistoryResponse;
+      const count = await requestUnreadCount(identity, force);
+      if (count === null) return;
       if (identity !== currentIdentity.current || version !== unreadVersion.current) return;
-      setUnread(data.unreadCount);
+      setUnread(count);
     } catch {
       // Silent; the bell is an enhancement.
     }
@@ -111,7 +173,10 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
 
   useEffect(() => {
     if (demo || !identity) return;
-    const refresh = () => { void (open ? fetchHistory() : fetchUnreadCount()); };
+    const refresh = () => {
+      invalidateCachedUnreadCount(identity);
+      void (open ? fetchHistory() : fetchUnreadCount(true));
+    };
     window.addEventListener(DISCUSSION_COUNTS_CHANGED, refresh);
     window.addEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, refresh);
     window.addEventListener(ZYX_NOTIFICATIONS_CHANGED, refresh);
@@ -122,11 +187,28 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
     };
   }, [demo, identity, open, fetchHistory, fetchUnreadCount]);
 
-  // Fetch only unread count once on initial mount
+  // Defer initial unread count probe until browser idle so it does not compete with LCP or hydration
   useEffect(() => {
-    if (demo || !session?.user) return;
-    void fetchUnreadCount();
-  }, [session?.user, fetchUnreadCount, demo]);
+    if (demo || !identity || isUnreadCountFresh(identity)) return;
+    let cancelled = false;
+    let idleId: number | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      if (!cancelled) void fetchUnreadCount(false);
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(run, { timeout: 1500 });
+    } else {
+      timeoutId = setTimeout(run, 800);
+    }
+    return () => {
+      cancelled = true;
+      if (idleId !== undefined && typeof window !== "undefined" && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    };
+  }, [identity, fetchUnreadCount, demo]);
 
   if (isPending || !session?.user) return null;
 
@@ -161,7 +243,11 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
     if (!row.read) {
       void markRead({ ids: [row.id] });
       setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, read: true } : r)));
-      setUnread((prev) => Math.max(0, prev - 1));
+      setUnread((prev) => {
+        const next = Math.max(0, prev - 1);
+        if (identity) setCachedUnreadCount(identity, next);
+        return next;
+      });
     }
     const url = resolveLink(row, fallbackUrl);
     if (url && url.startsWith("/")) {
@@ -173,6 +259,7 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
   const handleMarkAllRead = async () => {
     if (!unread || !(await markRead({ all: true }))) return;
     setRows((prev) => prev.map((r) => ({ ...r, read: true })));
+    if (identity) setCachedUnreadCount(identity, 0);
     setUnread(0);
   };
 
@@ -194,25 +281,27 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
         </button>
       </PopoverTrigger>
       <PopoverContent aria-label={t("title")} align="end" sideOffset={8}
-        className={`${notificationInboxPanelSurface} w-[min(22rem,calc(100vw-2rem))] overflow-hidden p-0`}>
-        <NotificationInboxPanel
-          locale={locale}
-          copy={{
-            title: t("title"),
-            markAllRead: t("markAllRead"),
-            close: t("close"),
-            unread: t("unread"),
-            loading: t("loading"),
-            empty: t("empty"),
-            relative: (unit, count) => t(`relative.${unit}`, { count }),
-          }}
-          unread={unread}
-          rows={rows}
-          loading={loading}
-          onMarkAllRead={handleMarkAllRead}
-          onSelect={row => void handleClickRow(row)}
-          onClose={() => setOpen(false)}
-        />
+        className={`${NOTIFICATION_INBOX_PANEL_SURFACE} w-[min(22rem,calc(100vw-2rem))] overflow-hidden p-0`}>
+        {open ? (
+          <NotificationInboxPanel
+            locale={locale}
+            copy={{
+              title: t("title"),
+              markAllRead: t("markAllRead"),
+              close: t("close"),
+              unread: t("unread"),
+              loading: t("loading"),
+              empty: t("empty"),
+              relative: (unit, count) => t(`relative.${unit}`, { count }),
+            }}
+            unread={unread}
+            rows={rows}
+            loading={loading}
+            onMarkAllRead={handleMarkAllRead}
+            onSelect={row => void handleClickRow(row)}
+            onClose={() => setOpen(false)}
+          />
+        ) : null}
       </PopoverContent>
     </Popover>
   );

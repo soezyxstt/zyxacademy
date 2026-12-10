@@ -72,7 +72,7 @@ import { truncateMiddle } from "@/lib/text-truncate";
 import { cn } from "@/lib/utils";
 import { useOpsAiChat } from "./use-ops-ai-chat";
 import { OPS_AI_POLICY_BOUNDS } from "@/lib/admin-ops-ai/contracts";
-import { ZyraComposerInput, type ZyraComposerInputHandle } from "@/components/course/zyra-composer-input";
+import { ZyraComposerInput, type ZyraComposerInputHandle } from "@/components/course/zyra-composer-lazy";
 import { ZyraChatComposer, ZyraChatHeader, ZyraChatHistory, ZyraSendButton } from "@/components/course/zyra-chat-frame";
 import { TutorAssistantSurface, TutorStudentMessage } from "@/components/course/tutor-message-frame";
 import { Button } from "@/components/ui-sdk/button";

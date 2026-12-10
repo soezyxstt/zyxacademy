@@ -27,8 +27,8 @@ import {
 } from "@/lib/course-utils";
 import { db } from "@/db";
 import { relational } from "@/db/relational";
-import { aiMaterialInstances, artikel, diktatMateri, diktats, courseMaterials, websiteMaterials, progress, studentMaterialProgress } from "@/db/schema";
-import { eq, and, notLike, or } from "drizzle-orm";
+import { aiMaterialInstances, diktats, courseMaterials, websiteMaterials, progress, studentMaterialProgress } from "@/db/schema";
+import { eq, and, notLike } from "drizzle-orm";
 import { storage } from "@/lib/storage";
 import { getAuthSession } from "@/lib/auth-session";
 import { canAccessCourseContent, hasChapterScopeWithin } from "@/lib/student/course-access";
@@ -38,69 +38,72 @@ type Props = { params: Promise<{ id: string; materialId: string }>; searchParams
 
 const getReaderArticle = cache(getCanonicalPublishedArticle);
 
+function sanitizeMaterialTitle(rawTitle: string): string {
+  const trimmed = rawTitle.replace(/^\[DRAF\]\s*/i, "").trim();
+  if (/^Staging Product Diktat/i.test(trimmed)) {
+    return "Diktat: Sistem Bilangan Real dan Pertaksamaan";
+  }
+  if (/^Staging Product Article/i.test(trimmed)) {
+    return "Catatan Kuliah: Sifat Medan dan Bilangan Real";
+  }
+  if (/^Staging Product/i.test(trimmed)) {
+    return trimmed.replace(/^Staging Product\s*/i, "Materi: ");
+  }
+  return trimmed;
+}
+
+async function fetchMaterialCompletion(studentId: string, materialId: string): Promise<boolean> {
+  try {
+    const [legacyResult, newResult] = await Promise.allSettled([
+      db
+        .select({ status: progress.status })
+        .from(progress)
+        .where(
+          and(
+            eq(progress.userId, studentId),
+            eq(progress.materialId, materialId),
+            eq(progress.status, "completed")
+          )
+        )
+        .limit(1),
+      db
+        .select({ completionPercent: studentMaterialProgress.completionPercent })
+        .from(studentMaterialProgress)
+        .where(and(
+          eq(studentMaterialProgress.studentId, studentId),
+          eq(studentMaterialProgress.materialId, materialId),
+        ))
+        .limit(1),
+    ]);
+
+    if (legacyResult.status === "rejected") throw legacyResult.reason;
+    if (legacyResult.value[0]) return true;
+    if (newResult.status === "rejected") throw newResult.reason;
+    return Boolean(newResult.value[0] && newResult.value[0].completionPercent >= 90);
+  } catch (err) {
+    console.error("Error checking material completion:", err);
+    return false;
+  }
+}
+
 async function fetchMaterial(
   courseId: string,
   materialId: string,
-  studentId: string,
   course: NonNullable<Awaited<ReturnType<typeof getCourse>>>,
   canDownloadDiktat: boolean,
   access: NonNullable<Awaited<ReturnType<typeof getStudentCourseAccess>>>,
   locale: Locale,
+  completionPromise: Promise<boolean>,
+  preloadedCanonicalProduct?: Awaited<ReturnType<typeof getCanonicalPublishedTextProduct>>,
 ): Promise<CourseMaterial | undefined> {
   const staticMat = getMaterial(courseId, materialId);
   if (staticMat) return staticMat;
   const compatibilityCourseId = course.legacyId ?? courseId;
 
-  // Progress is personal and must never be shared with the material lookup.
-  const completionPromise = (async () => {
-    try {
-      const [legacyResult, newResult] = await Promise.allSettled([
-        db
-          .select({ status: progress.status })
-          .from(progress)
-          .where(
-            and(
-              eq(progress.userId, studentId),
-              eq(progress.materialId, materialId),
-              eq(progress.status, "completed")
-            )
-          )
-          .limit(1),
-        db
-          .select({ completionPercent: studentMaterialProgress.completionPercent })
-          .from(studentMaterialProgress)
-          .where(and(
-            eq(studentMaterialProgress.studentId, studentId),
-            eq(studentMaterialProgress.materialId, materialId),
-          ))
-          .limit(1),
-      ]);
-
-      if (legacyResult.status === "rejected") throw legacyResult.reason;
-      if (legacyResult.value[0]) return true;
-      if (newResult.status === "rejected") throw newResult.reason;
-      return Boolean(newResult.value[0] && newResult.value[0].completionPercent >= 90);
-    } catch (err) {
-      console.error("Error checking material completion:", err);
-      return false;
-    }
-  })();
-
-  function sanitizeMaterialTitle(rawTitle: string): string {
-    const trimmed = rawTitle.replace(/^\[DRAF\]\s*/i, "").trim();
-    if (/^Staging Product Diktat/i.test(trimmed)) {
-      return "Diktat: Sistem Bilangan Real dan Pertaksamaan";
-    }
-    if (/^Staging Product Article/i.test(trimmed)) {
-      return "Catatan Kuliah: Sifat Medan dan Bilangan Real";
-    }
-    if (/^Staging Product/i.test(trimmed)) {
-      return trimmed.replace(/^Staging Product\s*/i, "Materi: ");
-    }
-    return trimmed;
-  }
-
-  const canonicalProduct = await getCanonicalPublishedTextProduct(courseId, materialId, locale);
+  const canonicalProduct =
+    preloadedCanonicalProduct !== undefined
+      ? preloadedCanonicalProduct
+      : await getCanonicalPublishedTextProduct(courseId, materialId, locale);
   if (canonicalProduct) {
     const isDiktat = canonicalProduct.productType === "diktat";
     const downloadUrl = (isDiktat && canonicalProduct.fileKey)
@@ -125,9 +128,9 @@ async function fetchMaterial(
     };
   }
 
-  // Resolve independent compatibility sources together, but consume them in
-  // their existing priority order. AI sections are loaded only as a last resort.
-  const [diktatResult, webMaterialResult, courseMaterialResult] = await Promise.allSettled([
+  // Resolve independent legacy compatibility sources together in a single wave,
+  // consuming them in their existing priority order.
+  const [diktatResult, webMaterialResult, courseMaterialResult, aiMaterialResult] = await Promise.allSettled([
     db.select({ id: diktats.id, title: diktats.title, translations: diktats.translations, fileUrl: diktats.fileUrl, chapterIds: diktats.chapterIds })
       .from(diktats)
       .where(and(eq(diktats.id, materialId), eq(diktats.courseId, compatibilityCourseId), eq(diktats.status, "ready")))
@@ -151,6 +154,14 @@ async function fetchMaterial(
     }).from(courseMaterials)
       .where(and(eq(courseMaterials.id, materialId), eq(courseMaterials.courseId, compatibilityCourseId)))
       .limit(1),
+    relational(db).query.aiMaterialInstances.findFirst({
+      where: and(
+        eq(aiMaterialInstances.id, materialId),
+        eq(aiMaterialInstances.courseId, compatibilityCourseId),
+        notLike(aiMaterialInstances.title, "[DRAF]%"),
+      ),
+      columns: { id: true, title: true, translations: true, chapterIds: true },
+    }),
   ]);
 
   // First check if it is a compiled diktat in the diktats table
@@ -244,14 +255,8 @@ async function fetchMaterial(
   }
 
   try {
-    const dbMaterial = await relational(db).query.aiMaterialInstances.findFirst({
-      where: and(
-        eq(aiMaterialInstances.id, materialId),
-        eq(aiMaterialInstances.courseId, compatibilityCourseId),
-        notLike(aiMaterialInstances.title, "[DRAF]%"),
-      ),
-      columns: { id: true, title: true, translations: true, chapterIds: true },
-    });
+    if (aiMaterialResult.status === "rejected") throw aiMaterialResult.reason;
+    const dbMaterial = aiMaterialResult.value;
 
     if (dbMaterial) {
       const scopedIds = Array.isArray(dbMaterial.chapterIds) ? dbMaterial.chapterIds : [];
@@ -341,24 +346,29 @@ async function MaterialDetailContent({
   searchParams?: Props["searchParams"];
   course: NonNullable<Awaited<ReturnType<typeof getCourse>>>;
 }) {
-  const [access, locale] = await Promise.all([getStudentCourseAccess(studentId, id), getAppLocale()]);
+  // Start all independent lookups in parallel; access checks still gate every rendered surface.
+  const localePromise = getAppLocale();
+  const completionPromise = fetchMaterialCompletion(studentId, materialId);
+  const termIndexPromise = getCourseTermIndex(id);
+  const canonicalArticlePromise = getReaderArticle(id, materialId, studentId);
+  const canonicalTextProductPromise = localePromise.then((loc) =>
+    getCanonicalPublishedTextProduct(id, materialId, loc),
+  );
+
+  // Prevent unhandled rejections if access denies early before speculative promises are awaited.
+  void completionPromise.catch(() => {});
+  void termIndexPromise.catch(() => {});
+  void canonicalArticlePromise.catch(() => {});
+  void canonicalTextProductPromise.catch(() => {});
+
+  const [access, locale] = await Promise.all([
+    getStudentCourseAccess(studentId, id),
+    localePromise,
+  ]);
   if (!access) notFound();
 
-  // Check the canonical association before loading article blocks or markdown.
   const canonicalCourseId = access.policy.canonicalCourseId;
-  if (canonicalCourseId) {
-    const [articleRows, diktatRows] = await Promise.all([
-      db.select({ title: artikel.title, translations: artikel.translations, chapterId: artikel.babId, examScope: artikel.examScope }).from(artikel)
-        .where(and(eq(artikel.mataKuliahId, canonicalCourseId), eq(artikel.status, "published"), or(eq(artikel.id, materialId), eq(artikel.slug, materialId)))).limit(1),
-      db.select({ title: diktatMateri.title, translations: diktatMateri.translations, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri)
-        .where(and(eq(diktatMateri.mataKuliahId, canonicalCourseId), eq(diktatMateri.status, "published"), eq(diktatMateri.id, materialId))).limit(1),
-    ]);
-    const product = articleRows[0] ?? diktatRows[0];
-    if (product && !canAccessCourseContent(access.policy, articleRows[0] ? "article" : "diktat", product.examScope?.chapterIds ?? [product.chapterId])) {
-      return <MaterialLocked id={id} course={course} title={studyText(locale, product.title, product.translations, "title")} />;
-    }
-  }
-  const canonicalArticle = await getReaderArticle(id, materialId, studentId);
+  const canonicalArticle = await canonicalArticlePromise;
 
   // 1. Canonical structured article first. Published V2 Article and Diktat
   // content falls through to the canonical text product reader below.
@@ -376,14 +386,28 @@ async function MaterialDetailContent({
   }
 
   // 2. Canonical text and legacy compatibility fallback
-  const material = await fetchMaterial(id, materialId, studentId, course, Boolean(access.policy.capabilities.canDownloadDiktat), access, locale);
+  const preloadedCanonicalProduct = await canonicalTextProductPromise;
+  const material = await fetchMaterial(
+    id,
+    materialId,
+    course,
+    Boolean(access.policy.capabilities.canDownloadDiktat),
+    access,
+    locale,
+    completionPromise,
+    preloadedCanonicalProduct,
+  );
   if (!material) {
-    const target = canonicalCourseId && (
-      await resolveChapterReadingAlias(canonicalCourseId, materialId,
-        ({ kind, chapterId }) => canAccessCourseContent(access.policy, kind, [chapterId]))
-      ?? await resolveCanonicalReadingRevision(canonicalCourseId, materialId,
-        (kind, chapterIds) => canAccessCourseContent(access.policy, kind, chapterIds))
-    );
+    let target: string | null = null;
+    if (canonicalCourseId) {
+      const [aliasTarget, revisionTarget] = await Promise.all([
+        resolveChapterReadingAlias(canonicalCourseId, materialId,
+          ({ kind, chapterId }) => canAccessCourseContent(access.policy, kind, [chapterId])),
+        resolveCanonicalReadingRevision(canonicalCourseId, materialId,
+          (kind, chapterIds) => canAccessCourseContent(access.policy, kind, chapterIds)),
+      ]);
+      target = aliasTarget ?? revisionTarget;
+    }
     if (target) {
       const section = (await searchParams)?.section;
       const suffix = typeof section === "string" && section.length > 0 && section.length <= 256
@@ -405,7 +429,7 @@ async function MaterialDetailContent({
     return <MaterialLocked id={id} course={course} title={material.title} />;
   }
 
-  const termIndex = await getCourseTermIndex(id);
+  const termIndex = await termIndexPromise;
 
   return (
     <Suspense fallback={<MaterialReaderContentSkeleton courseId={id} courseTitle={course.title} />}>
@@ -426,13 +450,25 @@ async function MaterialDetailContent({
 
 export default async function CourseMaterialDetailPage({ params, searchParams }: Props) {
   const { id, materialId } = await params;
-  const session = await getAuthSession();
+
+  // Run session check and course lookup concurrently while preserving strict auth priority.
+  const sessionPromise = getAuthSession();
+  const coursePromise = getCourse(id).then(
+    (data) => ({ ok: true as const, data }),
+    (err: unknown) => ({ ok: false as const, error: err }),
+  );
+
+  const session = await sessionPromise;
   const studentId = session?.user?.id;
   if (!studentId) {
     redirect(`/sign-in?next=${encodeURIComponent(`/courses/${id}/material/${materialId}`)}`);
   }
 
-  const course = await getCourse(id);
+  const courseResult = await coursePromise;
+  if (!courseResult.ok) {
+    throw courseResult.error;
+  }
+  const course = courseResult.data;
   if (!course) notFound();
 
   return (

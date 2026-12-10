@@ -46,6 +46,30 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 
+const prefetchedHrefs = new Set<string>();
+
+export function resetIntentPrefetchCache() {
+  prefetchedHrefs.clear();
+}
+
+export function prefetchHrefOnIntent(
+  router: { prefetch?: (href: string) => void } | null | undefined,
+  href?: string,
+  prefetch?: boolean,
+) {
+  if (!href || prefetch === false || prefetch === true) return;
+  if (!href.startsWith("/") || prefetchedHrefs.has(href)) return;
+  prefetchedHrefs.add(href);
+  router?.prefetch?.(href);
+}
+
+export function useIntentPrefetch(href?: string, prefetch?: boolean) {
+  const router = useRouter();
+  return useCallback(() => {
+    prefetchHrefOnIntent(router, href, prefetch);
+  }, [href, prefetch, router]);
+}
+
 export function SidebarTooltip({
   label,
   children,
@@ -103,6 +127,8 @@ export function NavItem({
 }) {
   const navCopy = useTranslations("ui.navigation");
   const { navigate } = useSidebar();
+  const handleIntentPrefetch = useIntentPrefetch(href, prefetch);
+  const resolvedPrefetch = prefetch ?? false;
   const baseClass = cn(
     "group/item relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-body-sm font-medium transition-[color,background-color,transform,scale] active:scale-[0.98] motion-reduce:active:scale-100 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active
@@ -192,7 +218,7 @@ export function NavItem({
   const inner = href ? (
     hasLinkActions ? (
       <div className={cn(baseClass, "gap-1")}>
-        <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed && "h-full justify-center")} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
+        <Link href={href} prefetch={resolvedPrefetch} onMouseEnter={handleIntentPrefetch} onFocus={handleIntentPrefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", collapsed && "h-full justify-center")} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
           <Icon className={cn("shrink-0", isChild ? "size-3.5" : "size-4")} />
           {!collapsed && (
             <span className="truncate whitespace-nowrap flex-1 text-left min-w-0">{label}</span>
@@ -204,7 +230,7 @@ export function NavItem({
         {!collapsed && archiveButton}
       </div>
     ) : (
-      <Link href={href} prefetch={prefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
+      <Link href={href} prefetch={resolvedPrefetch} onMouseEnter={handleIntentPrefetch} onFocus={handleIntentPrefetch} onClick={onClick as undefined} onNavigate={event => { if (onNavigate?.(event) !== false) navigate?.(event, href); }} className={baseClass} aria-label={collapsed ? tooltipLabel : undefined} aria-current={active ? ariaCurrent : undefined}>
         {content}
       </Link>
     )
@@ -460,15 +486,21 @@ export function SidebarBackLink({
   href,
   label,
   collapsed,
+  prefetch,
 }: {
   href: string;
   label: string;
   collapsed: boolean;
+  prefetch?: boolean;
 }) {
+  const handleIntentPrefetch = useIntentPrefetch(href, prefetch);
   return (
     <SidebarTooltip label={label} collapsed={collapsed}>
       <Link
         href={href}
+        prefetch={prefetch ?? false}
+        onMouseEnter={handleIntentPrefetch}
+        onFocus={handleIntentPrefetch}
         aria-label={collapsed ? label : undefined}
         className={cn(
           "flex items-center gap-2 rounded-lg text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -970,7 +1002,15 @@ export function SidebarShell({
         >
           {!isCollapsed ? (
             <>
-              <Link href={logoHref} onNavigate={event => navigate(event, logoHref)} aria-label={logoLabel} className="flex flex-1 min-w-0 items-center pl-1">
+              <Link
+                href={logoHref}
+                prefetch={false}
+                onMouseEnter={() => prefetchHrefOnIntent(router, logoHref)}
+                onFocus={() => prefetchHrefOnIntent(router, logoHref)}
+                onNavigate={event => navigate(event, logoHref)}
+                aria-label={logoLabel}
+                className="flex flex-1 min-w-0 items-center pl-1"
+              >
                 <Logo variant="symbol" className="[--logo-height:1.25rem]" />
               </Link>
 

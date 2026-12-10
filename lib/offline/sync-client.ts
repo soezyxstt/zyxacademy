@@ -8,7 +8,7 @@ import { recordOfflineReadingVisit } from "./cache-db";
 import { offlineEnvelopeSchema, offlineManifestResponseSchema, offlineSyncResponseSchema } from "./client-validation";
 import { OFFLINE_HEADERS, OFFLINE_SYNC_COURSE_LIMIT, offlineResourceKey, offlineResourceUrl, type OfflineCourseAccess, type OfflineManifestResponse, type OfflinePolicy, type OfflineResourceDescriptor, type OfflineResourceEnvelope,  type OfflineSyncResponse, type OfflineVideoCatalog, type OfflineAchievementCatalog, type OfflineCourseOutline } from "./sync-contract";
 import { boundOfflineMetadata, emptyOfflineSnapshot, readOfflineLibrarySnapshot, writeOfflineLibrarySnapshot } from "./metadata-cache";
-import { cacheOfflineResource, offlineReadingGeneration, listOfflineReadingRecords, removeOfflineReadingByKey, updateOfflineReadingMetadata, type OfflineReadingRecord } from "./reading-cache";
+import { cacheOfflineResource, offlineReadingGeneration, listOfflineReadingRecords, removeOfflineReadingByKey, updateOfflineReadingMetadata, type OfflineReadingRecord } from "./reading-store";
 import { downloadOfflineImages, replaceOfflineAssetUrls } from "./asset-cache";
 import { OFFLINE_RESOURCE_CHANGED_EVENT, requestOfflineSync, type NativeOfflineLibrarySnapshot, type OfflineMetadataSnapshot } from "./library-contract";
 
@@ -524,8 +524,31 @@ export function watchOfflineReading(userId: string, resource: OfflineResourceReq
   const key = `${token.scope.scopeKey}:${offlineResourceKey(resource.kind, resource.id, resource.courseId)}`;
   const existing = watchedResources.get(key);
   watchedResources.set(key, { scopeKey: token.scope.scopeKey, resource, count: (existing?.count ?? 0) + 1 });
-  requestOfflineSync();
-  return () => { const item = watchedResources.get(key); if (item && item.count > 1) item.count -= 1; else watchedResources.delete(key); };
+  let idleId: number | undefined;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  if (typeof window !== "undefined") {
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(() => {
+        idleId = undefined;
+        requestOfflineSync();
+      }, { timeout: 2500 });
+    } else {
+      timeoutId = setTimeout(() => {
+        timeoutId = undefined;
+        requestOfflineSync();
+      }, 1500);
+    }
+  } else {
+    requestOfflineSync();
+  }
+  return () => {
+    if (idleId !== undefined && typeof window !== "undefined" && typeof window.cancelIdleCallback === "function") {
+      window.cancelIdleCallback(idleId);
+    }
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+    const item = watchedResources.get(key);
+    if (item && item.count > 1) item.count -= 1; else watchedResources.delete(key);
+  };
 }
 export async function synchronizeOfflineLibrary(userId: string): Promise<void> {
   const token = captureOfflineScope(userId);

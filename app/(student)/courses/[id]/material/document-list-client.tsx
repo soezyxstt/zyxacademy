@@ -419,7 +419,7 @@ function DocumentItemWrapper({
   return (
     <div className={cn(className, "relative w-full")}>
       {isPageNav ? (
-        <Link
+        <Link prefetch={false}
           href={itemHref}
           onClick={handleMobilePdf}
           aria-label={material.title}
@@ -624,7 +624,7 @@ export function DocumentListClient({
             <span>{t("documents.lockedMaterialNotice")}</span>
           </div>
           <Button asChild variant="outline" size="sm" className="h-8 shrink-0 rounded-md text-body-sm">
-            <Link href="/plans">{t("documents.activateAccess")}</Link>
+            <Link prefetch={false} href="/plans">{t("documents.activateAccess")}</Link>
           </Button>
         </div>
       ) : null}
@@ -894,13 +894,13 @@ export function DocumentListClient({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
                           <DropdownMenuItem asChild>
-                            <Link href={`${itemHref}?mode=edit`}>
+                            <Link prefetch={false} href={`${itemHref}?mode=edit`}>
                               <Pencil className="size-3.5 mr-2" />
                               {t("documents.editDocument")}
                             </Link>
                           </DropdownMenuItem>
                           <DropdownMenuItem asChild>
-                            <Link href={itemHref}>
+                            <Link prefetch={false} href={itemHref}>
                               <Eye className="size-3.5 mr-2" />
                               {t("documents.preview")}
                             </Link>
@@ -929,7 +929,7 @@ export function DocumentListClient({
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem asChild>
-                                <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
+                                <Link prefetch={false} href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
                                   <BookOpenCheck className="size-3.5 mr-2" />
                                   {t("documents.manageReview")}
                                 </Link>
@@ -1024,10 +1024,10 @@ export function DocumentListClient({
                   itemHref={itemHref}
                   isPageNav={isPageNav}
                   onSelectPdf={setSelectedPdf}
-                  className="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-muted/30"
+                  className="flex min-h-[80px] items-center justify-between gap-3 py-2.5 transition-colors hover:bg-muted/30 sm:min-h-[100px]"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <div className="relative aspect-[16/10] w-24 sm:w-32 shrink-0 overflow-hidden rounded-md border border-border/60 bg-muted/20">
+                    <div className="relative aspect-[16/10] h-[60px] w-24 shrink-0 overflow-hidden rounded-md border border-border/60 bg-muted/20 sm:h-20 sm:w-32">
                       <CompactDocumentRowThumbnail material={material} />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -1044,11 +1044,9 @@ export function DocumentListClient({
                           {cleanTitle}
                         </span>
                       </div>
-                      {metaItems.length > 0 ? (
-                        <p className="mt-0.5 truncate text-body-xs text-muted-foreground">
-                          {metaItems.join(" · ")}
-                        </p>
-                      ) : null}
+                      <p className="mt-0.5 min-h-4 truncate text-body-xs text-muted-foreground">
+                        {metaItems.join(" · ")}
+                      </p>
                     </div>
                   </div>
                   {isAdmin ? (
@@ -1080,13 +1078,13 @@ export function DocumentListClient({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
                           <DropdownMenuItem asChild>
-                            <Link href={`${itemHref}?mode=edit`}>
+                            <Link prefetch={false} href={`${itemHref}?mode=edit`}>
                               <Pencil className="size-3.5 mr-2" />
                               {t("documents.editDocument")}
                             </Link>
                           </DropdownMenuItem>
                           <DropdownMenuItem asChild>
-                            <Link href={itemHref}>
+                            <Link prefetch={false} href={itemHref}>
                               <Eye className="size-3.5 mr-2" />
                               {t("documents.preview")}
                             </Link>
@@ -1115,7 +1113,7 @@ export function DocumentListClient({
                             <>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem asChild>
-                                <Link href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
+                                <Link prefetch={false} href={`/admin/courses/${encodeURIComponent(courseSlug || courseId)}/review?kind=${material.source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(material.id)}`}>
                                   <BookOpenCheck className="size-3.5 mr-2" />
                                   {t("documents.manageReview")}
                                 </Link>

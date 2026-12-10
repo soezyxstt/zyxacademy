@@ -1,14 +1,18 @@
 "use client";
 
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { MessageCircle } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { getZyraAvatar } from "@/lib/gamification/zyra-cosmetics";
 import { getZyraGlbMascot } from "@/lib/gamification/zyra-glb-mascots";
 import "./zyra-cosmetics.css";
 
-const InteractiveMascot = lazy(() => import("./zyra-mascot-3d").then(module => ({ default: module.ZyraMascot3D })));
+const InteractiveMascot = dynamic(
+  () => import("./zyra-mascot-3d").then(module => module.ZyraMascot3D),
+  { ssr: false },
+);
 
 export type ZyraCosmeticAvatarProps = {
   cosmeticId?: string | null;
@@ -46,7 +50,7 @@ export function ZyraCosmeticAvatar({ cosmeticId, size = 40, animated = false, na
       document.removeEventListener("visibilitychange", update);
     };
   }, [animated, hasArt, interactive, reducedMotion]);
-  if (interactive && extent >= 128 && avatar) return <Suspense fallback={<ZyraCosmeticAvatar cosmeticId={cosmeticId} size={extent} name={name} />}><InteractiveMascot cosmeticId={cosmeticId} size={extent} animated={animated && !reducedMotion} /></Suspense>;
+  if (interactive && extent >= 128 && avatar) return <InteractiveMascot cosmeticId={cosmeticId} size={extent} animated={animated && !reducedMotion} />;
   return <span ref={ref} role="img" aria-label={name} className="zyra-cosmetic-avatar" data-running={animated && !reducedMotion && running && hasArt} style={{ width: extent, height: extent }}>
     {hasArt ? <Image src={source} alt="" width={extent} height={extent} sizes={`${extent}px`} draggable={false} onError={() => setFailedSrc(source)} className="zyra-cosmetic-avatar__art" /> : <MessageCircle aria-hidden="true" className="size-3/4 text-primary" />}
   </span>;

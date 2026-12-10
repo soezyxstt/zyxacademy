@@ -13,7 +13,7 @@ type Props = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> &
   };
 
 /** Adds a bounded locale hint for the auth screens without saving a preference. */
-export function LocalizedAuthLink({ href, children, ...props }: Props) {
+export function LocalizedAuthLink({ href, children, prefetch = false, ...props }: Props) {
   const { locale } = useAppLocale();
   const localizedHref = withAuthLocale(href, locale);
   const lmsOrigin = resolveConfiguredLmsBaseUrl();
@@ -26,7 +26,7 @@ export function LocalizedAuthLink({ href, children, ...props }: Props) {
       ? `${lmsOrigin}${localizedHref.startsWith("/") ? localizedHref : `/${localizedHref}`}`
       : localizedHref;
   return (
-    <Link href={resolvedHref} {...props}>
+    <Link href={resolvedHref} prefetch={prefetch} {...props}>
       {children}
     </Link>
   );

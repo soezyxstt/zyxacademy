@@ -32,7 +32,7 @@ import {
   StudentOnboardingView,
   type CatalogCourse,
 } from "@/components/dashboard/student-onboarding-view";
-import { TodayPlan } from "@/components/dashboard/today-plan";
+import { TodayPlan, type TodayData } from "@/components/dashboard/today-plan";
 import { WeeklyReflection } from "@/components/dashboard/weekly-reflection";
 import { TranslatedText } from "@/components/i18n/translated-text";
 import { Button } from "@/components/ui/button";
@@ -68,6 +68,7 @@ import { getDashboardReviewSummary } from "@/lib/student/dashboard-review-summar
 import { getMastery } from "@/lib/mastery-store";
 import { PKA_COURSE_ID } from "@/lib/pka-config";
 import { getOrUpdateStreak } from "@/lib/streak-service";
+import { getOrBuildTodayRecommendation } from "@/lib/recommendation-service";
 import {
   type StudentEnrollmentRecord,
 } from "@/lib/student/course-catalog";
@@ -194,6 +195,7 @@ const defaultDeps = {
   getCatalogCourseSummaries,
   listStudentCourses: getStudentCourses,
   getOrUpdateStreak,
+  getOrBuildTodayRecommendation,
   getMastery,
   getOrComputeStudyPath,
   getNextConceptsForCourses,
@@ -642,12 +644,28 @@ export async function DashboardOnboardingSection({
 export async function TodayPlanSection({
   userId,
   firstName,
+  enrolledCourseIds,
+  deps,
 }: {
   userId: string;
   firstName: string;
+  enrolledCourseIds?: ReadonlyArray<string>;
   deps?: Partial<DashboardSectionDeps>;
 }) {
-  return <TodayPlan firstName={firstName} serverUserId={userId} />;
+  let initialItems: TodayData["items"] | undefined;
+  if (enrolledCourseIds && enrolledCourseIds.length > 0 && (!deps || deps.getOrBuildTodayRecommendation)) {
+    try {
+      const recommendation = await withDeps(deps).getOrBuildTodayRecommendation(
+        userId,
+        [...enrolledCourseIds],
+      );
+      initialItems = recommendation.items;
+    } catch (error) {
+      unstable_rethrow(error);
+      console.error("Error loading today plan recommendations:", error);
+    }
+  }
+  return <TodayPlan firstName={firstName} serverUserId={userId} initialItems={initialItems} />;
 }
 
 export async function WeeklyReflectionSection({
@@ -691,7 +709,7 @@ export async function PrimaryLearningSection({
           actions={
             <>
               <ActivateClassModal />
-              <Link href="/courses" className="group flex shrink-0 items-center gap-0.5 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
+              <Link prefetch={false} href="/courses" className="group flex shrink-0 items-center gap-0.5 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
                 <TranslatedText namespace="student" messageKey="dashboard.viewAll" />
                 <ArrowUpRight className="size-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
               </Link>
@@ -707,7 +725,7 @@ export async function PrimaryLearningSection({
             const nextConcept = nextConcepts[course.id];
 
             return (
-              <Link
+              <Link prefetch={false}
                 key={course.id}
                 href={`/courses/${course.id}`}
                 className="group -mx-2 block rounded-lg px-2 py-4 transition-colors hover:bg-muted/40"
@@ -778,7 +796,7 @@ export async function PrimaryLearningSection({
           />
           <div className="divide-y divide-border/30">
             {inProgressDocuments.map((doc) => (
-              <Link
+              <Link prefetch={false}
                 key={doc.id}
                 href={`/courses/${doc.courseId}/material/${doc.id}${doc.lastSectionId ? `?section=${encodeURIComponent(doc.lastSectionId)}` : ""}`}
                 className="group -mx-2 flex min-w-0 items-center justify-between gap-3 rounded-lg px-2 py-3.5 transition-colors hover:bg-muted/40"
@@ -826,7 +844,7 @@ export async function RecommendedCoursesSection({
         title={<TranslatedText namespace="student" messageKey="dashboard.recommendedCourses" />}
         meta={studentTargetCategory ? <DashboardSectionCount>{studentTargetCategory}</DashboardSectionCount> : null}
         actions={
-          <Link href="/courses" className="group flex shrink-0 items-center gap-0.5 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
+          <Link prefetch={false} href="/courses" className="group flex shrink-0 items-center gap-0.5 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
             <TranslatedText namespace="student" messageKey="dashboard.viewAll" />
             <ArrowUpRight className="size-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </Link>
@@ -835,7 +853,7 @@ export async function RecommendedCoursesSection({
 
       <div className="divide-y divide-border/25">
         {recommendedCourses.map((course) => (
-          <Link
+          <Link prefetch={false}
             key={course.id}
             href={`/courses/${course.id}`}
             className="group -mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-3.5 transition-colors hover:bg-muted/40"
@@ -914,7 +932,7 @@ export async function ReviewQueueSection({
           variant={totalDueFlashcards > 0 ? "default" : "outline"}
           className="group mt-1 h-auto min-h-8 w-full max-w-full whitespace-normal py-1.5 text-left sm:w-auto"
         >
-          <Link href={`/courses/${firstCourseWithQueue}/flashcard`}>
+          <Link prefetch={false} href={`/courses/${firstCourseWithQueue}/flashcard`}>
             <span className="min-w-0 break-words">
               {totalDueFlashcards > 0
                 ? targetCourseTitle
@@ -975,7 +993,7 @@ export async function WeakConceptsSection({
     <section>
       <DashboardWeakConcepts concepts={masteryConcepts} courseTitle={firstCourse?.title} showHeader={true} />
       {firstCourse?.id && (
-        <Link
+        <Link prefetch={false}
           href={`/courses/${firstCourse.id}/mastery`}
           className="group mt-2 inline-flex items-center gap-1 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
         >
@@ -1013,7 +1031,7 @@ export async function AvailableAssessmentsSection({
       {availableExams.length > 0 ? (
         <div className="divide-y divide-border/25">
           {availableExams.slice(0, 4).map((exam) => (
-            <Link
+            <Link prefetch={false}
               key={exam.id}
               href={`/courses/${exam.courseId}/${exam.type}/${exam.id}`}
               className="group -mx-2 flex min-w-0 items-center justify-between gap-3 rounded-lg px-2 py-3.5 transition-colors hover:bg-muted/40"
@@ -1035,7 +1053,7 @@ export async function AvailableAssessmentsSection({
 
           {availableExams.length > 4 && (
             <div className="pt-2">
-              <Link
+              <Link prefetch={false}
                 href={availableExams[0] ? `/courses/${availableExams[0].courseId}/quiz` : "/courses"}
                 className="group inline-flex items-center gap-1 text-body-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
               >

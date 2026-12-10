@@ -23,6 +23,10 @@ export function fetchStudentToday(userId: string, signal?: AbortSignal): Promise
   return requestJson("/api/student/today", todayDataSchema, { signal, headers: { "x-student-id": userId } });
 }
 
+export function fetchStudentSidebarSummary(userId: string, signal?: AbortSignal): Promise<TodayData> {
+  return requestJson("/api/student/today?scope=sidebar", todayDataSchema, { signal, headers: { "x-student-id": userId } });
+}
+
 export function completeTodayItem(userId: string, itemId: string, signal?: AbortSignal) {
   return requestJson("/api/student/today/complete", z.object({ ok: z.literal(true) }), {
     method: "POST",
@@ -39,6 +43,17 @@ export function studentTodayQuery(userId: string) {
     enabled: !!userId,
     staleTime: 60_000,
     // This GET also updates the streak and builds recommendations.
+    retry: false,
+  });
+}
+
+export function studentSidebarSummaryQuery(userId: string) {
+  return queryOptions({
+    queryKey: [...queryKeys.student.today(userId), "sidebar"] as const,
+    queryFn: ({ signal }) => fetchStudentSidebarSummary(userId, signal),
+    enabled: !!userId,
+    staleTime: 60_000,
+    // Lightweight sidebar summary (streak, enrollments, weekly activity) without building today recommendations.
     retry: false,
   });
 }

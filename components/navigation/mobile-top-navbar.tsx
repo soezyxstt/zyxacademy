@@ -368,6 +368,7 @@ export function MobileTopNavbar({
       >
         <Link
           href={topNav.backHref}
+          prefetch={false}
           data-mobile-back-button=""
           aria-label={resolvedBackLabel}
           onClick={() => void hapticLight()}
@@ -398,6 +399,7 @@ export function MobileTopNavbar({
       >
         <Link
           href={backHref}
+          prefetch={false}
           data-mobile-back-button=""
           aria-label={resolvedBackLabel}
           onClick={() => void hapticLight()}
@@ -416,6 +418,7 @@ export function MobileTopNavbar({
       >
         <Link
           href={topNav.fallbackBackHref}
+          prefetch={false}
           data-mobile-back-button=""
           aria-label={resolvedFallbackBackLabel}
           onClick={() => void hapticLight()}
@@ -428,6 +431,7 @@ export function MobileTopNavbar({
     leftContent = (
       <Link
         href={logoHref}
+        prefetch={false}
         aria-label={logoLabel}
         className="relative flex size-9 shrink-0 items-center justify-center rounded-xl transition-opacity hover:opacity-85 focus-visible:outline-[2px] focus-visible:outline-[var(--zx-accent)] after:absolute after:-inset-1 after:content-['']"
       >

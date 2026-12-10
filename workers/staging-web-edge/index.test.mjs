@@ -152,9 +152,13 @@ test("caches only verified anonymous immutable Next assets", async t => {
   const url = publicUrl + "/_next/static/chunks/abcd1234.js";
   const first = await proxy.request(new Request(url));
   assert.equal(first.headers.get("X-Zyx-Edge-Cache"), "MISS");
+  assert.equal(first.headers.get("Cloudflare-CDN-Cache-Control"), "public, max-age=31536000, immutable");
+  assert.equal(first.headers.get("CDN-Cache-Control"), "public, max-age=31536000, immutable");
   assert.equal(await first.text(), "chunk");
   await proxy.flush();
-  assert.equal((await proxy.request(new Request(url))).headers.get("X-Zyx-Edge-Cache"), "HIT");
+  const hit = await proxy.request(new Request(url));
+  assert.equal(hit.headers.get("X-Zyx-Edge-Cache"), "HIT");
+  assert.equal(hit.headers.get("Cloudflare-CDN-Cache-Control"), "public, max-age=31536000, immutable");
   const buildUrl = url + "?dpl=" + "a".repeat(40) + "-123-1";
   assert.equal((await proxy.request(new Request(buildUrl))).headers.get("X-Zyx-Edge-Cache"), "MISS");
   await proxy.flush();

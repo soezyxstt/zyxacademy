@@ -2,6 +2,7 @@
 import { investigationStages, validInvestigation } from "@/lib/materials/article-v5";
 
 import type React from "react";
+import dynamic from "next/dynamic";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Button } from "@/components/ui-sdk/button";
 import { AlignLeft, AlertTriangle, Award, BookmarkCheck, BookOpen, BookOpenCheck, Brain, Calculator, CheckCircle2, Clock, ChevronRight, FileText, HelpCircle, Layers, Sigma } from "lucide-react";
@@ -13,9 +14,36 @@ import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { ArticleMarkdownScope } from "@/components/coding/article-coding";
 import { ArticleParts } from "@/components/course/article-parts";
 import { MathText } from "@/components/course/math-text";
-import { ProductLearningVisual } from "@/components/course/product-learning-visual";
-import { InteractiveDocumentArticleLocation } from "@/components/course/interactive-document-context";
+import type { PublicVisualSpec } from "@/lib/articles/structured-read-model";
+import type { InteractiveDocumentSpec } from "@/lib/materials/interactive-document";
+import { InteractiveDocumentArticleLocation, useInteractiveDocumentUrl } from "@/components/course/interactive-document-context";
+import { InteractiveDocumentVisual } from "@/components/course/interactive-document-visual";
 import { ProductWorkedExample, ProductFormativeCheck } from "@/components/course/product-learning-blocks";
+
+const LazyProductLearningVisual = dynamic(
+  () => import("@/components/course/product-learning-visual").then((module) => module.ProductLearningVisual),
+  {
+    ssr: false,
+    loading: () => (
+      <output
+        aria-busy="true"
+        className="block aspect-[16/10] w-full animate-pulse rounded-lg border border-border bg-muted/30"
+      />
+    ),
+  },
+);
+
+function ScopedInteractiveDocument({ spec }: { spec: InteractiveDocumentSpec }) {
+  const assetUrl = useInteractiveDocumentUrl(spec);
+  return <InteractiveDocumentVisual spec={spec} assetUrl={assetUrl} />;
+}
+
+function SectionVisual({ spec }: { spec: PublicVisualSpec }) {
+  if (spec.kind === "interactive_document") {
+    return <ScopedInteractiveDocument spec={spec} />;
+  }
+  return <LazyProductLearningVisual spec={spec} />;
+}
 
 interface BlockMetadata {
   label: string;
@@ -128,7 +156,7 @@ function BlockVisuals({ visuals }: { visuals?: PublicSectionReadModel["visuals"]
   return (
     <div className="mt-4 space-y-4">
       {visuals.map((visual) => (
-        <ProductLearningVisual key={visual.id} spec={visual} />
+        <SectionVisual key={visual.id} spec={visual} />
       ))}
     </div>
   );
@@ -198,7 +226,7 @@ export function StructuredArticleSectionContent({
       {!section.blocks.some((block) => block.parts?.length) && section.visuals && section.visuals.length > 0 ? (
         <div className="space-y-4">
           {section.visuals.map((visual) => (
-            <InteractiveDocumentArticleLocation key={visual.id} sectionId={section.id} field="section_visual"><ProductLearningVisual spec={visual} /></InteractiveDocumentArticleLocation>
+            <InteractiveDocumentArticleLocation key={visual.id} sectionId={section.id} field="section_visual"><SectionVisual spec={visual} /></InteractiveDocumentArticleLocation>
           ))}
         </div>
       ) : null}

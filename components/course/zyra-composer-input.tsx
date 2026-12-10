@@ -17,7 +17,7 @@ export type ZyraComposerInputHandle = {
   readonly selectionEnd: number;
 };
 
-type Props = {
+export type ZyraComposerInputProps = {
   value: string;
   onCursorChange?: (body: string, start: number, end: number) => void;
   onChange: (value: string) => void;
@@ -30,6 +30,8 @@ type Props = {
   className?: string;
   "aria-label"?: string;
 };
+
+type Props = ZyraComposerInputProps;
 
 const externalChange = Annotation.define<boolean>();
 
@@ -211,3 +213,10 @@ export const ZyraComposerInput = React.forwardRef<ZyraComposerInputHandle, Props
 
   return <div ref={host} data-editor-disabled={!!props.disabled} className={props.className} />;
 });
+
+export function ZyraComposerInputWithRef({
+  editorRef,
+  ...props
+}: ZyraComposerInputProps & { editorRef?: React.Ref<ZyraComposerInputHandle> }) {
+  return <ZyraComposerInput ref={editorRef} {...props} />;
+}

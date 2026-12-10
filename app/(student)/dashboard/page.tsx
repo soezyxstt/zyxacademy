@@ -103,7 +103,7 @@ export default async function DashboardPage() {
                   sectionTitle={<TranslatedText namespace="student" messageKey="dashboard.studyPlan" />}
                 >
                   <Suspense fallback={<DashboardHeaderShell firstName={firstName} />}>
-                    <TodayPlanSection userId={user.id} firstName={firstName} />
+                    <TodayPlanSection userId={user.id} firstName={firstName} enrolledCourseIds={enrolledCourseIds} />
                   </Suspense>
                 </DashboardSectionErrorBoundary>
               ) : (

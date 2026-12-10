@@ -20,6 +20,14 @@ mock.module("@/lib/discussions/access", () => ({
     if (!discussionVisible) throw new Error("DISCUSSION_UNAVAILABLE");
     return { actor: { role: "student" }, predicate: sql`true` };
   },
+  getDiscussionActor: async () => {
+    if (!discussionVisible) throw new Error("DISCUSSION_UNAVAILABLE");
+    return { role: "student" };
+  },
+  getAccessibleDiscussionChannels: async (_id: string, options: { channelIds?: readonly string[] } = {}) => {
+    if (!discussionVisible) throw new Error("DISCUSSION_UNAVAILABLE");
+    return (options.channelIds ?? []).map(id => ({ id }));
+  },
 }));
 
 mock.module("@/lib/auth", () => ({

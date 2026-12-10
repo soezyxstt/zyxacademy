@@ -3,7 +3,8 @@
 import { useAppLocale } from "@/lib/i18n/client";
 import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { studentTodayQuery } from "@/lib/student/today-query";
+import { useSeededCourseNav } from "@/components/course/course-nav-context";
+import { studentSidebarSummaryQuery, studentTodayQuery } from "@/lib/student/today-query";
 import { studentCourseQuery, studentEnrollmentsQuery } from "@/lib/student/navigation-query";
 import { createActivityRefresh } from "@/lib/student/activity-refresh";
 import { ZYX_ACTIVITY_UPDATED_EVENT, type ActivityDetail } from "@/lib/activity-signal";
@@ -17,7 +18,19 @@ export function useStudentSidebarData({ userId, activeCourseId, pathname, enable
   const client = useQueryClient();
   const { locale } = useAppLocale();
   const live = enabled && !!userId;
-  const today = useQuery({ ...studentTodayQuery(userId ?? ""), enabled: live });
+  const onDashboard = pathname === "/dashboard";
+  const todayQueryOptions = studentTodayQuery(userId ?? "");
+  const sidebarQuery = useQuery({
+    ...studentSidebarSummaryQuery(userId ?? ""),
+    enabled: live && !onDashboard,
+    initialData: () => (userId ? client.getQueryData(todayQueryOptions.queryKey) : undefined),
+    initialDataUpdatedAt: () => (userId ? client.getQueryState(todayQueryOptions.queryKey)?.dataUpdatedAt : undefined),
+  });
+  const dashboardTodayQuery = useQuery({
+    ...todayQueryOptions,
+    enabled: live && onDashboard,
+  });
+  const today = onDashboard ? dashboardTodayQuery : sidebarQuery;
   const fallback = useQuery({ ...studentEnrollmentsQuery(userId ?? "", locale), enabled: live && today.isError });
   const { refetch: refreshFallback } = fallback;
   // A failed activity read must not revive enrollment data from an older scope.
@@ -32,17 +45,25 @@ export function useStudentSidebarData({ userId, activeCourseId, pathname, enable
     ? (!fallback.isError && !fallback.isFetching && fallback.dataUpdatedAt >= today.errorUpdatedAt ? fallback.data ?? EMPTY_COURSES : EMPTY_COURSES)
     : localizedEnrollments;
   const enrolled = courses.find(course => course.id === activeCourseId);
+  const seededCourse = useSeededCourseNav(activeCourseId, locale);
+  const resolvedCourse = enrolled ?? seededCourse;
   const course = useQuery({
     ...studentCourseQuery(userId ?? "", activeCourseId ?? "", locale),
-    enabled: live && !!activeCourseId && !enrolled,
+    enabled: live && !!activeCourseId && !resolvedCourse,
   });
 
   useEffect(() => {
     if (!live || !userId) return;
-    const options = studentTodayQuery(userId);
+    const sidebarOptions = studentSidebarSummaryQuery(userId);
+    const todayOptions = studentTodayQuery(userId);
     const activity = createActivityRefresh(async signal => {
-      await client.invalidateQueries({ queryKey: options.queryKey, exact: true, refetchType: "none" });
-      if (!signal.aborted && client.isMutating({ mutationKey: queryKeys.student.completeToday(userId), exact: true }) === 0) await client.query(options);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: sidebarOptions.queryKey, exact: true, refetchType: "none" }),
+        client.invalidateQueries({ queryKey: todayOptions.queryKey, exact: true, refetchType: "active" }),
+      ]);
+      if (!signal.aborted && !onDashboard && client.isMutating({ mutationKey: queryKeys.student.completeToday(userId), exact: true }) === 0) {
+        await client.query(sidebarOptions);
+      }
     });
     const onFocus = () => { void activity.refresh(); };
     const onVisibility = () => { if (document.visibilityState === "visible") onFocus(); };
@@ -61,11 +82,11 @@ export function useStudentSidebarData({ userId, activeCourseId, pathname, enable
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(ZYX_ACTIVITY_UPDATED_EVENT, onActivity);
     };
-  }, [live, userId, client]);
+  }, [live, userId, client, onDashboard]);
 
   return {
     courses,
-    activeCourse: enrolled ?? course.data ?? undefined,
+    activeCourse: resolvedCourse ?? course.data ?? undefined,
     streak: today.data?.streak.current ?? null,
     weeklyActivity: today.data?.weeklyActivity ?? [],
   };

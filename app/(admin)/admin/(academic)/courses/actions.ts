@@ -284,12 +284,15 @@ export async function getCourseSettingsData(courseId: string) {
       .where(and(eq(mataKuliah.status, "active"), or(eq(mataKuliah.id, cleanCourseId), eq(mataKuliah.legacyCourseId, cleanCourseId))))
       .limit(1)
       .then((rows) => rows[0] ?? null);
-  const legacyCourse = await db
+  const [legacyCourse, demoEligibility] = await Promise.all([
+    db
       .select({ id: courses.id, title: courses.title, translations: courses.translations, category: courses.category, description: courses.description })
       .from(courses)
       .where(eq(courses.id, canonicalCourse?.legacyCourseId ?? canonicalCourse?.id ?? cleanCourseId))
       .limit(1)
-      .then((rows) => rows[0] ?? null);
+      .then((rows) => rows[0] ?? null),
+    canonicalCourse ? getDemoCourseEligibility(canonicalCourse.id) : Promise.resolve(null),
+  ]);
 
   if (!canonicalCourse && !legacyCourse) return null;
 
@@ -301,23 +304,54 @@ export async function getCourseSettingsData(courseId: string) {
     description: legacyCourse?.description ?? null,
     isDemo: canonicalCourse?.isDemo ?? false,
     pricing: canonicalCourse ? { category: canonicalCourse.pricingCategory, startsAt: canonicalCourse.freeStartsAt, endsAt: canonicalCourse.freeEndsAt } : PREMIUM_PRICING,
-    demoEligibility: canonicalCourse ? await getDemoCourseEligibility(canonicalCourse.id) : null,
+    demoEligibility,
   };
 }
 
+export interface CourseDetailQueryOptions {
+  includeChapters?: boolean;
+  includeMaterials?: boolean;
+  includeQuizzes?: boolean;
+  includeQuestions?: boolean;
+  includeQuestionCount?: boolean;
+  includeDemoEligibility?: boolean;
+}
+
 /**
- * Retrieves full course detail data including chapters, materials, quiz templates, and active question bank records.
+ * Retrieves course detail data including optional chapters, materials, quiz templates, and active question bank records.
  *
  * @param courseId - The course identifier (canonical or legacy).
+ * @param includeQuestionsOrOptions - Legacy boolean for `includeQuestions`, or fine-grained section flags.
  * @returns The structured course detail dataset, or null if the course does not exist.
  */
-export async function getCourseDetailData(courseId: string, includeQuestions = false) {
+export async function getCourseDetailData(
+  courseId: string,
+  includeQuestionsOrOptions: boolean | CourseDetailQueryOptions = false,
+) {
   const { user } = await assertAdmin();
 
+  const opts: Required<CourseDetailQueryOptions> =
+    typeof includeQuestionsOrOptions === "boolean"
+      ? {
+          includeChapters: true,
+          includeMaterials: true,
+          includeQuizzes: true,
+          includeQuestions: includeQuestionsOrOptions,
+          includeQuestionCount: true,
+          includeDemoEligibility: true,
+        }
+      : {
+          includeChapters: includeQuestionsOrOptions.includeChapters ?? true,
+          includeMaterials: includeQuestionsOrOptions.includeMaterials ?? true,
+          includeQuizzes: includeQuestionsOrOptions.includeQuizzes ?? true,
+          includeQuestions: includeQuestionsOrOptions.includeQuestions ?? false,
+          includeQuestionCount: includeQuestionsOrOptions.includeQuestionCount ?? (includeQuestionsOrOptions.includeQuestions ?? true),
+          includeDemoEligibility: includeQuestionsOrOptions.includeDemoEligibility ?? true,
+        };
+
   const cleanCourseId = courseId.trim().toLowerCase();
-  const identity = await resolveCourseIdentity(cleanCourseId);
-  if (!identity) return null;
-  const [canonicalCourse, directLegacyCourse] = await Promise.all([
+  const [identity, canonicalCourse, directLegacyCourse] = await Promise.all([
+    resolveCourseIdentity(cleanCourseId),
     db
       .select()
       .from(mataKuliah)
@@ -331,6 +365,7 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
       .limit(1)
       .then((rows) => rows[0] ?? null),
   ]);
+  if (!identity) return null;
 
   const legacyCourse = canonicalCourse?.legacyCourseId && canonicalCourse.legacyCourseId !== cleanCourseId
     ? await db.select().from(courses).where(eq(courses.id, canonicalCourse.legacyCourseId)).limit(1).then((rows) => rows[0] ?? null)
@@ -353,41 +388,63 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
 
   const canonicalCourseId = canonicalCourse?.id ?? cleanCourseId;
   const legacyCourseId = canonicalCourse?.legacyCourseId ?? legacyCourse?.id ?? cleanCourseId;
-  const demoEligibility = canonicalCourse
-    ? await getDemoCourseEligibility(canonicalCourse.id)
-    : null;
 
-  const [allBab, legacyChapters, materialsList, quizTemplatesList, rawQuestions] = await Promise.all([
-    db
-      .select()
-      .from(bab)
-      .where(eq(bab.mataKuliahId, canonicalCourseId))
-      .orderBy(asc(bab.orderIndex)),
-    db
-      .select()
-      .from(chapters)
-      .where(or(eq(chapters.courseId, canonicalCourseId), eq(chapters.courseId, legacyCourseId)))
-      .orderBy(asc(chapters.orderIndex)),
-    db
-      .select()
-      .from(courseMaterials)
-      .where(or(eq(courseMaterials.courseId, canonicalCourseId), eq(courseMaterials.courseId, legacyCourseId)))
-      .orderBy(desc(courseMaterials.createdAt)),
-    db
-      .select()
-      .from(quizTemplates)
-      .where(or(eq(quizTemplates.courseId, canonicalCourseId), eq(quizTemplates.courseId, legacyCourseId)))
-      .orderBy(desc(quizTemplates.createdAt)),
-    db
-      .select()
-      .from(aiQuestionBank)
-      .where(
-        and(
-          or(eq(aiQuestionBank.courseId, canonicalCourseId), eq(aiQuestionBank.courseId, legacyCourseId)),
-          sql`${aiQuestionBank.status} != 'retired'`
-        )
-      )
-      .orderBy(desc(aiQuestionBank.createdAt)),
+  const [demoEligibility, allBab, legacyChapters, materialsList, quizTemplatesList, rawQuestions, questionCount] = await Promise.all([
+    opts.includeDemoEligibility && canonicalCourse
+      ? getDemoCourseEligibility(canonicalCourse.id)
+      : Promise.resolve(null),
+    opts.includeChapters
+      ? db
+          .select()
+          .from(bab)
+          .where(eq(bab.mataKuliahId, canonicalCourseId))
+          .orderBy(asc(bab.orderIndex))
+      : Promise.resolve([]),
+    opts.includeChapters
+      ? db
+          .select()
+          .from(chapters)
+          .where(or(eq(chapters.courseId, canonicalCourseId), eq(chapters.courseId, legacyCourseId)))
+          .orderBy(asc(chapters.orderIndex))
+      : Promise.resolve([]),
+    opts.includeMaterials
+      ? db
+          .select()
+          .from(courseMaterials)
+          .where(or(eq(courseMaterials.courseId, canonicalCourseId), eq(courseMaterials.courseId, legacyCourseId)))
+          .orderBy(desc(courseMaterials.createdAt))
+      : Promise.resolve([]),
+    opts.includeQuizzes
+      ? db
+          .select()
+          .from(quizTemplates)
+          .where(or(eq(quizTemplates.courseId, canonicalCourseId), eq(quizTemplates.courseId, legacyCourseId)))
+          .orderBy(desc(quizTemplates.createdAt))
+      : Promise.resolve([]),
+    opts.includeQuestions
+      ? db
+          .select()
+          .from(aiQuestionBank)
+          .where(
+            and(
+              or(eq(aiQuestionBank.courseId, canonicalCourseId), eq(aiQuestionBank.courseId, legacyCourseId)),
+              sql`${aiQuestionBank.status} != 'retired'`
+            )
+          )
+          .orderBy(desc(aiQuestionBank.createdAt))
+      : Promise.resolve([]),
+    !opts.includeQuestions && opts.includeQuestionCount
+      ? db
+          .select({ count: sql<number>`count(*)`.mapWith(Number) })
+          .from(aiQuestionBank)
+          .where(
+            and(
+              or(eq(aiQuestionBank.courseId, canonicalCourseId), eq(aiQuestionBank.courseId, legacyCourseId)),
+              sql`${aiQuestionBank.status} != 'retired'`
+            )
+          )
+          .then((rows) => rows[0]?.count ?? 0)
+      : Promise.resolve(0),
   ]);
   const babList = allBab.filter((chapter) => chapter.status === "active");
   const representedLegacyIds = new Set(allBab.flatMap((chapter) => chapter.legacyChapterId ? [chapter.id, chapter.legacyChapterId] : [chapter.id]));
@@ -450,23 +507,25 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
   let insightsMap: Record<string, { id: string; createdAt: Date }> = {};
 
   if (quizIds.length > 0) {
-    attemptsData = await db
-      .select({
-        templateId: studentQuizAttempts.templateId,
-        score: studentQuizAttempts.score,
-        status: studentQuizAttempts.status,
-      })
-      .from(studentQuizAttempts)
-      .where(inArray(studentQuizAttempts.templateId, quizIds));
-
-    const insights = await db
-      .select({
-        id: quizAiInsights.id,
-        templateId: quizAiInsights.templateId,
-        createdAt: quizAiInsights.createdAt,
-      })
-      .from(quizAiInsights)
-      .where(inArray(quizAiInsights.templateId, quizIds));
+    const [fetchedAttempts, insights] = await Promise.all([
+      db
+        .select({
+          templateId: studentQuizAttempts.templateId,
+          score: studentQuizAttempts.score,
+          status: studentQuizAttempts.status,
+        })
+        .from(studentQuizAttempts)
+        .where(inArray(studentQuizAttempts.templateId, quizIds)),
+      db
+        .select({
+          id: quizAiInsights.id,
+          templateId: quizAiInsights.templateId,
+          createdAt: quizAiInsights.createdAt,
+        })
+        .from(quizAiInsights)
+        .where(inArray(quizAiInsights.templateId, quizIds)),
+    ]);
+    attemptsData = fetchedAttempts;
 
     for (const ins of insights) {
       if (ins.templateId) {
@@ -503,7 +562,7 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
   const overallAvgScore = totalCompletedAttempts > 0 ? Math.round(allScores.reduce((a, b) => a + b, 0) / totalCompletedAttempts) : 0;
   const overallPassRate = totalCompletedAttempts > 0 ? Math.round((allScores.filter((s) => s >= 70).length / totalCompletedAttempts) * 100) : 0;
 
-  if (includeQuestions) await db.transaction(tx => recordAuthorizedGlobalDisclosures(tx, { userId: user.id, questions: rawQuestions.map(q => ({ questionId: q.id, courseId: q.courseId })), requestId: randomUUID() }));
+  if (opts.includeQuestions) await db.transaction(tx => recordAuthorizedGlobalDisclosures(tx, { userId: user.id, questions: rawQuestions.map(q => ({ questionId: q.id, courseId: q.courseId })), requestId: randomUUID() }));
   return {
     course: {
       ...course,
@@ -516,12 +575,12 @@ export async function getCourseDetailData(courseId: string, includeQuestions = f
     } : null,
     materials: materialsList,
     quizzes: quizzesWithMetrics,
-    questions: includeQuestions ? rawQuestions : [],
+    questions: opts.includeQuestions ? rawQuestions : [],
     stats: {
       totalChapters: chaptersList.length,
       totalMaterials: materialsList.length,
       totalQuizzes: quizTemplatesList.length,
-      totalQuestions: rawQuestions.length,
+      totalQuestions: opts.includeQuestions ? rawQuestions.length : questionCount,
       totalAttempts: totalCompletedAttempts,
       avgScore: overallAvgScore,
       passRate: overallPassRate,

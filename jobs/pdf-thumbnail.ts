@@ -108,11 +108,12 @@ export const pdfThumbnailWorker = defineJob(
         extension: "png",
       });
 
-      const [hasVersioned, hasLegacy] = await Promise.all([
+      const [hasVersionedWebp, hasVersioned, hasLegacy] = await Promise.all([
+        storage.exists(currentWebpKey),
         storage.exists(versionedKey),
         canUseLegacyThumbnail(request) ? storage.exists(expectedPngKey) : Promise.resolve(false),
       ]);
-      const storedKey = hasVersioned ? versionedKey : hasLegacy ? expectedPngKey : null;
+      const storedKey = hasVersionedWebp ? currentWebpKey : hasVersioned ? versionedKey : hasLegacy ? expectedPngKey : null;
       if (storedKey) {
         if (isManual) {
           await db.update(courseMaterials).set({ thumbnailUrl: storedKey }).where(and(eq(courseMaterials.id, materialId), eq(courseMaterials.fileUrl, fileUrl), currentRevision === null ? isNull(courseMaterials.checksum) : eq(courseMaterials.checksum, currentRevision), thumbnailUnchanged));
@@ -122,11 +123,13 @@ export const pdfThumbnailWorker = defineJob(
         return { success: true, thumbnailUrl: storedKey, existedInStorage: true };
       }
 
+      // Ask for the WebP variant first. The compute step returns the PNG
+      // variant instead when WebP encoding is unavailable or not smaller.
       const generatedKey = await generateAndSavePdfThumbnailCompute({
         courseSlug,
         materialId,
         fileKey,
-        thumbnailKey: versionedKey,
+        thumbnailKey: currentWebpKey,
       });
 
       if (!generatedKey) throw new Error(`THUMBNAIL_GENERATION_FAILED_${materialId}`);

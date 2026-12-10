@@ -67,7 +67,13 @@ export default async function AdminCourseReviewPage({ params, searchParams }: Pr
   }
 
   const [courseData, identity] = await Promise.all([
-    getCourseDetailData(slug),
+    getCourseDetailData(slug, {
+      includeChapters: false,
+      includeMaterials: false,
+      includeQuizzes: false,
+      includeQuestionCount: false,
+      includeDemoEligibility: false,
+    }),
     resolveCourseIdentity(slug),
   ]);
 

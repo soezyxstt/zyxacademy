@@ -77,10 +77,16 @@ function proxyHeaders(request, env, staticAsset) {
 function responseForClient(response, cacheStatus, requestedOrigin, cloudOrigin) {
   const result = new Response(response.body, response);
   // The manual static cache is managed below. Disable implicit Cloudflare cache policy
-  // for dynamic, authenticated, or otherwise unverified responses.
+  // for dynamic, authenticated, or otherwise unverified responses. Verified HIT/MISS
+  // responses only reach here after cacheableResponse checks (public, immutable,
+  // max-age=31536000, no Set-Cookie, no html), so make that eligibility explicit for
+  // the Cloudflare CDN cache instead of leaving cf-cache-status at DYNAMIC.
   if (cacheStatus === "BYPASS") {
     result.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
     result.headers.set("CDN-Cache-Control", "no-store");
+  } else {
+    result.headers.set("Cloudflare-CDN-Cache-Control", "public, max-age=31536000, immutable");
+    result.headers.set("CDN-Cache-Control", "public, max-age=31536000, immutable");
   }
   const location = result.headers.get("Location");
   if (location) {

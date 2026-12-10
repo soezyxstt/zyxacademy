@@ -396,8 +396,12 @@ export async function getDiscussionCounts(actorId: string, options: { courseId?:
  // probe each take one fresh reading, so a role change during a version
  // computation still fails there, and a change between attempts retries
  // with a fresh resolution instead of reusing the stale one.
- let attemptActor: DiscussionActor | null = await getDiscussionActor(actorId);
- const discoverStaffThreads = !options.courseId && !options.channelIds && attemptActor.role !== "student";
+ // The hoisted probe is only needed to pick the staff discovery scope;
+ // scoped and explicit-channel calls resolve the actor inside version().
+ let attemptActor: DiscussionActor | null = null;
+ const needsActorProbe = !options.courseId && !options.channelIds;
+ if (needsActorProbe) attemptActor = await getDiscussionActor(actorId);
+ const discoverStaffThreads = needsActorProbe && attemptActor!.role !== "student";
  const cacheScope = createHash("sha256").update(JSON.stringify([actorId, options.courseId ?? null, options.channelIds ? [...options.channelIds].sort() : null])).digest("hex");
  const threadBearing = and(discoverStaffThreads ? sql`${discussionChannels.countRevision} > 0` : undefined,
   sql`(select 1 from ${discussionThreads} where ${discussionThreads.channelId} = ${discussionChannels.id}
@@ -432,9 +436,13 @@ export async function getDiscussionCounts(actorId: string, options: { courseId?:
    ? { actor: attemptActor ?? (attemptActor = await getDiscussionActor(actorId)), predicate: matches }
    : await getDiscussionChannelVisibility(actorId, { scope: matches, discoveryScope: threadBearing });
   attemptActor = actor;
+  // The role recheck is independent of candidate discovery, so run it
+  // alongside instead of adding a serial actor round-trip.
+  const roleRecheck = getDiscussionActor(actorId);
+  roleRecheck.catch(() => undefined);
   const candidates = await db.select({ id: sql<string>`"discussion_channels"."id"` }).from(discussionChannels).where(and(predicate, threadBearing));
   const channels = await accessibleForCandidates(candidates.map(row => row.id));
-  if ((await getDiscussionActor(actorId)).role !== actor.role) throw unavailable();
+  if ((await roleRecheck).role !== actor.role) throw unavailable();
   const { key, channels: authorized } = await fingerprint(actor, channels);
   return { key, channels: authorized, actor, predicate };
  };
@@ -446,12 +454,14 @@ export async function getDiscussionCounts(actorId: string, options: { courseId?:
  // read revisions and role changes therefore still mismatch and retry, as a
  // second version() did.
  const revalidateVersion = async (before: Awaited<ReturnType<typeof version>>) => {
-  if ((await getDiscussionActor(actorId)).role !== before.actor.role) return null;
+  const roleRecheck = getDiscussionActor(actorId);
+  roleRecheck.catch(() => undefined);
   const { predicate } = options.channelIds
    ? { predicate: matches }
    : await getDiscussionChannelVisibility(actorId, { scope: matches, discoveryScope: threadBearing });
   const candidates = await db.select({ id: sql<string>`"discussion_channels"."id"` }).from(discussionChannels).where(and(predicate, threadBearing));
   const channels = await accessibleForCandidates(candidates.map(row => row.id));
+  if ((await roleRecheck).role !== before.actor.role) return null;
   return (await fingerprint(before.actor, channels)).key;
  };
  for (let attempt = 0; attempt < 3; attempt++) {

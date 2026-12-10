@@ -9,6 +9,7 @@ mock.module("next/headers", () => ({
 }));
 mock.module("@/lib/i18n/server", () => ({
   getAppLocale: async () => "id",
+  getAppMessages: async () => ({}),
   getTranslations: async () => (key: string) => key,
 }));
 

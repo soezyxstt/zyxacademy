@@ -145,69 +145,70 @@ async function computeCanonicalStudyPath(
   if (!course?.canonicalId) return null;
 
   const englishNames = alias(conceptLocalizations, "study_path_english_names");
-  const ideas = await db
-    .select({
-      id: ide.id,
-      name: ide.canonicalStatement,
-      translations: ide.translations,
-      conceptDisplayName: conceptLocalizations.displayName,
-      englishConceptName: englishNames.displayName,
-      chapterId: ide.babId,
-      chapterOrder: bab.orderIndex,
-      chapterTitle: bab.title,
-      chapterTranslations: bab.translations,
-      code: ide.code,
-      score: pemahamanIde.skor,
-      confidence: pemahamanIde.keyakinan,
-    })
-    .from(ide)
-    .innerJoin(bab, eq(ide.babId, bab.id))
-    .leftJoin(concepts, eq(ide.conceptId, concepts.id))
-    .leftJoin(
-      conceptLocalizations,
-      and(eq(conceptLocalizations.conceptId, concepts.id), eq(conceptLocalizations.lang, "id"))
-    )
-    .leftJoin(englishNames, and(eq(englishNames.conceptId, concepts.id), eq(englishNames.lang, "en")))
-    .leftJoin(
-      pemahamanIde,
-      and(eq(pemahamanIde.ideId, ide.id), eq(pemahamanIde.penggunaId, studentId)),
-    )
-    .where(
-      and(
-        eq(ide.mataKuliahId, course.canonicalId),
-        eq(ide.status, "published"),
-        eq(bab.status, "active"),
+  const [ideas, relations, articles, cardLinks] = await Promise.all([
+    db
+      .select({
+        id: ide.id,
+        name: ide.canonicalStatement,
+        translations: ide.translations,
+        conceptDisplayName: conceptLocalizations.displayName,
+        englishConceptName: englishNames.displayName,
+        chapterId: ide.babId,
+        chapterOrder: bab.orderIndex,
+        chapterTitle: bab.title,
+        chapterTranslations: bab.translations,
+        code: ide.code,
+        score: pemahamanIde.skor,
+        confidence: pemahamanIde.keyakinan,
+      })
+      .from(ide)
+      .innerJoin(bab, eq(ide.babId, bab.id))
+      .leftJoin(concepts, eq(ide.conceptId, concepts.id))
+      .leftJoin(
+        conceptLocalizations,
+        and(eq(conceptLocalizations.conceptId, concepts.id), eq(conceptLocalizations.lang, "id"))
+      )
+      .leftJoin(englishNames, and(eq(englishNames.conceptId, concepts.id), eq(englishNames.lang, "en")))
+      .leftJoin(
+        pemahamanIde,
+        and(eq(pemahamanIde.ideId, ide.id), eq(pemahamanIde.penggunaId, studentId)),
+      )
+      .where(
+        and(
+          eq(ide.mataKuliahId, course.canonicalId),
+          eq(ide.status, "published"),
+          eq(bab.status, "active"),
+        ),
       ),
-    );
-  if (ideas.length === 0) return null;
-
-  const ideaIds = ideas.map((idea) => idea.id);
-  const [relations, articles, cardLinks] = await Promise.all([
     db
       .select({ sourceIdeaId: relasiIde.sourceIdeaId, targetIdeaId: relasiIde.targetIdeaId })
       .from(relasiIde)
+      .innerJoin(ide, eq(relasiIde.sourceIdeaId, ide.id))
       .where(
         and(
+          eq(ide.mataKuliahId, course.canonicalId),
+          eq(ide.status, "published"),
           eq(relasiIde.status, "active"),
           eq(relasiIde.relationType, "prerequisite"),
-          inArray(relasiIde.sourceIdeaId, ideaIds),
-          inArray(relasiIde.targetIdeaId, ideaIds),
         ),
       ),
     getCanonicalPublishedArticlesForCourse(courseId, studentId),
     db
       .select({ ideaId: flashcardIde.ideId, flashcardId: canonicalFlashcard.id })
       .from(flashcardIde)
+      .innerJoin(ide, eq(flashcardIde.ideId, ide.id))
       .innerJoin(canonicalFlashcard, eq(flashcardIde.flashcardId, canonicalFlashcard.id))
       .innerJoin(setFlashcard, eq(canonicalFlashcard.setFlashcardId, setFlashcard.id))
       .where(
         and(
-          inArray(flashcardIde.ideId, ideaIds),
+          eq(ide.mataKuliahId, course.canonicalId),
+          eq(ide.status, "published"),
           eq(canonicalFlashcard.status, "published"),
           eq(setFlashcard.status, "published"),
         ),
       ),
   ]);
+  if (ideas.length === 0) return null;
 
   const selected = selectCanonicalLearningSteps(ideas, relations);
   const presentation = new Map(ideas.map(idea => [idea.id, {

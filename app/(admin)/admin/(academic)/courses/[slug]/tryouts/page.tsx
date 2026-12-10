@@ -32,7 +32,13 @@ export default async function AdminCourseTryoutsPage({ params }: Props) {
 
   const { slug } = await params;
   const [data, resolvedCourse] = await Promise.all([
-    getCourseDetailData(slug),
+    getCourseDetailData(slug, {
+      includeChapters: false,
+      includeMaterials: false,
+      includeQuizzes: false,
+      includeQuestionCount: false,
+      includeDemoEligibility: false,
+    }),
     getCourse(slug),
   ]);
   if (!data || !resolvedCourse) notFound();

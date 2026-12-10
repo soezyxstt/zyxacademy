@@ -116,7 +116,7 @@ export function MobileBottomNav({
               <Link
                 key={item.id}
                 href={item.href}
-                prefetch={item.prefetch}
+                prefetch={item.prefetch ?? false}
                 onNavigate={item.onNavigate}
                 onClick={() => {
                   void hapticSelection();

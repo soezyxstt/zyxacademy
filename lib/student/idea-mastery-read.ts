@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { bab, concepts, conceptLocalizations, ide, pemahamanIde, relasiIde } from "@/db/schema";
@@ -34,56 +34,57 @@ export async function getStudentIdeaMasteryReadModel(
   if (!course?.canonicalId) return null;
 
   const fallbackNames = alias(conceptLocalizations, "fallback_names");
-  const rows = await db
-    .select({
-      id: ide.id,
-      chapterId: ide.babId,
-      statement: ide.canonicalStatement,
-      translations: ide.translations,
-      fallbackName: fallbackNames.displayName,
-      conceptDisplayName: conceptLocalizations.displayName,
-      conceptSlug: concepts.canonicalSlug,
-      score: pemahamanIde.skor,
-      confidence: pemahamanIde.keyakinan,
-      chapterTitle: bab.title,
-      chapterTranslations: bab.translations,
-      chapterOrder: bab.orderIndex,
-    })
-    .from(ide)
-    .innerJoin(bab, eq(ide.babId, bab.id))
-    .leftJoin(concepts, eq(ide.conceptId, concepts.id))
-    .leftJoin(
-      conceptLocalizations,
-      and(eq(conceptLocalizations.conceptId, concepts.id), eq(conceptLocalizations.lang, locale))
-    )
-    .leftJoin(fallbackNames, and(eq(fallbackNames.conceptId, concepts.id), eq(fallbackNames.lang, locale === "id" ? "en" : "id")))
-    .leftJoin(
-      pemahamanIde,
-      and(eq(pemahamanIde.ideId, ide.id), eq(pemahamanIde.penggunaId, studentId)),
-    )
-    .where(
-      and(
-        eq(ide.mataKuliahId, course.canonicalId),
-        eq(ide.status, "published"),
-        eq(bab.status, "active"),
+  const [rows, relations] = await Promise.all([
+    db
+      .select({
+        id: ide.id,
+        chapterId: ide.babId,
+        statement: ide.canonicalStatement,
+        translations: ide.translations,
+        fallbackName: fallbackNames.displayName,
+        conceptDisplayName: conceptLocalizations.displayName,
+        conceptSlug: concepts.canonicalSlug,
+        score: pemahamanIde.skor,
+        confidence: pemahamanIde.keyakinan,
+        chapterTitle: bab.title,
+        chapterTranslations: bab.translations,
+        chapterOrder: bab.orderIndex,
+      })
+      .from(ide)
+      .innerJoin(bab, eq(ide.babId, bab.id))
+      .leftJoin(concepts, eq(ide.conceptId, concepts.id))
+      .leftJoin(
+        conceptLocalizations,
+        and(eq(conceptLocalizations.conceptId, concepts.id), eq(conceptLocalizations.lang, locale))
+      )
+      .leftJoin(fallbackNames, and(eq(fallbackNames.conceptId, concepts.id), eq(fallbackNames.lang, locale === "id" ? "en" : "id")))
+      .leftJoin(
+        pemahamanIde,
+        and(eq(pemahamanIde.ideId, ide.id), eq(pemahamanIde.penggunaId, studentId)),
+      )
+      .where(
+        and(
+          eq(ide.mataKuliahId, course.canonicalId),
+          eq(ide.status, "published"),
+          eq(bab.status, "active"),
+        ),
+      )
+      .orderBy(asc(bab.orderIndex), asc(ide.code)),
+    db
+      .select({ sourceIdeaId: relasiIde.sourceIdeaId, targetIdeaId: relasiIde.targetIdeaId })
+      .from(relasiIde)
+      .innerJoin(ide, eq(relasiIde.sourceIdeaId, ide.id))
+      .where(
+        and(
+          eq(ide.mataKuliahId, course.canonicalId),
+          eq(ide.status, "published"),
+          eq(relasiIde.status, "active"),
+          eq(relasiIde.relationType, "prerequisite"),
+        ),
       ),
-    )
-    .orderBy(asc(bab.orderIndex), asc(ide.code));
+  ]);
 
   if (rows.length === 0) return null;
-
-  const ideaIds = rows.map((row) => row.id);
-  const relations = await db
-    .select({ sourceIdeaId: relasiIde.sourceIdeaId, targetIdeaId: relasiIde.targetIdeaId })
-    .from(relasiIde)
-    .where(
-      and(
-        eq(relasiIde.status, "active"),
-        eq(relasiIde.relationType, "prerequisite"),
-        inArray(relasiIde.sourceIdeaId, ideaIds),
-        inArray(relasiIde.targetIdeaId, ideaIds),
-      ),
-    );
 
   const byId = indexMasteryTopics(rows.map(({ translations, chapterTranslations, ...row }) => ({
     ...row,

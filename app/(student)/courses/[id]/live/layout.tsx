@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { LocaleMessagesScope } from "@/components/providers/locale-provider";
 import { getCourse } from "@/lib/course-utils";
+import { STUDENT_LIVE_NAMESPACES } from "@/lib/i18n/catalogs";
 import { pageTitle } from "@/lib/site";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getAppMessages, getTranslations } from "@/lib/i18n/server";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -17,6 +20,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default function LiveLayout({ children }: { children: React.ReactNode }) {
-  return children;
+export default async function LiveLayout({ children }: { children: ReactNode }) {
+  const locale = await getAppLocale();
+  const messages = await getAppMessages(locale, STUDENT_LIVE_NAMESPACES);
+  return (
+    <LocaleMessagesScope initialLocale={locale} messages={messages}>
+      {children}
+    </LocaleMessagesScope>
+  );
 }

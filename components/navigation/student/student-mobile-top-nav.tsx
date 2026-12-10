@@ -196,7 +196,7 @@ function StudentMobileTopNavContent({
         size="icon-lg"
         className="relative size-9 shrink-0 rounded-xl border-border/60 bg-card/85 text-muted-foreground shadow-xs backdrop-blur-md transition-all duration-150 hover:border-border hover:bg-muted/85 hover:text-foreground active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 after:absolute after:-inset-1 after:content-['']"
       >
-        <Link href={backHref} aria-label={backLabel}>
+        <Link href={backHref} prefetch={false} aria-label={backLabel}>
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Link>
       </Button>
@@ -226,6 +226,7 @@ function StudentMobileTopNavContent({
       {isDashboard && streakCurrent !== null ? (
         <Link
           href={href("/achievements")}
+          prefetch={false}
           aria-label={t("navigation.streak", { count: streakCurrent })}
           className="flex h-9 shrink-0 items-center gap-1 rounded-xl border border-border/60 bg-card/85 px-2 text-body-sm font-medium text-brand-secondary shadow-xs backdrop-blur-md transition-colors hover:bg-muted/85 focus-visible:outline-[2px] focus-visible:outline-[var(--zx-accent)]"
         >
