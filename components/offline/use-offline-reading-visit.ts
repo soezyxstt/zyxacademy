@@ -15,21 +15,8 @@ export function useOfflineReadingVisit(userId: string | undefined, courseId: str
       lastVisit.current = null;
       return;
     }
-    let cancelled = false;
-    let idleId: number | undefined;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const clearScheduled = () => {
-      if (idleId !== undefined && typeof window !== "undefined" && typeof window.cancelIdleCallback === "function") {
-        window.cancelIdleCallback(idleId);
-        idleId = undefined;
-      }
-      if (timeoutId !== undefined) {
-        clearTimeout(timeoutId);
-        timeoutId = undefined;
-      }
-    };
     const visit = () => {
-      if (cancelled || !isOfflineAccountKnown()) return;
+      if (!isOfflineAccountKnown()) return;
       const token = captureOfflineScope(userId);
       if (!token || token.scope.locale !== locale || !isOfflineScopeCurrent(token)) return;
       const identity = JSON.stringify([token.scope.scopeKey, courseId, materialId, kind]);
@@ -39,24 +26,9 @@ export function useOfflineReadingVisit(userId: string | undefined, courseId: str
       lastVisit.current = identity;
       void cacheReadingOnOpen(token, { kind, id: materialId, courseId }, visitId);
     };
-    // Defer automatic background caching until browser idle so it never blocks Material Detail LCP.
-    const scheduleVisit = () => {
-      if (cancelled || idleId !== undefined || timeoutId !== undefined) return;
-      if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-        idleId = window.requestIdleCallback(() => {
-          idleId = undefined;
-          visit();
-        }, { timeout: 600 });
-      } else {
-        timeoutId = setTimeout(() => {
-          timeoutId = undefined;
-          visit();
-        }, 250);
-      }
-    };
-    const unsubscribeScope = subscribeOfflineScope(scheduleVisit);
-    const unsubscribeTransition = subscribeAccountTransition(scheduleVisit);
-    scheduleVisit();
-    return () => { cancelled = true; clearScheduled(); unsubscribeScope(); unsubscribeTransition(); };
+    const unsubscribeScope = subscribeOfflineScope(visit);
+    const unsubscribeTransition = subscribeAccountTransition(visit);
+    visit();
+    return () => { unsubscribeScope(); unsubscribeTransition(); };
   }, [userId, locale, courseId, materialId, kind]);
 }
