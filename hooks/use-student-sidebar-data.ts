@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppLocale } from "@/lib/i18n/client";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSeededCourseNav } from "@/components/course/course-nav-context";
 import { studentSidebarSummaryQuery, studentTodayQuery } from "@/lib/student/today-query";
@@ -47,9 +47,25 @@ export function useStudentSidebarData({ userId, activeCourseId, pathname, enable
   const enrolled = courses.find(course => course.id === activeCourseId);
   const seededCourse = useSeededCourseNav(activeCourseId, locale);
   const resolvedCourse = enrolled ?? seededCourse;
+  const hasResolvedCourse = Boolean(resolvedCourse);
+  const courseScopeKey = activeCourseId ? `${activeCourseId}:${locale}` : undefined;
+  // Wait for child layout effects (CourseNavSeed) to commit before falling back
+  // to the navigation API for the current course and locale.
+  const [courseFallbackReadyFor, setCourseFallbackReadyFor] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!courseScopeKey || hasResolvedCourse) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setCourseFallbackReadyFor(courseScopeKey);
+    });
+    return () => {
+      active = false;
+    };
+  }, [courseScopeKey, hasResolvedCourse]);
+  const courseFallbackReady = !!courseScopeKey && courseFallbackReadyFor === courseScopeKey;
   const course = useQuery({
     ...studentCourseQuery(userId ?? "", activeCourseId ?? "", locale),
-    enabled: live && !!activeCourseId && !resolvedCourse,
+    enabled: live && courseFallbackReady && !resolvedCourse,
   });
 
   useEffect(() => {

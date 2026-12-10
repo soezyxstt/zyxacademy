@@ -123,7 +123,9 @@ export const ZyraComposerInput = React.forwardRef<ZyraComposerInputHandle, Props
   const host = React.useRef<HTMLDivElement>(null);
   const editor = React.useRef<EditorView | null>(null);
   const latest = React.useRef(props);
-  latest.current = props;
+  React.useLayoutEffect(() => {
+    latest.current = props;
+  });
   const editable = React.useMemo(() => new Compartment(), []);
   const hint = React.useMemo(() => new Compartment(), []);
   const label = React.useMemo(() => new Compartment(), []);

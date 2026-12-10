@@ -261,7 +261,7 @@ export function LightweightLineChart({
     return series.map((s) => {
       const points = data.map((row, index) => {
         const x = data.length <= 1 ? PLOT_WIDTH / 2 : (index / (data.length - 1)) * PLOT_WIDTH;
-        const val = toNumeric(row[s.key]);
+        const val = Math.max(0, toNumeric(row[s.key]));
         const y = PLOT_HEIGHT - (val / scale.max) * PLOT_HEIGHT;
         return { x, y };
       });

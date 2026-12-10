@@ -185,7 +185,7 @@ export const ADMIN_BLOG_NAMESPACES = [
 ] as const;
 
 export const ADMIN_FORMS_NAMESPACES = [
-  "adminForms", "adminOps",
+  "adminForms", "adminOps", "publicForms",
 ] as const;
 
 export const ADMIN_MEET_NAMESPACES = [
@@ -193,7 +193,7 @@ export const ADMIN_MEET_NAMESPACES = [
 ] as const;
 
 export const ADMIN_MEDIA_NAMESPACES = [
-  "adminMedia",
+  "adminMedia", "adminOps",
 ] as const;
 
 export const ADMIN_PRICING_NAMESPACES = [
@@ -212,10 +212,11 @@ export const DEFAULT_NAMESPACES = [
 ] as const;
 
 export function pickCatalogSections(
-  catalog: MessageCatalog,
+  catalog: MessageCatalog | undefined,
   keys: readonly string[],
 ): MessageCatalog {
   const picked: MessageCatalog = {};
+  if (!catalog || typeof catalog !== "object") return picked;
   for (const key of keys) {
     if (key in catalog) {
       picked[key] = catalog[key];
@@ -234,7 +235,7 @@ export const STUDENT_COURSE_SHELL_SECTIONS: Record<string, readonly string[]> = 
     "selectionToolbar", "mathPalette", "termPopover",
   ],
   learning: [
-    "courseCatalog", "catalog", "reader", "courseShortcut", "courseAccess", "quizPage",
+    "courseCatalog", "catalog", "courseOverview", "reader", "courseShortcut", "courseAccess", "quizPage",
     "visualControls", "formative", "studyTime", "assessmentVisual", "scene3d", "simulation",
     "physicsSimulation", "epsilonDelta",
   ],
@@ -242,19 +243,19 @@ export const STUDENT_COURSE_SHELL_SECTIONS: Record<string, readonly string[]> = 
 
 export const STUDENT_COURSE_TAB_SECTIONS: Record<string, Record<string, readonly string[]>> = {
   material: {
-    learning: ["documents", "pdfPreview", "materialDetail", "materialPage", "courseOverview"],
+    learning: ["documents", "pdfPreview", "materialDetail", "materialPage"],
   },
   concept: {
     learning: ["conceptPage"],
   },
   quiz: {
     studentCourse: ["quizAnalytics", "attemptReview"],
-    learning: ["quiz", "quizList", "quizStart", "quizTake", "focusedReview", "results", "reviewPage"],
+    learning: ["quiz", "quizList", "quizStart", "quizTake", "focusedReview", "results", "reviewPage", "summary"],
     studentExtras: ["pka"],
   },
   tryout: {
     studentCourse: ["tryout"],
-    learning: ["tryoutList", "tryoutTake", "tryoutPage", "quizList", "quizTake"],
+    learning: ["tryoutList", "tryoutTake", "tryoutPage", "quizList", "quizTake", "focusedReview", "review", "reviewPage"],
   },
   flashcard: {
     learning: ["flashcards"],
@@ -301,13 +302,13 @@ export function studentCourseTabSpec(tab: string): Record<string, readonly strin
 }
 
 export function buildScopedMessages(
-  catalogs: Record<string, MessageCatalog>,
+  catalogs: Record<string, MessageCatalog> | undefined,
   spec: Record<string, readonly string[]>,
 ): Record<string, MessageCatalog> {
   return Object.fromEntries(
     Object.entries(spec).map(([namespace, sections]) => [
       namespace,
-      pickCatalogSections(catalogs[namespace] ?? {}, sections),
+      pickCatalogSections(catalogs?.[namespace], sections),
     ]),
   );
 }

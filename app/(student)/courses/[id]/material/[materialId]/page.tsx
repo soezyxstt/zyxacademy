@@ -27,8 +27,8 @@ import {
 } from "@/lib/course-utils";
 import { db } from "@/db";
 import { relational } from "@/db/relational";
-import { aiMaterialInstances, diktats, courseMaterials, websiteMaterials, progress, studentMaterialProgress } from "@/db/schema";
-import { eq, and, notLike } from "drizzle-orm";
+import { aiMaterialInstances, artikel, diktatMateri, diktats, courseMaterials, websiteMaterials, progress, studentMaterialProgress } from "@/db/schema";
+import { eq, and, notLike, or } from "drizzle-orm";
 import { storage } from "@/lib/storage";
 import { getAuthSession } from "@/lib/auth-session";
 import { canAccessCourseContent, hasChapterScopeWithin } from "@/lib/student/course-access";
@@ -94,16 +94,12 @@ async function fetchMaterial(
   access: NonNullable<Awaited<ReturnType<typeof getStudentCourseAccess>>>,
   locale: Locale,
   completionPromise: Promise<boolean>,
-  preloadedCanonicalProduct?: Awaited<ReturnType<typeof getCanonicalPublishedTextProduct>>,
 ): Promise<CourseMaterial | undefined> {
   const staticMat = getMaterial(courseId, materialId);
   if (staticMat) return staticMat;
   const compatibilityCourseId = course.legacyId ?? courseId;
 
-  const canonicalProduct =
-    preloadedCanonicalProduct !== undefined
-      ? preloadedCanonicalProduct
-      : await getCanonicalPublishedTextProduct(courseId, materialId, locale);
+  const canonicalProduct = await getCanonicalPublishedTextProduct(courseId, materialId, locale);
   if (canonicalProduct) {
     const isDiktat = canonicalProduct.productType === "diktat";
     const downloadUrl = (isDiktat && canonicalProduct.fileKey)
@@ -346,20 +342,15 @@ async function MaterialDetailContent({
   searchParams?: Props["searchParams"];
   course: NonNullable<Awaited<ReturnType<typeof getCourse>>>;
 }) {
-  // Start all independent lookups in parallel; access checks still gate every rendered surface.
+  // Start non-body independent lookups in parallel; verify canonical chapter
+  // boundaries before loading article blocks or markdown bodies.
   const localePromise = getAppLocale();
   const completionPromise = fetchMaterialCompletion(studentId, materialId);
   const termIndexPromise = getCourseTermIndex(id);
-  const canonicalArticlePromise = getReaderArticle(id, materialId, studentId);
-  const canonicalTextProductPromise = localePromise.then((loc) =>
-    getCanonicalPublishedTextProduct(id, materialId, loc),
-  );
 
   // Prevent unhandled rejections if access denies early before speculative promises are awaited.
   void completionPromise.catch(() => {});
   void termIndexPromise.catch(() => {});
-  void canonicalArticlePromise.catch(() => {});
-  void canonicalTextProductPromise.catch(() => {});
 
   const [access, locale] = await Promise.all([
     getStudentCourseAccess(studentId, id),
@@ -368,7 +359,20 @@ async function MaterialDetailContent({
   if (!access) notFound();
 
   const canonicalCourseId = access.policy.canonicalCourseId;
-  const canonicalArticle = await canonicalArticlePromise;
+  if (canonicalCourseId) {
+    const [articleRows, diktatRows] = await Promise.all([
+      db.select({ title: artikel.title, translations: artikel.translations, chapterId: artikel.babId, examScope: artikel.examScope }).from(artikel)
+        .where(and(eq(artikel.mataKuliahId, canonicalCourseId), eq(artikel.status, "published"), or(eq(artikel.id, materialId), eq(artikel.slug, materialId)))).limit(1),
+      db.select({ title: diktatMateri.title, translations: diktatMateri.translations, chapterId: diktatMateri.babId, examScope: diktatMateri.examScope }).from(diktatMateri)
+        .where(and(eq(diktatMateri.mataKuliahId, canonicalCourseId), eq(diktatMateri.status, "published"), eq(diktatMateri.id, materialId))).limit(1),
+    ]);
+    const product = articleRows[0] ?? diktatRows[0];
+    if (product && !canAccessCourseContent(access.policy, articleRows[0] ? "article" : "diktat", product.examScope?.chapterIds ?? [product.chapterId])) {
+      return <MaterialLocked id={id} course={course} title={studyText(locale, product.title, product.translations, "title")} />;
+    }
+  }
+
+  const canonicalArticle = await getReaderArticle(id, materialId, studentId);
 
   // 1. Canonical structured article first. Published V2 Article and Diktat
   // content falls through to the canonical text product reader below.
@@ -386,7 +390,6 @@ async function MaterialDetailContent({
   }
 
   // 2. Canonical text and legacy compatibility fallback
-  const preloadedCanonicalProduct = await canonicalTextProductPromise;
   const material = await fetchMaterial(
     id,
     materialId,
@@ -395,7 +398,6 @@ async function MaterialDetailContent({
     access,
     locale,
     completionPromise,
-    preloadedCanonicalProduct,
   );
   if (!material) {
     let target: string | null = null;

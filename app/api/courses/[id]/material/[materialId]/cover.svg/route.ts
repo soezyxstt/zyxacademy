@@ -15,20 +15,38 @@ function displayTitle(rawTitle: string): string {
 }
 
 // Covers are deterministic functions of published content (generationHash
-// and version). A versioned URL (?v= or ?generationHash=) never changes, so
-// it can be cached immutably; unversioned URLs get a long shared-cache
-// lifetime with stale-while-revalidate and ETag revalidation.
-function cacheControlFor(request: Request): string {
-  let versioned = false;
+// and version). Only a URL whose ?v= or ?generationHash= matches the loaded
+// product's current hash or version may be cached immutably; unversioned or
+// mismatched URLs get a shared-cache lifetime with ETag revalidation.
+const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+const REVALIDATE_CACHE_CONTROL = "public, max-age=86400, stale-while-revalidate=604800";
+
+function requestedVersionToken(request: Request): string | null {
   try {
     const params = new URL(request.url).searchParams;
-    versioned = params.has("v") || params.has("generationHash");
+    const token = params.get("v")?.trim() || params.get("generationHash")?.trim() || "";
+    return token.length > 0 ? token : null;
   } catch {
-    versioned = false;
+    return null;
   }
-  return versioned
-    ? "public, max-age=31536000, immutable"
-    : "public, max-age=86400, stale-while-revalidate=604800";
+}
+
+function matchesVersionToken(
+  requested: string | null,
+  generationHash: string | null | undefined,
+  version: number | null | undefined,
+): boolean {
+  if (!requested) return false;
+  if (generationHash && requested === generationHash) return true;
+  if (version !== null && version !== undefined && requested === String(version)) return true;
+  if (generationHash && version !== null && version !== undefined && requested === `${generationHash}-${version}`) {
+    return true;
+  }
+  return false;
+}
+
+function cacheControlFor(immutable: boolean): string {
+  return immutable ? IMMUTABLE_CACHE_CONTROL : REVALIDATE_CACHE_CONTROL;
 }
 
 function ifNoneMatchMatches(header: string | null, etag: string): boolean {
@@ -49,6 +67,8 @@ const COVER_CACHE_MAX_ENTRIES = 512;
 type CachedCover = {
   svg: string;
   etag: string;
+  generationHash: string | null;
+  version: number | null;
   expiresAt: number;
 };
 
@@ -66,9 +86,15 @@ function readCoverCache(key: string): CachedCover | null {
   return entry;
 }
 
-function writeCoverCache(key: string, svg: string, etag: string): void {
+function writeCoverCache(
+  key: string,
+  svg: string,
+  etag: string,
+  generationHash: string | null,
+  version: number | null,
+): void {
   coverCache.delete(key);
-  coverCache.set(key, { svg, etag, expiresAt: Date.now() + COVER_CACHE_TTL_MS });
+  coverCache.set(key, { svg, etag, generationHash, version, expiresAt: Date.now() + COVER_CACHE_TTL_MS });
   while (coverCache.size > COVER_CACHE_MAX_ENTRIES) {
     const oldest = coverCache.keys().next().value;
     if (oldest === undefined) break;
@@ -76,8 +102,8 @@ function writeCoverCache(key: string, svg: string, etag: string): void {
   }
 }
 
-function coverResponse(request: Request, svg: string, etag: string): Response {
-  const cacheControl = cacheControlFor(request);
+function coverResponse(request: Request, svg: string, etag: string, immutable: boolean): Response {
+  const cacheControl = cacheControlFor(immutable);
   if (ifNoneMatchMatches(request.headers.get("if-none-match"), etag)) {
     return new Response(null, {
       status: 304,
@@ -103,17 +129,16 @@ export async function GET(
   const { id: courseId, materialId } = await context.params;
   if (!courseId || !materialId) return new Response("Missing parameters", { status: 400 });
 
-  const cacheControl = cacheControlFor(request);
+  const requestedToken = requestedVersionToken(request);
   const cacheKey = `${courseId.trim().toLowerCase()}:${materialId}`;
   const cached = readCoverCache(cacheKey);
   if (cached) {
-    if (ifNoneMatchMatches(request.headers.get("if-none-match"), cached.etag)) {
-      return new Response(null, {
-        status: 304,
-        headers: { ETag: cached.etag, "Cache-Control": cacheControl },
-      });
+    const cachedMatchesVersion = matchesVersionToken(requestedToken, cached.generationHash, cached.version);
+    // Bypass the short-lived LRU when a versioned URL asks for a newer hash or
+    // version than the cached entry so a republished cover is never served stale.
+    if (!requestedToken || cachedMatchesVersion) {
+      return coverResponse(request, cached.svg, cached.etag, cachedMatchesVersion);
     }
-    return coverResponse(request, cached.svg, cached.etag);
   }
 
   const identity = await resolveCourseIdentity(courseId);
@@ -211,9 +236,10 @@ export async function GET(
   }) : product.title;
   const titleVersion = title === product.title ? "" : `-${createHash("sha256").update(title).digest("hex").slice(0, 12)}`;
   const etag = `"${product.generationHash}-${product.version}${titleVersion}"`;
+  const immutable = matchesVersionToken(requestedToken, product.generationHash, product.version);
 
   if (ifNoneMatchMatches(request.headers.get("if-none-match"), etag)) {
-    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControl } });
+    return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": cacheControlFor(immutable) } });
   }
 
   const svg = createMaterialCoverSvg({
@@ -224,6 +250,6 @@ export async function GET(
     chapterTitle: product.chapterTitle ?? null,
   });
 
-  writeCoverCache(cacheKey, svg, etag);
-  return coverResponse(request, svg, etag);
+  writeCoverCache(cacheKey, svg, etag, product.generationHash ?? null, product.version ?? null);
+  return coverResponse(request, svg, etag, immutable);
 }

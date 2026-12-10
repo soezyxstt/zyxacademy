@@ -16,6 +16,30 @@ export function DashboardHeaderShell({ firstName }: { firstName: string }) {
   );
 }
 
+export function DashboardTodayPlanSkeleton({ firstName }: { firstName: string }) {
+  return (
+    <div>
+      <DashboardHeaderShell firstName={firstName} />
+      <div aria-hidden="true">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <Skeleton className="h-6 w-40 max-w-full" />
+          <Skeleton className="h-4 w-20 shrink-0" />
+        </div>
+        <div className="divide-y divide-border/30 zebra-no-rows">
+          {[0, 1].map((index) => (
+            <div key={index} className="flex items-center gap-3 rounded-lg px-2 py-3.5 -mx-2">
+              <Skeleton className="size-5 shrink-0 rounded-md" />
+              <Skeleton className="size-4 shrink-0 rounded-md" />
+              <Skeleton className="h-5 min-w-0 flex-1" />
+              <Skeleton className="size-8 shrink-0 rounded-md" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DashboardSectionSkeleton({ rows = 2 }: { rows?: number }) {
   return (
     <div aria-hidden="true">

@@ -49,7 +49,7 @@ const report: Array<{ sourceType: string; id: string; source: "available" | "mis
 
 for (const candidate of targetCandidates) {
   const key = storageKey(candidate.fileUrl!);
-  const targetKey = buildCourseThumbnailKey({ courseSlug: candidate.courseId, materialId: candidate.id, extension: "webp" });
+  const targetKey = buildCourseThumbnailKey({ courseSlug: candidate.courseId, materialId: candidate.id, extension: "png" });
   if (!key) {
     summary.unsupported += 1;
     report.push({ sourceType: candidate.sourceType, id: candidate.id, source: "unsupported", targetKey });

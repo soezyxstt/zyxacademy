@@ -127,9 +127,9 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
 
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<NotificationInboxRow[]>([]);
-  const identity = session?.user?.id;
-  const [unread, setUnread] = useState(() => getCachedUnreadCount(identity) ?? 0);
+  const [unread, setUnread] = useState(0);
   const [loading, setLoading] = useState(false);
+  const identity = session?.user?.id;
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const fallbackUrl = getDefaultHomeLinkForRole(userRole);
   const currentIdentity = useRef(identity);
@@ -149,7 +149,6 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
       const data = (await res.json()) as HistoryResponse;
       if (identity !== currentIdentity.current || version !== historyVersion.current) return;
       setRows(data.notifications);
-      setCachedUnreadCount(identity, data.unreadCount);
       if (countVersion === unreadVersion.current) setUnread(data.unreadCount);
     } catch {
       // Silent; the bell is an enhancement.
@@ -158,14 +157,17 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
     }
   }, [demo, identity]);
 
-  const fetchUnreadCount = useCallback(async (force = false) => {
+  const fetchUnreadCount = useCallback(async () => {
     if (demo || !identity) return;
     const version = ++unreadVersion.current;
     try {
-      const count = await requestUnreadCount(identity, force);
-      if (count === null) return;
+      const res = await fetch("/api/notifications/history?countOnly=true", {
+        credentials: "include",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as HistoryResponse;
       if (identity !== currentIdentity.current || version !== unreadVersion.current) return;
-      setUnread(count);
+      setUnread(data.unreadCount);
     } catch {
       // Silent; the bell is an enhancement.
     }
@@ -174,8 +176,7 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
   useEffect(() => {
     if (demo || !identity) return;
     const refresh = () => {
-      invalidateCachedUnreadCount(identity);
-      void (open ? fetchHistory() : fetchUnreadCount(true));
+      void (open ? fetchHistory() : fetchUnreadCount());
     };
     window.addEventListener(DISCUSSION_COUNTS_CHANGED, refresh);
     window.addEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, refresh);
@@ -187,19 +188,54 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
     };
   }, [demo, identity, open, fetchHistory, fetchUnreadCount]);
 
-  // Defer initial unread count probe until browser idle so it does not compete with LCP or hydration
+  // Fetch only unread count on mount, deferred until browser idle so it does not compete with LCP or hydration
   useEffect(() => {
-    if (demo || !identity || isUnreadCountFresh(identity)) return;
+    if (demo || !identity) return;
+    const invalidate = () => {
+      invalidateCachedUnreadCount(identity);
+    };
+    window.addEventListener(DISCUSSION_COUNTS_CHANGED, invalidate);
+    window.addEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, invalidate);
+    window.addEventListener(ZYX_NOTIFICATIONS_CHANGED, invalidate);
+    return () => {
+      window.removeEventListener(DISCUSSION_COUNTS_CHANGED, invalidate);
+      window.removeEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, invalidate);
+      window.removeEventListener(ZYX_NOTIFICATIONS_CHANGED, invalidate);
+    };
+  }, [demo, identity]);
+
+  useEffect(() => {
+    if (demo || !identity) return;
     let cancelled = false;
     let idleId: number | undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const run = () => {
-      if (!cancelled) void fetchUnreadCount(false);
+    const loadInitial = () => {
+      if (cancelled) return;
+      const version = ++unreadVersion.current;
+      void requestUnreadCount(identity, false).then((count) => {
+        if (cancelled || count === null) return;
+        if (identity !== currentIdentity.current || version !== unreadVersion.current) return;
+        setUnread(count);
+      });
     };
+    if (isUnreadCountFresh(identity)) {
+      const cached = getCachedUnreadCount(identity);
+      if (cached !== undefined) {
+        const version = ++unreadVersion.current;
+        void Promise.resolve(cached).then((count) => {
+          if (cancelled) return;
+          if (identity !== currentIdentity.current || version !== unreadVersion.current) return;
+          setUnread(count);
+        });
+      }
+      return () => {
+        cancelled = true;
+      };
+    }
     if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      idleId = window.requestIdleCallback(run, { timeout: 1500 });
+      idleId = window.requestIdleCallback(loadInitial, { timeout: 1500 });
     } else {
-      timeoutId = setTimeout(run, 800);
+      timeoutId = setTimeout(loadInitial, 800);
     }
     return () => {
       cancelled = true;
@@ -208,7 +244,7 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
       }
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
-  }, [identity, fetchUnreadCount, demo]);
+  }, [identity, demo]);
 
   if (isPending || !session?.user) return null;
 

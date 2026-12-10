@@ -50,6 +50,16 @@ export function TodayPlan({
         />
       );
     }
+    if (initialItems !== undefined) {
+      return (
+        <TodayPlanView
+          firstName={firstName}
+          data={{ streak: { current: 0, longest: 0 }, items: initialItems }}
+          loading={false}
+          complete={() => {}}
+        />
+      );
+    }
     return <TodayPlanView firstName={firstName} data={null} loading={isPending} complete={() => {}} />;
   }}</StudentAccountBoundary>;
 }
@@ -64,9 +74,10 @@ function LiveTodayPlan({
   initialItems?: TodayData["items"];
 }) {
   const { data, loading, complete } = useTodayPlan(userId);
+  const hasSeededItems = initialItems !== undefined;
   const resolvedData =
-    data ?? (initialItems !== undefined ? { streak: { current: 0, longest: 0 }, items: initialItems } : null);
-  const resolvedLoading = initialItems !== undefined ? false : loading;
+    data ?? (hasSeededItems ? { streak: { current: 0, longest: 0 }, items: initialItems } : null);
+  const resolvedLoading = hasSeededItems ? false : loading;
   return <TodayPlanView firstName={firstName} data={resolvedData} loading={resolvedLoading} complete={complete} />;
 }
 
@@ -89,32 +100,19 @@ function TodayPlanView({ firstName, data, loading, complete }: { firstName: stri
         }
       />
 
-      {(loading || total > 0) && (
+      {total > 0 && (
         <section>
           <DashboardSectionHeading
             icon={CalendarCheck}
             title={t("dashboard.studyPlan")}
             actions={
-              !loading ? (
-                <DashboardSectionCount tone={allDone ? "success" : "muted"}>
-                  {t("dashboard.completedCount", { done: doneCount, total })}
-                </DashboardSectionCount>
-              ) : null
+              <DashboardSectionCount tone={allDone ? "success" : "muted"}>
+                {t("dashboard.completedCount", { done: doneCount, total })}
+              </DashboardSectionCount>
             }
           />
 
-          {loading ? (
-            <div className="divide-y divide-border/30 zebra-no-rows">
-              {[1, 2].map((i) => (
-                <div key={i} className="flex items-center gap-3 rounded-lg px-2 py-3.5 -mx-2">
-                  <div className="size-5 shrink-0 animate-pulse rounded-md bg-muted" />
-                  <div className="size-4 shrink-0 animate-pulse rounded-md bg-muted" />
-                  <div className="h-5 min-w-0 flex-1 animate-pulse rounded-md bg-muted" />
-                  <div className="size-8 shrink-0 animate-pulse rounded-md bg-muted" />
-                </div>
-              ))}
-            </div>
-          ) : allDone ? (
+          {allDone ? (
             <div className="py-2.5 text-body-sm text-foreground">
               <p className="text-body-sm font-semibold">{t("dashboard.allTargetsDone")}</p>
             </div>

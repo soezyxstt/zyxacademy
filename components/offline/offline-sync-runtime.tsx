@@ -140,17 +140,17 @@ export function OfflineSyncRuntime() {
         sync();
       };
       const scheduleInitialSync = () => {
-        if (disposed) return;
+        if (disposed || initialIdleId !== undefined || initialTimer !== undefined) return;
         if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
           initialIdleId = window.requestIdleCallback(() => {
             initialIdleId = undefined;
             sync();
-          }, { timeout: 2500 });
+          }, { timeout: 800 });
         } else {
           initialTimer = setTimeout(() => {
             initialTimer = undefined;
             sync();
-          }, 1500);
+          }, 400);
         }
       };
       void persistence.then(stop => {

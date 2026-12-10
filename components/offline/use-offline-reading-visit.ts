@@ -41,17 +41,17 @@ export function useOfflineReadingVisit(userId: string | undefined, courseId: str
     };
     // Defer automatic background caching until browser idle so it never blocks Material Detail LCP.
     const scheduleVisit = () => {
-      clearScheduled();
+      if (cancelled || idleId !== undefined || timeoutId !== undefined) return;
       if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
         idleId = window.requestIdleCallback(() => {
           idleId = undefined;
           visit();
-        }, { timeout: 2500 });
+        }, { timeout: 600 });
       } else {
         timeoutId = setTimeout(() => {
           timeoutId = undefined;
           visit();
-        }, 1500);
+        }, 250);
       }
     };
     const unsubscribeScope = subscribeOfflineScope(scheduleVisit);

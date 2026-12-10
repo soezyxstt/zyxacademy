@@ -379,23 +379,28 @@ async function resolveActor(
     };
   }
 
-  // Fetch identity status and active roles concurrently in a single round-trip.
+  // Fetch identity status and active roles concurrently in a single round-trip
+  // when the executor supports joins (minimal test executors may omit innerJoin).
+  const roleFrom = client
+    .select({ code: peran.code })
+    .from(penggunaPeran);
+  const canSpeculativelyFetchRoles = typeof roleFrom?.innerJoin === "function";
   const [[existingIdentity], initialRoleRows] = await Promise.all([
     client
       .select({ status: pengguna.status })
       .from(pengguna)
       .where(eq(pengguna.id, userId))
       .limit(1),
-    client
-      .select({ code: peran.code })
-      .from(penggunaPeran)
-      .innerJoin(pengguna, eq(penggunaPeran.penggunaId, pengguna.id))
-      .innerJoin(peran, eq(penggunaPeran.peranId, peran.id))
-      .where(and(
-        eq(penggunaPeran.penggunaId, userId),
-        eq(pengguna.status, "active"),
-        inArray(peran.code, [...ROLE_CODES]),
-      )),
+    canSpeculativelyFetchRoles
+      ? roleFrom
+          .innerJoin(pengguna, eq(penggunaPeran.penggunaId, pengguna.id))
+          .innerJoin(peran, eq(penggunaPeran.peranId, peran.id))
+          .where(and(
+            eq(penggunaPeran.penggunaId, userId),
+            eq(pengguna.status, "active"),
+            inArray(peran.code, [...ROLE_CODES]),
+          ))
+      : Promise.resolve([] as Array<{ code: string }>),
   ]);
 
   let identity: { status: "active" | "suspended" } | null | undefined = existingIdentity;

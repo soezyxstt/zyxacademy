@@ -30,18 +30,14 @@ import { markdownPythonId } from "@/lib/coding/article-markdown-scope";
 import { extractEmbeddedArticleParts } from "@/lib/tutor/answer-sanitizer";
 import { parseMermaidToDiagramData } from "@/lib/materials/markdown-mermaid";
 import { EMBEDDED_VISUAL_LANGUAGE, parseEmbeddedVisual } from "@/lib/materials/embedded-visuals";
-
-const LazyProductLearningVisual = dynamic(
-  () => import("@/components/course/product-learning-visual").then((m) => m.ProductLearningVisual),
-  { ssr: false },
-);
+import { ProductLearningVisual } from "@/components/course/product-learning-visual";
 
 function EmbeddedLearningVisual({ source }: { source: string }) {
   const labels = useLocalizedLearningMessages().markdown;
   const spec = React.useMemo(() => parseEmbeddedVisual(source), [source]);
   return (
     <div className="min-w-0 max-w-full" data-learning-visual>
-      {spec ? <LazyProductLearningVisual spec={spec} /> : (
+      {spec ? <ProductLearningVisual spec={spec} /> : (
         <p role="status" data-content-visual-error className="rounded-md border border-border bg-muted/30 p-3 text-body-sm text-muted-foreground">
           {labels.visualInvalid}
         </p>
@@ -94,7 +90,7 @@ export function useMarkdownDensity(): MarkdownDensity {
   return React.useContext(MarkdownDensityContext);
 }
 
-const MARKDOWN_LOCALIZED_MESSAGES = {
+export const MARKDOWN_LOCALIZED_MESSAGES = {
   id: {
     markdown: {
       emphasis: { remember: "Ingat", avoid: "Hindari", caution: "Hati-hati", definition: "Definisi", formula: "Rumus" },
@@ -134,7 +130,7 @@ const MARKDOWN_LOCALIZED_MESSAGES = {
     markdown: {
       emphasis: { remember: "Remember", avoid: "Avoid", caution: "Caution", definition: "Definition", formula: "Formula" },
       visualInvalid: "The visual could not be displayed. Check the visual data format.",
-      graphInvalid: "The graph could not be read. Check the function formula.",
+      graphInvalid: "The graph could not be displayed. Check the function formula.",
       media: "Media",
       source: "Source",
       formula: "Formula",

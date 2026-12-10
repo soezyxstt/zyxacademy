@@ -36,7 +36,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   ]);
   const messages = {
     ...baseMessages,
-    adminOps: pickCatalogSections(shellSlices.adminOps, ["opsAi", "opsUI", "analyticsSync"]),
+    adminOps: pickCatalogSections(shellSlices.adminOps, ["opsAi", "opsUI", "analyticsSync", "links"]),
     student: pickCatalogSections(shellSlices.student, ["notificationPreferences"]),
     learning: pickCatalogSections(shellSlices.learning, ["catalog"]),
   };

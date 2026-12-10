@@ -86,12 +86,15 @@ describe("i18n catalog scoping", () => {
     }
   });
 
-  test("pickCatalogSections returns only requested top-level sections", () => {
+  test("pickCatalogSections returns only requested top-level sections and handles missing catalogs", () => {
     const picked = pickCatalogSections(
       { a: { x: 1 }, b: { y: 2 }, c: { z: 3 } },
       ["a", "c", "missing"],
     );
     expect(picked).toEqual({ a: { x: 1 }, c: { z: 3 } });
+    expect(pickCatalogSections(undefined, ["a"])).toEqual({});
+    expect(pickCatalogSections(null as unknown as Record<string, unknown>, ["a"])).toEqual({});
+    expect(buildScopedMessages({}, { learning: ["reader"] })).toEqual({ learning: {} });
   });
 
   test("root payload namespaces exclude route-scoped auth, public forms, and consent", () => {
@@ -128,6 +131,13 @@ describe("i18n catalog scoping", () => {
     expect(STUDENT_COURSE_SHELL_SECTIONS.studentCourse).toContain("course");
     expect(STUDENT_COURSE_SHELL_SECTIONS.learning).toContain("courseCatalog");
     expect(STUDENT_COURSE_SHELL_SECTIONS.learning).toContain("catalog");
+    expect(STUDENT_COURSE_SHELL_SECTIONS.learning).toContain("courseOverview");
+    expect(studentCourseTabSpec("quiz").learning).toContain("summary");
+    expect(studentCourseTabSpec("tryout").learning).toEqual(
+      expect.arrayContaining(["focusedReview", "review", "reviewPage"]),
+    );
+    expect(ADMIN_MEDIA_NAMESPACES).toContain("adminOps");
+    expect(ADMIN_FORMS_NAMESPACES).toContain("publicForms");
     for (const locale of ["id", "en"] as const) {
       for (const namespace of ["studentCourse", "learning", "studentExtras"]) {
         const catalog = await loadCatalog(locale, namespace);
@@ -156,7 +166,7 @@ describe("i18n catalog scoping", () => {
 
   test("all root layout shell slices exist in both id and en catalogs", async () => {
     const requiredSlices: Array<[string, string[]]> = [
-      ["adminOps", ["opsAi", "opsUI", "analyticsSync"]],
+      ["adminOps", ["opsAi", "opsUI", "analyticsSync", "links"]],
       ["student", ["preferences", "notificationPreferences"]],
       ["studentCourse", ["tutorDrawer", "course"]],
       ["learning", ["courseCatalog", "catalog"]],

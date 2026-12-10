@@ -131,7 +131,7 @@ try {
   for (let attempt = 0; attempt < 60; attempt++) {
     const [current] = await db.select().from(schema.diktats).where(eq(schema.diktats.id, diktatId));
     if (current.thumbnailUrl) {
-      assert.ok(current.thumbnailUrl === buildCourseThumbnailKey({ courseSlug: id, materialId: diktatId, extension: "png" }) || current.thumbnailUrl === buildCourseThumbnailKey({ courseSlug: id, materialId: diktatId, extension: "webp" }));
+      assert.equal(current.thumbnailUrl, buildCourseThumbnailKey({ courseSlug: id, materialId: diktatId, extension: "png" }));
       ownedObjects.push(current.thumbnailUrl);
       pending = false;
       break;
