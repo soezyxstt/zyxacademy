@@ -11,14 +11,15 @@ COPY --from=nextcache-init /out /
 
 FROM node AS deps
 WORKDIR /app
-COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
-    apt-get update && apt-get install --yes --no-install-recommends ca-certificates git
+    apt-get -o Acquire::Languages=none update && \
+    apt-get install --yes --no-install-recommends ca-certificates git
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY package.json bun.lock .npmrc ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 bun install --frozen-lockfile
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 bun install --frozen-lockfile --ignore-scripts
 
 FROM deps AS build
 COPY . .
@@ -53,7 +54,8 @@ FROM node AS runtime-base
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
-    apt-get update && apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation
+    apt-get -o Acquire::Languages=none update && \
+    apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation
 
 FROM runtime-base AS runtime
 ARG CLOUD_RUN_BUILD_ENVIRONMENT=staging

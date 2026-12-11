@@ -17,7 +17,9 @@ class CheckCommandsTest(unittest.TestCase):
             root = Path(directory)
             bin_dir = root / 'bin'
             bin_dir.mkdir()
-            logger = '#!/usr/bin/env python3\nimport json,os,sys\nwith open(os.environ["ARGV_LOG"],"a") as f: f.write(json.dumps(sys.argv)+"\\n")\n'
+            argv_dir = root / 'argv_logs'
+            argv_dir.mkdir()
+            logger = '#!/usr/bin/env python3\nimport json,os,sys,time,uuid\np=os.path.join(os.environ["ARGV_DIR"],f"{time.time_ns():020d}-{os.getpid()}-{uuid.uuid4().hex}.json")\nopen(p,"w").write(json.dumps(sys.argv))\n'
             for command in ['bun', 'node']:
                 file = bin_dir / command
                 file.write_text(logger)
@@ -35,10 +37,10 @@ class CheckCommandsTest(unittest.TestCase):
             plan.update({key: [] for key in ['lint_files', 'tests', 'compiler_tests', 'worker_projects']})
             plan.update(overrides)
             (root / 'plan.json').write_text(json.dumps(plan))
-            env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'ARGV_LOG': str(root / 'argv.jsonl')}
+            env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'ARGV_DIR': str(argv_dir)}
             result = subprocess.run([sys.executable, str(ROOT / 'scripts/ci/check.py'), 'plan.json', *extra_args], cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            lines = (root / 'argv.jsonl').read_text().splitlines() if (root / 'argv.jsonl').exists() else []
+            lines = [entry.read_text() for entry in sorted(argv_dir.glob('*.json'))]
             combined = root / '.cache/typecheck/combined.json'
             selected = root / '.cache/typecheck/tests-selected.json'
             config = combined if combined.exists() else selected
@@ -86,6 +88,29 @@ class CheckCommandsTest(unittest.TestCase):
     def test_contracts_batch_into_one_runner_invocation(self):
         commands, _ = self.run_plan(tests=['tests/contracts/a.test.ts', 'tests/contracts/db.test.ts'])
         self.assertEqual(commands, [['scripts/test-contracts.ts', 'tests/contracts/a.test.ts', 'tests/contracts/db.test.ts']])
+
+    def test_mixed_contract_and_other_tests_unify_into_one_runner(self):
+        files = {
+            'tests/contracts/a.test.ts': 'export const a = 1;\n',
+            'tests/contracts/db.test.ts': 'import { createPostgresTestDb } from "@/tests/helpers/postgres";\n',
+            'tests/unit/pure.test.ts': 'export const b = 2;\n',
+            'tests/unit/mocked.test.ts': 'import { mock } from "bun:test"; mock.module("x", () => ({}));\n',
+        }
+        commands, _ = self.run_plan(files=files, tests=list(files))
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command[0], 'scripts/test-contracts.ts')
+        self.assertIn('--other', command)
+        separator = command.index('--other')
+        self.assertGreater(separator, 1)
+        self.assertCountEqual(
+            command[1:separator],
+            ['tests/contracts/a.test.ts', 'tests/contracts/db.test.ts'],
+        )
+        self.assertCountEqual(
+            command[separator + 1:],
+            ['tests/unit/pure.test.ts', 'tests/unit/mocked.test.ts'],
+        )
 
     def test_bun_test_files_isolate_stateful_and_batch_stateless(self):
         # Missing/unreadable files fail closed into isolated processes.
@@ -188,13 +213,17 @@ class CheckCommandsTest(unittest.TestCase):
             )
             for cmd in cmds:
                 if cmd[0] == 'scripts/test-contracts.ts':
-                    seen.extend(cmd[1:])
+                    # A mixed shard is one unified invocation; the separator
+                    # itself is not a test, files sit on both sides of it.
+                    seen.extend(arg for arg in cmd[1:] if arg != '--other')
                 elif cmd[0] == 'test':
                     seen.extend(cmd[3:])
         self.assertCountEqual(seen, all_tests)
         # Single-shard order puts heavy contract tests before light ones.
         single, _ = self.run_plan(('--mode', 'tests'), files=files, tests=all_tests)
         contracts_order = next(cmd[1:] for cmd in single if cmd[0] == 'scripts/test-contracts.ts')
+        if '--other' in contracts_order:
+            contracts_order = contracts_order[:contracts_order.index('--other')]
         self.assertEqual(contracts_order[-1], 'tests/contracts/light.test.ts')
 
 

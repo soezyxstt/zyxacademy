@@ -1,16 +1,34 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 
 const root = resolve("tests/contracts");
-const files = process.argv.length > 2
-  ? process.argv.slice(2)
-  : [...new Bun.Glob("tests/contracts/**/*.test.{ts,tsx}").scanSync()].sort();
+const argv = process.argv.slice(2);
+const otherSeparatorIndex = argv.indexOf("--other");
+let contractFiles: string[];
+let otherFiles: string[] = [];
+if (otherSeparatorIndex >= 0) {
+  contractFiles = argv.slice(0, otherSeparatorIndex);
+  otherFiles = argv.slice(otherSeparatorIndex + 1);
+} else if (argv.length > 0) {
+  contractFiles = argv;
+} else {
+  contractFiles = [...new Bun.Glob("tests/contracts/**/*.test.{ts,tsx}").scanSync()].sort();
+}
+const files = [...contractFiles, ...otherFiles];
 assert.ok(files.length, "No contract tests selected");
-for (const file of files) {
+for (const file of contractFiles) {
   const path = relative(root, resolve(file));
   assert.ok(path && !path.startsWith("..") && !path.includes(":"), "Tests must stay inside tests/contracts");
+}
+for (const file of otherFiles) {
+  const path = relative(process.cwd(), resolve(file));
+  assert.ok(
+    !isAbsolute(file) && path && !path.startsWith("..") && !path.includes(":"),
+    "Other tests must be repo-relative paths",
+  );
+  assert.ok(existsSync(resolve(file)), `Other test does not exist: ${file}`);
 }
 const directory = `artifacts/test-contracts/${Date.now()}`;
 mkdirSync(directory, { recursive: true });
@@ -32,7 +50,7 @@ const databaseIntegrationFiles = new Set([
   "authoring-mcp-source-persistence.test.ts", "admin-ops-ai-lifecycle-integration.test.ts",
   "admin-ops-ai-runtime.test.ts", "prompt-executor.test.ts", "zyra-pedagogy-shadow.test.ts",
 ]);
-if (files.some((file) => {
+if (contractFiles.some((file) => {
   const name = file.replaceAll("\\", "/").split("/").at(-1)!;
   if (databaseIntegrationFiles.has(name)) return true;
   try {
@@ -57,13 +75,39 @@ const isolatedMarkers = [
 ];
 const batchSize = 25;
 const postgresBatchSize = 8;
+const otherBatchSize = 25;
+// Same lightweight heuristics as test_weight in scripts/ci/check.py, plus file byte size.
+const fileWeight = (file: string, text?: string) => {
+  let weight = 0;
+  try {
+    weight += statSync(file).size;
+  } catch {
+    // Unreadable files keep only the marker bonuses found below, if any.
+  }
+  let content = text;
+  if (content === undefined) {
+    try {
+      content = readFileSync(file, "utf8");
+    } catch {
+      return weight;
+    }
+  }
+  if (content.includes("generate_series")) weight += 450_000;
+  if (["chromium", "playwright", "puppeteer", "coding-python-runtime"].some((token) => content!.includes(token) || file.includes(token))) weight += 250_000;
+  if (content.includes("sharp")) weight += 150_000;
+  if (["PGlite", "helpers/postgres", "createPostgresTestDb", "pglite-template"].some((token) => content.includes(token))) weight += 100_000;
+  if (content.includes("mock.module")) weight += 35_000;
+  return weight;
+};
+const weights = new Map<string, number>();
 const isolatedFiles: string[] = [];
 const postgresBatchableFiles: string[] = [];
 const statelessBatchableFiles: string[] = [];
-for (const file of files) {
+for (const file of contractFiles) {
   const name = file.replaceAll("\\", "/").split("/").at(-1)!;
   if (databaseIntegrationFiles.has(name)) {
     isolatedFiles.push(file);
+    weights.set(file, fileWeight(file));
     continue;
   }
   let text: string;
@@ -71,8 +115,10 @@ for (const file of files) {
     text = readFileSync(file, "utf8");
   } catch {
     isolatedFiles.push(file);
+    weights.set(file, fileWeight(file));
     continue;
   }
+  weights.set(file, fileWeight(file, text));
   const usesPostgresHelper = text.includes("helpers/postgres") || text.includes("createPostgresTestDb");
   const hasRawPGlite = text.includes("PGlite") && (!text.includes("createPostgresTestDb") || text.includes("PGlite.create"));
   const isolate = isolatedMarkers.some((marker) => text.includes(marker)) || hasRawPGlite || envOrGlobalMutation.test(text);
@@ -85,38 +131,99 @@ for (const file of files) {
     statelessBatchableFiles.push(file);
   }
 }
-const workItems: Array<{ label: string; batch: string[]; preload: string[] }> = [];
-// Preserve heaviest-first argv order within each bucket; isolated work starts first.
-for (const file of isolatedFiles) {
-  const preload = ["--preload", "./tests/helpers/server-only-preload.ts"];
-  if (databaseIntegrationFiles.has(file.replaceAll("\\", "/").split("/").at(-1)!)) preload.push("--preload", "./tests/helpers/postgres-preload.ts");
-  workItems.push({ label: file, batch: [file], preload });
-}
-for (let start = 0; start < postgresBatchableFiles.length; start += postgresBatchSize) {
-  const batch = postgresBatchableFiles.slice(start, start + postgresBatchSize);
-  workItems.push({
-    label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
-    batch,
-    preload: ["--preload", "./tests/helpers/server-only-preload.ts"],
-  });
-}
-for (let start = 0; start < statelessBatchableFiles.length; start += batchSize) {
-  const batch = statelessBatchableFiles.slice(start, start + batchSize);
-  workItems.push({
-    label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
-    batch,
-    preload: ["--preload", "./tests/helpers/server-only-preload.ts"],
-  });
+// Other tests keep the isolation check.py applied before unification: the
+// contract isolated markers plus the PGlite helper markers from check.py.
+const otherIsolatedMarkers = [
+  ...isolatedMarkers, "PGlite", "helpers/postgres", "createPostgresTestDb", "pglite-template",
+];
+const otherIsolatedFiles: string[] = [];
+const otherBatchableFiles: string[] = [];
+for (const file of otherFiles) {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    otherIsolatedFiles.push(file);
+    weights.set(file, fileWeight(file));
+    continue;
+  }
+  weights.set(file, fileWeight(file, text));
+  if (otherIsolatedMarkers.some((marker) => text.includes(marker)) || envOrGlobalMutation.test(text)) {
+    otherIsolatedFiles.push(file);
+  } else {
+    otherBatchableFiles.push(file);
+  }
 }
 const requestedConcurrency = Number(process.env.TEST_CONTRACTS_CONCURRENCY ?? 0);
 const defaultConcurrency = Math.min(8, Math.max(2, availableParallelism()));
-const concurrency = Math.max(1, Math.min(workItems.length, Number.isFinite(requestedConcurrency) && requestedConcurrency > 0 ? requestedConcurrency : defaultConcurrency));
+const effectiveConcurrency = Math.max(1, Number.isFinite(requestedConcurrency) && requestedConcurrency > 0 ? requestedConcurrency : defaultConcurrency);
+// Isolated items from both inputs occupy pool slots first, so every batch cap
+// counts both kinds. With no --other input this is exactly isolatedFiles.length,
+// for example 0 + ceil(2 / 8) < 4 splits 2 PGlite files onto 2 cores on a
+// 4-core runner instead of serializing them in one batch on 1 core.
+const totalIsolatedCount = isolatedFiles.length + otherIsolatedFiles.length;
+const effectivePostgresBatchSize = totalIsolatedCount + Math.ceil(postgresBatchableFiles.length / postgresBatchSize) < effectiveConcurrency
+  ? Math.max(1, Math.ceil(postgresBatchableFiles.length / Math.max(1, effectiveConcurrency - totalIsolatedCount)))
+  : postgresBatchSize;
+const effectiveStatelessBatchSize = totalIsolatedCount + Math.ceil(statelessBatchableFiles.length / batchSize) < effectiveConcurrency
+  ? Math.max(1, Math.ceil(statelessBatchableFiles.length / Math.max(1, effectiveConcurrency - totalIsolatedCount)))
+  : batchSize;
+const effectiveOtherBatchSize = totalIsolatedCount + Math.ceil(otherBatchableFiles.length / otherBatchSize) < effectiveConcurrency
+  ? Math.max(1, Math.ceil(otherBatchableFiles.length / Math.max(1, effectiveConcurrency - totalIsolatedCount)))
+  : otherBatchSize;
+const workItems: Array<{ label: string; batch: string[]; preload: string[]; env: Record<string, string>; weight: number }> = [];
+// A batch takes the weight of its heaviest file, so aggregating many ordinary
+// files into one batch never outranks a single mega test for the first slots.
+const batchWeight = (batch: string[]) => batch.reduce((weight, file) => Math.max(weight, weights.get(file) ?? fileWeight(file)), 0);
+const otherEnvironment = { ...process.env } as Record<string, string>;
+for (const file of isolatedFiles) {
+  const preload = ["--preload", "./tests/helpers/server-only-preload.ts"];
+  if (databaseIntegrationFiles.has(file.replaceAll("\\", "/").split("/").at(-1)!)) preload.push("--preload", "./tests/helpers/postgres-preload.ts");
+  workItems.push({ label: file, batch: [file], preload, env: environment, weight: batchWeight([file]) });
+}
+for (let start = 0; start < postgresBatchableFiles.length; start += effectivePostgresBatchSize) {
+  const batch = postgresBatchableFiles.slice(start, start + effectivePostgresBatchSize);
+  workItems.push({
+    label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
+    batch,
+    preload: ["--preload", "./tests/helpers/server-only-preload.ts"],
+    env: environment,
+    weight: batchWeight(batch),
+  });
+}
+for (let start = 0; start < statelessBatchableFiles.length; start += effectiveStatelessBatchSize) {
+  const batch = statelessBatchableFiles.slice(start, start + effectiveStatelessBatchSize);
+  workItems.push({
+    label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
+    batch,
+    preload: ["--preload", "./tests/helpers/server-only-preload.ts"],
+    env: environment,
+    weight: batchWeight(batch),
+  });
+}
+for (const file of otherIsolatedFiles) {
+  workItems.push({ label: file, batch: [file], preload: [], env: otherEnvironment, weight: batchWeight([file]) });
+}
+for (let start = 0; start < otherBatchableFiles.length; start += effectiveOtherBatchSize) {
+  const batch = otherBatchableFiles.slice(start, start + effectiveOtherBatchSize);
+  workItems.push({
+    label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
+    batch,
+    preload: [],
+    env: otherEnvironment,
+    weight: batchWeight(batch),
+  });
+}
+// One pool across contract and other tests: heaviest work launches first at
+// t=0, ahead of lighter batches, with no sequential tail between the inputs.
+workItems.sort((a, b) => b.weight - a.weight);
+const concurrency = Math.max(1, Math.min(workItems.length, effectiveConcurrency));
 let cursor = 0;
 let completedFiles = 0;
 await Promise.all(Array.from({ length: concurrency }, async () => {
   while (cursor < workItems.length) {
     const index = cursor++, item = workItems[index];
-    const child = Bun.spawn([process.execPath, "test", ...item.preload, "--timeout", "60000", ...item.batch], { env: environment, stdout: "pipe", stderr: "pipe" });
+    const child = Bun.spawn([process.execPath, "test", ...item.preload, "--timeout", "60000", ...item.batch], { env: item.env, stdout: "pipe", stderr: "pipe" });
     const timeout = setTimeout(() => child.kill(), 300000);
     const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     clearTimeout(timeout);

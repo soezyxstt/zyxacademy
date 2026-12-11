@@ -346,8 +346,10 @@ def plan(changed, head, base=None, force=False):
         shard_count = 2
     elif total_tests <= 220:
         shard_count = 4
-    else:
+    elif total_tests <= 450:
         shard_count = 8
+    else:
+        shard_count = 12
     result['static'] = (
         result['typecheck']
         or result['test_typecheck']

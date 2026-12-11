@@ -264,17 +264,11 @@ if args.mode in ('all', 'tests'):
             other_commands.append(('bun', 'test', '--timeout', '60000', *batchable[start:start + TEST_BATCH_SIZE]))
 
     workers = default_workers()
-    if contract_tests and other_commands:
-        # Overlap contract tests and heavy non-contract tests so long tail suites
-        # (such as 10k-row PGlite index checks) start at t=0 without starving
-        # test-contracts.ts once other_commands finishes early.
-        other_workers = 1
-        contract_env = {**os.environ, 'TEST_CONTRACTS_CONCURRENCY': str(workers)}
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            contract_future = pool.submit(run, 'bun', 'scripts/test-contracts.ts', *contract_tests, env=contract_env)
-            other_future = pool.submit(run_parallel, other_commands, other_workers)
-            contract_future.result()
-            other_future.result()
+    if contract_tests and other_tests:
+        # One unified pool inside test-contracts.ts across every test in the
+        # shard, so heavy non-contract tests start alongside heavy contract
+        # tests with no over-subscription and no sequential tail.
+        run('bun', 'scripts/test-contracts.ts', *contract_tests, '--other', *other_tests)
     elif contract_tests:
         run('bun', 'scripts/test-contracts.ts', *contract_tests)
     elif other_commands:
