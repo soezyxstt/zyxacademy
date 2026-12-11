@@ -1,6 +1,6 @@
 # Zyx Academy Architecture
 
-Zyx Academy is a full-stack, multi-platform learning management system built with Next.js 16.3 (App Router), React 19, TypeScript, Drizzle ORM, Neon PostgreSQL, Neon Object Storage, Neon Functions, Cloudflare Edge/AI services, Capacitor 7 (mobile), and Tauri v2 (desktop).
+Zyx Academy is a full-stack, multi-platform learning management system built with Next.js 16.5 (App Router), React 19, TypeScript, Drizzle ORM, Neon PostgreSQL, Neon Object Storage, Neon Functions, Cloudflare Edge/AI services, Capacitor 7 (mobile), and Tauri v2 (desktop).
 
 ## 1. System Topology and Boundaries
 
@@ -12,7 +12,7 @@ Web Tier: Two-Deployment Split (Marketing + LMS)
   |-- Marketing (apps/marketing):
   |     |-- Staging (live): https://staging.zyxacademy.com
   |     |-- Production (rollout pending): https://www.zyxacademy.com
-  |-- LMS (Next.js 16.3 App Router):
+  |-- LMS (Next.js 16.5 App Router):
   |     |-- Staging (live): https://app-staging.zyxacademy.com (Cloud Run Bangkok asia-southeast3 behind Cloudflare Edge Worker)
   |     |-- Production (rollout pending): https://app.zyxacademy.com (Cloud Run Bangkok asia-southeast3 behind Cloudflare Edge Worker; www.zyxacademy.com remains current origin until cutover)
   |-- Route groups: (student), (tutor), (admin), /api/*, /api/mcp/authoring, /offline (plus legacy (marketing) routes during cutover)

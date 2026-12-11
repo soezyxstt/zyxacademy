@@ -64,6 +64,7 @@ const nextConfig: NextConfig = {
 
   images: {
     formats: ["image/avif", "image/webp"],
+    maximumDiskCacheSize: process.env.NEXT_OUTPUT === "standalone" ? 64 * 1024 * 1024 : undefined,
     remotePatterns: [
       {
         protocol: "https",

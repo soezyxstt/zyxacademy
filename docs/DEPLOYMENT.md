@@ -8,7 +8,7 @@ This guide defines the current production and staging deployment topology for Zy
 Clients (Web Browser / Capacitor Mobile / Tauri Desktop)
  ├── Web Tier (Two-Deployment Split: Marketing + LMS)
  │    ├── Marketing (apps/marketing): staging.zyxacademy.com (live) | www.zyxacademy.com (production rollout pending)
- │    └── LMS (Next.js 16.3):
+ │    └── LMS (Next.js 16.5):
  │         ├── Staging (live): app-staging.zyxacademy.com (Cloud Run Bangkok asia-southeast3 behind Cloudflare Edge Worker)
  │         └── Production (rollout pending): app.zyxacademy.com (Cloud Run Bangkok zyx-academy-production-web behind zyx-academy-production-edge; www.zyxacademy.com remains current serving origin until cutover)
  ├── Data & Storage

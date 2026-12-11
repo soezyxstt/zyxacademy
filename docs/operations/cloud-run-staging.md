@@ -4,7 +4,7 @@ Status: `ACTIVE` staging candidate workflow. Vercel remains available via the [m
 
 ## Target and Request Flow
 
-The container image (`Dockerfile.cloud-run`) packages the Next.js 16.3 standalone build on Linux AMD64 (Debian glibc): Bun installs the frozen lockfile and runs `build:authoring-skills`, V4 fingerprinting, and `next build`, while the runtime serves under Node 24 as an unprivileged user with `.next/static` and `public/` copied separately.
+The container image (`Dockerfile.cloud-run`) packages the Next.js 16.5 standalone build on Linux AMD64 (Debian glibc): Bun installs the frozen lockfile and runs `build:authoring-skills`, V4 fingerprinting, and `next build`, while the runtime serves under Node 24 as an unprivileged user with `.next/static` and `public/` copied separately.
 
 | Setting | Candidate |
 |---|---|

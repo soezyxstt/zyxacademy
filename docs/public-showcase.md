@@ -12,7 +12,7 @@ The core engineering challenge is not just generating educational content with A
 
 ## What I Built
 
-- **Multi-platform delivery**: Next.js 16.3 web app with separated mobile and desktop LMS shells, Capacitor 7 mobile wrapper (Android/iOS), and Tauri v2 desktop wrapper (Windows/macOS/Linux) with offline reading and delta updates.
+- **Multi-platform delivery**: Next.js 16.5 web app with separated mobile and desktop LMS shells, Capacitor 7 mobile wrapper (Android/iOS), and Tauri v2 desktop wrapper (Windows/macOS/Linux) with offline reading and delta updates.
 - **Canonical authoring pipeline**: Source Pack ingestion, atomic Idea Bundle V3 extraction, structured Product Bundle V4 (interactive scientific articles, printable diktats, flashcards), standalone solution collections (V5), and flexible stable-ID revisions.
 - **MCP-first authoring and operations**: Streamable HTTP MCP server with OAuth PKCE consent, scoped playbooks, and packaged skills (`soezyxstt/zyx-authoring-mcp`).
 - **Assessment and coding platform**: Timed and untimed quizzes, tryouts, live real-time classroom quizzes, and an interactive Python playground with browser/WASI execution and Zyra coding coaching.
@@ -25,7 +25,7 @@ The core engineering challenge is not just generating educational content with A
 Clients (Web Browser / Capacitor Mobile / Tauri Desktop)
           |
           v
-  Next.js 16.3 App Router (Vercel / Cloud Run + Edge Worker)
+  Next.js 16.5 App Router (Vercel / Cloud Run + Edge Worker)
           |
    +------+---------------+
    v      v               v
@@ -60,7 +60,7 @@ All AI traffic routes through Cloudflare AI Gateway with dynamic catalog discove
 
 ## Stack
 
-- **Web**: Next.js 16.3, React 19, TypeScript, Tailwind CSS v4, TanStack Query 5, `next-intl`
+- **Web**: Next.js 16.5, React 19, TypeScript, Tailwind CSS v4, TanStack Query 5, `next-intl`
 - **Native**: Capacitor 7 (Android/iOS), Tauri v2 (Windows/macOS/Linux)
 - **Data & Storage**: Drizzle ORM, Neon PostgreSQL, Neon Object Storage, Better Auth
 - **Background & Edge**: Neon Functions, Google Cloud Tasks, Cloudflare Workers, AI Gateway, Vectorize, Workers KV
