@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { completeExplanationAction } from "@/app/(student)/courses/[id]/solutions/[collectionId]/actions";
 import { useSearchParams } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { BookOpen, CheckCircle2, ChevronDown, Circle, ChevronLeft, ChevronRight, Crosshair, List, Search } from "lucide-react";
 import { useLocale } from "next-intl";
 import { Component, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -344,6 +346,13 @@ function ReaderContent({ collection, courseHref, backHref, initialRevealed, rend
   const [sheetOpen, setSheetOpen] = useState(false);
   const [completedItems, setCompletedItems] = useState<string[]>([]);
   const [completionState, setCompletionState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const completeMutation = useMutation({
+    mutationKey: queryKeys.student.solutions(completion?.collectionId ?? collection.id),
+    mutationFn: ({ collectionId, version, itemIds }: { collectionId: string; version: number; itemIds: string[] }) =>
+      completeExplanationAction(collectionId, version, itemIds),
+    retry: false,
+    networkMode: "always",
+  });
   const requestedId = searchParams.get("item");
   const requestedIndex = collection.items.findIndex((item) => item.id === requestedId);
   const activeIndex = requestedIndex < 0 ? 0 : requestedIndex;
@@ -422,7 +431,7 @@ function ReaderContent({ collection, courseHref, backHref, initialRevealed, rend
         {completion && completedItems.length === collection.items.length ? <div className="space-y-2 border-t border-border pt-5"><Button type="button" disabled={completionState === "saving" || completionState === "saved"} onClick={async () => {
           setCompletionState("saving");
           try {
-            await completeExplanationAction(completion.collectionId, completion.version, completedItems);
+            await completeMutation.mutateAsync({ collectionId: completion.collectionId, version: completion.version, itemIds: completedItems });
             setCompletionState("saved");
           } catch { setCompletionState("error"); }
         }}>{completionState === "saved" ? t("reviewComplete") : completionState === "saving" ? t("savingCompletion") : t("completeSolution")}</Button>{completionState === "error" ? <p role="alert" className="text-body-xs text-destructive">{t("completionFailed")}</p> : null}</div> : null}

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "@/lib/i18n/client";
 import Image from "next/image";
 import {
@@ -17,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { registerPkaAction } from "../daftar/actions";
+import { queryKeys } from "@/lib/query/keys";
 
 const IG_HANDLE = "zyx_academy";
 const IG_URL = `https://instagram.com/${IG_HANDLE}`;
@@ -31,7 +33,27 @@ export function PkaRegistrationForm({
 }) {
   const router = useRouter();
   const t = useTranslations("studentExtras.pka.registration");
-  const [isPending, startTransition] = useTransition();
+  const submittingRef = useRef(false);
+  const registerMutation = useMutation({
+    mutationKey: [...queryKeys.pka.registrations(), "register"],
+    mutationFn: (formData: FormData) => registerPkaAction({}, formData),
+    gcTime: 0,
+    retry: false,
+    networkMode: "always",
+    onSuccess: (res) => {
+      if (res.error) {
+        toast.error(t("failed"));
+        return;
+      }
+      toast.success(t("success"));
+      router.push("/courses/tutorial-pka");
+      router.refresh();
+    },
+    onSettled: () => {
+      submittingRef.current = false;
+    },
+  });
+  const isPending = registerMutation.isPending;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [fullName, setFullName] = useState(defaultName);
@@ -77,6 +99,7 @@ export function PkaRegistrationForm({
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submittingRef.current) return;
 
     if (!fullName.trim()) return toast.error(t("fullNameRequired"));
     if (!faculty.trim()) return toast.error(t("facultyRequired"));
@@ -90,16 +113,8 @@ export function PkaRegistrationForm({
     fd.set("instagram", instagram.trim());
     fd.set("proof", proofFile);
 
-    startTransition(async () => {
-      const res = await registerPkaAction({}, fd);
-      if (res.error) {
-        toast.error(t("failed"));
-        return;
-      }
-      toast.success(t("success"));
-      router.push("/courses/tutorial-pka");
-      router.refresh();
-    });
+    submittingRef.current = true;
+    registerMutation.mutate(fd);
   };
 
   return (

@@ -31,7 +31,6 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { scheduleAdminListRequest } from "@/lib/admin/list-request";
 import { Button } from "@/components/ui/button";
 import { AdminIconAction } from "@/components/admin/icon-action";
 import { Input } from "@/components/ui/input";
@@ -49,7 +48,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { toast } from "@/components/ui/toast";
+import { useQueryAccountId } from "@/hooks/use-query-account";
+import { requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminEmptyState, AdminErrorState } from "@/components/admin/state-panels";
 import { DocumentViewer } from "@/components/admin/document-viewer";
@@ -76,6 +80,51 @@ const KIND_ICON: Record<MediaKind, LucideIcon> = {
   text: FileText,
   other: FileIcon,
 };
+
+const mediaKindSchema = z.enum(["image", "video", "audio", "pdf", "markdown", "text", "other"]);
+
+const mediaFileSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  folderPath: z.string(),
+  size: z.number(),
+  lastModified: z.string(),
+  kind: mediaKindSchema,
+  url: z.string(),
+});
+
+const mediaFolderSchema = z.object({
+  name: z.string(),
+  path: z.string(),
+});
+
+const mediaTreeNodeSchema: z.ZodType<MediaTreeNode> = z.lazy(() =>
+  z.object({
+    name: z.string(),
+    path: z.string(),
+    children: z.array(mediaTreeNodeSchema),
+  })
+);
+
+const mediaListingSchema: z.ZodType<MediaListing> = z.object({
+  path: z.string(),
+  folders: z.array(mediaFolderSchema),
+  files: z.array(mediaFileSchema),
+  tree: z.array(mediaTreeNodeSchema),
+});
+
+const mediaOpResponseSchema = z.object({
+  success: z.boolean(),
+  key: z.string().optional(),
+  folderPath: z.string().optional(),
+  deleted: z.number().optional(),
+});
+
+const mediaMkdirResponseSchema = z.object({
+  success: z.boolean(),
+  folderPath: z.string().optional(),
+  key: z.string().optional(),
+});
 
 
 type TargetItem = {
@@ -218,16 +267,45 @@ function FolderTreeItem({
 export function MediaLibrary() {
   const locale = useLocale();
   const t = useTranslations("adminMedia");
-  const tRef = useRef(t);
-  tRef.current = t;
+  const accountId = useQueryAccountId();
+  const queryClient = useQueryClient();
   const [folder, setFolder] = useState("");
-  const [data, setData] = useState<MediaListing | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const mediaQuery = useQuery({
+    queryKey: queryKeys.admin.media(folder, "", accountId),
+    queryFn: ({ signal }) =>
+      requestJson(`/api/admin/media?folder=${encodeURIComponent(folder)}`, mediaListingSchema, { signal }),
+    placeholderData: keepPreviousData,
+  });
+  const { refetch: refetchMedia } = mediaQuery;
+  const data = mediaQuery.data;
+  const loading = mediaQuery.isPending || (mediaQuery.isFetching && !data);
+  const error = mediaQuery.isError ? t("media.error.load") : null;
+  const opsMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("media", "ops", accountId),
+    mutationFn: async (payload: Record<string, unknown>) =>
+      requestJson("/api/admin/media/ops", mediaOpResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const mkdirMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("media", "mkdir", accountId),
+    mutationFn: async (fullPath: string) =>
+      requestJson("/api/admin/media", mediaMkdirResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "mkdir", folderPath: fullPath }),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
   const [selected, setSelected] = useState<string[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
 
@@ -260,33 +338,11 @@ export function MediaLibrary() {
   const listRef = useRef<HTMLDivElement>(null);
   const marqueeStartRef = useRef<{ x: number; y: number } | null>(null);
   const dragRefsRef = useRef<string[]>([]);
-  const cancelLoad = useRef<(() => void) | null>(null);
-  const requestedFolder = useRef("");
 
-  const load = useCallback((target: string) => {
-    cancelLoad.current?.();
-    requestedFolder.current = target;
-    setLoading(true);
-    setError(null);
-    cancelLoad.current = scheduleAdminListRequest(async () => {
-      const res = await fetch(`/api/admin/media?folder=${encodeURIComponent(target)}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(tRef.current("media.error.load"));
-      return await res.json() as MediaListing;
-    }, {
-      onSuccess: (body) => {
-        setData(body);
-        setFolder(target);
-        setSelected([]);
-      },
-      onError: () => setError(tRef.current("media.error.load")),
-      onSettled: () => setLoading(false),
-    }, 0);
-  }, []);
-
-  useEffect(() => {
-    load("");
-    return () => cancelLoad.current?.();
-  }, [load]);
+  const invalidateMedia = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.admin.mediaAll(accountId) }),
+    [queryClient, accountId]
+  );
 
   useEffect(() => {
     if (!data) return;
@@ -315,15 +371,14 @@ export function MediaLibrary() {
   }, []);
 
   const refresh = useCallback(() => {
-    load(requestedFolder.current);
-  }, [load]);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mediaAll(accountId), refetchType: "none" });
+    void refetchMedia();
+  }, [queryClient, accountId, refetchMedia]);
 
-  const navigate = useCallback(
-    (path: string) => {
-      load(path);
-    },
-    [load]
-  );
+  const navigate = useCallback((path: string) => {
+    setFolder(path);
+    setSelected([]);
+  }, []);
 
   const toggleFolder = (path: string) => {
     setExpandedFolders((prev) => {
@@ -401,21 +456,14 @@ export function MediaLibrary() {
     } catch {
       toast.error(t("media.error.upload"));
     } finally {
-      refresh();
+      void invalidateMedia();
       setUploading(false);
       if (uploadInputRef.current) uploadInputRef.current.value = "";
     }
   }
 
-  async function postOp(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const res = await fetch("/api/admin/media/ops", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) throw new Error(t("media.error.operation"));
-    return body;
+  async function postOp(payload: Record<string, unknown>) {
+    return opsMutation.mutateAsync(payload);
   }
 
   async function singleOp(payload: Record<string, unknown>, successMessage: string, close?: () => void) {
@@ -423,11 +471,12 @@ export function MediaLibrary() {
     try {
       await postOp(payload);
       toast.success(successMessage);
+      setSelected([]);
       close?.();
     } catch {
       toast.error(t("media.error.operation"));
     } finally {
-      refresh();
+      void invalidateMedia();
       setBusy(null);
     }
   }
@@ -438,16 +487,11 @@ export function MediaLibrary() {
     setBusy("mkdir");
     try {
       const fullPath = folder ? `${folder}/${name}` : name;
-      const res = await fetch("/api/admin/media", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "mkdir", folderPath: fullPath }),
-      });
-      if (!res.ok) throw new Error(t("media.error.createFolder"));
+      await mkdirMutation.mutateAsync(fullPath);
       toast.success(t("media.folderCreated"));
       setMkdirOpen(false);
       setMkdirName("");
-      refresh();
+      void invalidateMedia();
     } catch {
       toast.error(t("media.error.createFolder"));
     } finally {
@@ -508,7 +552,7 @@ export function MediaLibrary() {
       toast.success(t("media.replaced"));
       setReplaceTarget(null);
       setReplaceFile(null);
-      refresh();
+      void invalidateMedia();
     } catch {
       toast.error(t("media.error.replace"));
     } finally {
@@ -559,7 +603,7 @@ export function MediaLibrary() {
       else if (ok) toast.success(t("media.bulkMoved", { count: ok }));
       else toast.error(t("media.bulkMoveNone"));
       if (failed) toast.error(t("media.bulkMoveFailed", { count: failed }));
-      refresh();
+      void invalidateMedia();
     } finally {
       setBusy(null);
     }
@@ -596,7 +640,7 @@ export function MediaLibrary() {
       if (failed) toast.error(t("media.bulkDeleteFailed", { count: failed }));
       setBulkDeleteOpen(false);
       setSelected([]);
-      refresh();
+      void invalidateMedia();
     } finally {
       setBusy(null);
     }

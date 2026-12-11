@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { invalidateDiscussionThreadLists, type DiscussionListScope } from "@/lib/discussions/workspace-query";
+import { queryKeys } from "@/lib/query/keys";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { hapticLight, hapticSelection, hapticSuccess } from "@/lib/native/haptics";
@@ -123,6 +124,66 @@ function DiscussionClientReady({ viewer, courseId, listScope, draftState }: Disc
   const { locale } = useAppLocale();
   const reads = useMemo(() => discussionWorkspaceReads(viewer.id, listScope && { client, scope: listScope, locale }), [client, listScope, locale, viewer.id]);
   const invalidateLists = useCallback(() => invalidateDiscussionThreadLists(client, viewer.id), [client, viewer.id]);
+  const { mutateAsync: createThreadAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("create-thread", viewer.id),
+    mutationFn: (input: Parameters<typeof actions.createThread>[0]) => actions.createThread(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: replyAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("reply", viewer.id),
+    mutationFn: (input: Parameters<typeof actions.reply>[0]) => actions.reply(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: editAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("edit", viewer.id),
+    mutationFn: (vars: { messageId: string; body: string; revision: number }) => actions.edit(vars.messageId, vars.body, vars.revision),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: deleteMessageAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("delete-message", viewer.id),
+    mutationFn: (messageId: string) => actions.deleteMessage(messageId),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: setReactionAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("set-reaction", viewer.id),
+    mutationFn: (vars: { messageId: string; emoji: string; selected: boolean }) => actions.setReaction(vars.messageId, vars.emoji, vars.selected),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: forwardAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("forward", viewer.id),
+    mutationFn: (vars: { messageId: string; targetThreadId: string; requestId: string }) => actions.forward(vars.messageId, vars.targetThreadId, vars.requestId),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: reportAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("report", viewer.id),
+    mutationFn: (vars: { messageId: string; reason: string }) => actions.report(vars.messageId, vars.reason),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: setMuteAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("set-mute", viewer.id),
+    mutationFn: (vars: { channelId: string; muted: boolean }) => actions.setMute(vars.channelId, vars.muted),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: setResolvedAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("set-resolved", viewer.id),
+    mutationFn: (vars: { questionId: string; resolved: boolean }) => actions.setResolved(vars.questionId, vars.resolved),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: resolveReportAsync } = useMutation({
+    mutationKey: queryKeys.discussions.mutation("resolve-report", viewer.id),
+    mutationFn: (vars: { reportId: string; status: "resolved" | "dismissed" }) => actions.resolveReport(vars.reportId, vars.status),
+    retry: false,
+    networkMode: "always",
+  });
   const pathname = usePathname();
   const params = useSearchParams();
   const requestedChannel = params.get("channel");
@@ -828,7 +889,7 @@ function DiscussionClientReady({ viewer, courseId, listScope, draftState }: Disc
       }}
       onCreateQuestion={async (input) => {
         const version = selectionVersion.current;
-        const result = await actions.createThread({ ...toSubmit(input), channelId: input.channelId, ...(input.title ? { title: input.title } : {}) });
+        const result = await createThreadAsync({ ...toSubmit(input), channelId: input.channelId, ...(input.title ? { title: input.title } : {}) });
         invalidateLists();
         if (!result.ok) return result.error === "replay_unverified" ? { error: result.error, target: result.value } : result.error;
         signalCounts();
@@ -846,21 +907,21 @@ function DiscussionClientReady({ viewer, courseId, listScope, draftState }: Disc
       }}
       onSendReply={async (input) => { const submit = { ...toSubmit({ ...input, channelId: thread?.channelId ?? "" }), threadId: input.questionId };
         if (input.messageType === "reply" && !input.replyToMessageId) return "invalid";
-        const result = await actions.reply(input.messageType === "reply" ? { ...submit, messageType: "reply", replyTo: input.replyToMessageId! } : { ...submit, messageType: "answer" });
+        const result = await replyAsync(input.messageType === "reply" ? { ...submit, messageType: "reply", replyTo: input.replyToMessageId! } : { ...submit, messageType: "answer" });
         if (!result.ok) { invalidateLists(); if (result.error === "resolved") { if (currentThread.current === input.questionId) { setThread(old => old?.id === input.questionId ? { ...old, status: "resolved", canReply: false } : old); setThreadPage(old => ({ ...old, items: old.items.filter(item => item.id !== input.questionId) })); setResolvedRevision(value => value + 1); } await refreshMessage(input.questionId, undefined, true); } return result.error === "replay_unverified" ? { error: result.error, target: result.value } : result.error; }
         const page = await refreshMessage(input.questionId); if (page && currentThread.current === input.questionId) setSentMessage({ threadId: input.questionId, id: result.value.messageId }); }}
       onUploadImage={async ({ channelId, file }) => { const form = new FormData(); form.set("channelId", channelId); form.set("file", file);
         const response = await fetch("/api/discussions/attachments", { method: "POST", body: form });
         if (!response.ok) { const payload = await response.json().catch(() => null); return { ok: false, error: discussionUploadError(payload?.code ?? payload?.error) }; }
         return { ok: true, attachment: await response.json() }; }}
-      onEditMessage={async ({ questionId, messageId, body, revision }) => { try { await actions.edit(messageId, body, revision); } catch (error) { await refreshMessage(questionId, messageId, true); throw error; } await refreshMessage(questionId, messageId); }}
-      onDeleteMessage={async ({ questionId, messageId }) => { await actions.deleteMessage(messageId); await refreshMessage(questionId, messageId); }}
-      onToggleReaction={async ({ questionId, messageId, emoji, selected }) => { void hapticSelection(); await actions.setReaction(messageId, emoji, selected); await refreshMessage(questionId, messageId); }}
-      onForwardMessage={async ({ questionId, messageId, targetQuestionId, requestId }) => { try { const result = await actions.forward(messageId, targetQuestionId, requestId); if (!result.ok) return result.error === "replay_unverified" ? { error: result.error, target: result.value } : result.error; await refreshMessage(questionId, messageId); } catch { invalidateLists(); return "unknown"; } }}
-      onReportMessage={async ({ messageId, reason }) => { await actions.report(messageId, reason); }}
-      onSetChannelMuted={async ({ channelId, muted }) => { void hapticSelection(); await actions.setMute(channelId, muted); setChannels((old) => old.map((item) => item.id === channelId ? { ...item, muted } : item)); setChannelMetadata((old) => ({ ...old, items: old.items.map((item) => item.id === channelId ? { ...item, muted } : item) })); setPinnedChannel((old) => old?.id === channelId ? { ...old, muted } : old); refreshChannelMetadata(); }}
+      onEditMessage={async ({ questionId, messageId, body, revision }) => { try { await editAsync({ messageId, body, revision }); } catch (error) { await refreshMessage(questionId, messageId, true); throw error; } await refreshMessage(questionId, messageId); }}
+      onDeleteMessage={async ({ questionId, messageId }) => { await deleteMessageAsync(messageId); await refreshMessage(questionId, messageId); }}
+      onToggleReaction={async ({ questionId, messageId, emoji, selected }) => { void hapticSelection(); await setReactionAsync({ messageId, emoji, selected }); await refreshMessage(questionId, messageId); }}
+      onForwardMessage={async ({ questionId, messageId, targetQuestionId, requestId }) => { try { const result = await forwardAsync({ messageId, targetThreadId: targetQuestionId, requestId }); if (!result.ok) return result.error === "replay_unverified" ? { error: result.error, target: result.value } : result.error; await refreshMessage(questionId, messageId); } catch { invalidateLists(); return "unknown"; } }}
+      onReportMessage={async ({ messageId, reason }) => { await reportAsync({ messageId, reason }); }}
+      onSetChannelMuted={async ({ channelId, muted }) => { void hapticSelection(); await setMuteAsync({ channelId, muted }); setChannels((old) => old.map((item) => item.id === channelId ? { ...item, muted } : item)); setChannelMetadata((old) => ({ ...old, items: old.items.map((item) => item.id === channelId ? { ...item, muted } : item) })); setPinnedChannel((old) => old?.id === channelId ? { ...old, muted } : old); refreshChannelMetadata(); }}
       onSetQuestionStatus={async ({ questionId, status }) => {
-        const result = await actions.setResolved(questionId, status === "resolved");
+        const result = await setResolvedAsync({ questionId, resolved: status === "resolved" });
         invalidateLists();
         if (!mounted.current) return;
         if (result.status === "resolved") void hapticSuccess();
@@ -878,7 +939,7 @@ function DiscussionClientReady({ viewer, courseId, listScope, draftState }: Disc
         if (currentThread.current === questionId) await refreshMessage(questionId);
         else signalCounts();
       }}
-      onSetReportStatus={async ({ reportId, status }) => { await actions.resolveReport(reportId, status); void hapticSuccess(); setReports((old) => old.filter((item) => item.id !== reportId)); }}
+      onSetReportStatus={async ({ reportId, status }) => { await resolveReportAsync({ reportId, status }); void hapticSuccess(); setReports((old) => old.filter((item) => item.id !== reportId)); }}
       onLoadAuthorProfile={({ questionId, authorId }) => actions.getAuthorProfile(questionId, authorId)} />
     {activeTab === "reports" && (reportPageIndex > 0 || reportCursor) && <div className="flex flex-wrap items-center gap-2"><Button type="button" variant="outline" size="sm" disabled={reportBusy || reportPageIndex === 0} onClick={() => void changeReportPage("previous")}>{t("previousReports")}</Button><span className="text-body-xs text-muted-foreground">{t("page", { page: reportPageIndex + 1 })}</span><Button type="button" variant="outline" size="sm" disabled={reportBusy || !reportCursor} onClick={() => void changeReportPage("next")}>{t("nextReports")}</Button></div>}
   </div>;

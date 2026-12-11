@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   Layers,
@@ -61,6 +62,7 @@ import {
   updateFlashcardAction,
   deleteFlashcardAction,
 } from "@/app/(admin)/admin/(academic)/courses/flashcard-actions";
+import { queryKeys } from "@/lib/query/keys";
 
 type Chapter = {
   id: string;
@@ -91,7 +93,55 @@ export function FlashcardsTab({
     () => new Set(initialSets.map((s) => s.id))
   );
 
-  const [isPending, startTransition] = useTransition();
+  const createSetMutation = useMutation({
+    mutationKey: queryKeys.flashcards.mutation("createSet", courseId),
+    mutationFn: (input: Parameters<typeof createFlashcardSetAction>[0]) =>
+      createFlashcardSetAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateSetMutation = useMutation({
+    mutationKey: queryKeys.flashcards.mutation("updateSet", courseId),
+    mutationFn: (input: Parameters<typeof updateFlashcardSetAction>[0]) =>
+      updateFlashcardSetAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteSetMutation = useMutation({
+    mutationKey: queryKeys.flashcards.mutation("deleteSet", courseId),
+    mutationFn: (input: Parameters<typeof deleteFlashcardSetAction>[0]) =>
+      deleteFlashcardSetAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const createCardMutation = useMutation({
+    mutationKey: queryKeys.flashcards.mutation("createCard", courseId),
+    mutationFn: (input: Parameters<typeof createFlashcardAction>[0]) =>
+      createFlashcardAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateCardMutation = useMutation({
+    mutationKey: queryKeys.flashcards.mutation("updateCard", courseId),
+    mutationFn: (input: Parameters<typeof updateFlashcardAction>[0]) =>
+      updateFlashcardAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteCardMutation = useMutation({
+    mutationKey: queryKeys.flashcards.mutation("deleteCard", courseId),
+    mutationFn: (input: Parameters<typeof deleteFlashcardAction>[0]) =>
+      deleteFlashcardAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const isPending =
+    createSetMutation.isPending ||
+    updateSetMutation.isPending ||
+    deleteSetMutation.isPending ||
+    createCardMutation.isPending ||
+    updateCardMutation.isPending ||
+    deleteCardMutation.isPending;
 
   // Set Modal state
   const [setDialogOpen, setSetDialogOpen] = useState(false);
@@ -191,7 +241,7 @@ export function FlashcardsTab({
   };
 
   // Save Set
-  const handleSaveSet = () => {
+  const handleSaveSet = async () => {
     const title = setTitle.trim();
     if (!title) {
       toast.error(t("courseDetail.flashcards.errors.setTitleRequired"));
@@ -200,72 +250,70 @@ export function FlashcardsTab({
     const babId = setChapterId === "none" ? null : setChapterId;
     const translations = setEnglishTitle.trim() ? { en: { title: setEnglishTitle.trim() } } : null;
 
-    startTransition(async () => {
-      if (editingSet) {
-        const res = await updateFlashcardSetAction({
-          courseSlug,
-          setId: editingSet.id,
-          title,
-          translations,
-          babId,
-          status: setStatus,
-        });
-        if (res.success) {
-          toast.success(t("courseDetail.flashcards.success.setUpdated"));
-          setSets((prev) =>
-            prev.map((s) =>
-              s.id === editingSet.id
-                ? {
-                    ...s,
-                    title,
-                    translations,
-                    chapterId: babId,
-                    chapterTitle: babId
-                      ? chapters.find((c) => c.id === babId)?.title ?? null
-                      : null,
-                    status: setStatus,
-                    updatedAt: new Date(),
-                  }
-                : s
-            )
-          );
-          setSetDialogOpen(false);
-        } else {
-          toast.error(t("courseDetail.flashcards.errors.setUpdate"));
-        }
+    if (editingSet) {
+      const res = await updateSetMutation.mutateAsync({
+        courseSlug,
+        setId: editingSet.id,
+        title,
+        translations,
+        babId,
+        status: setStatus,
+      });
+      if (res.success) {
+        toast.success(t("courseDetail.flashcards.success.setUpdated"));
+        setSets((prev) =>
+          prev.map((s) =>
+            s.id === editingSet.id
+              ? {
+                  ...s,
+                  title,
+                  translations,
+                  chapterId: babId,
+                  chapterTitle: babId
+                    ? chapters.find((c) => c.id === babId)?.title ?? null
+                    : null,
+                  status: setStatus,
+                  updatedAt: new Date(),
+                }
+              : s
+          )
+        );
+        setSetDialogOpen(false);
       } else {
-        const res = await createFlashcardSetAction({
-          courseSlug,
-          courseId,
-          babId,
+        toast.error(t("courseDetail.flashcards.errors.setUpdate"));
+      }
+    } else {
+      const res = await createSetMutation.mutateAsync({
+        courseSlug,
+        courseId,
+        babId,
+        title,
+        translations,
+        status: setStatus,
+      });
+      if (res.success && res.setId) {
+        toast.success(t("courseDetail.flashcards.success.setCreated"));
+        const newSet: AdminFlashcardSet = {
+          id: res.setId,
           title,
           translations,
+          courseId,
+          chapterId: babId,
+          chapterTitle: babId
+            ? chapters.find((c) => c.id === babId)?.title ?? null
+            : null,
           status: setStatus,
-        });
-        if (res.success && res.setId) {
-          toast.success(t("courseDetail.flashcards.success.setCreated"));
-          const newSet: AdminFlashcardSet = {
-            id: res.setId,
-            title,
-            translations,
-            courseId,
-            chapterId: babId,
-            chapterTitle: babId
-              ? chapters.find((c) => c.id === babId)?.title ?? null
-              : null,
-            status: setStatus,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-            cards: [],
-          };
-          setSets((prev) => [newSet, ...prev]);
-          setExpandedSets((prev) => new Set([...prev, res.setId!]));
-          setSetDialogOpen(false);
-        } else {
-          toast.error(t("courseDetail.flashcards.errors.setCreate"));
-        }
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          cards: [],
+        };
+        setSets((prev) => [newSet, ...prev]);
+        setExpandedSets((prev) => new Set([...prev, res.setId!]));
+        setSetDialogOpen(false);
+      } else {
+        toast.error(t("courseDetail.flashcards.errors.setCreate"));
       }
-    });
+    }
   };
 
   // Open Card Dialog
@@ -301,7 +349,7 @@ export function FlashcardsTab({
   };
 
   // Save Card
-  const handleSaveCard = () => {
+  const handleSaveCard = async () => {
     const front = cardFront.trim();
     const back = cardBack.trim();
     const en = {
@@ -319,142 +367,138 @@ export function FlashcardsTab({
       return;
     }
 
-    startTransition(async () => {
-      if (editingCard) {
-        const res = await updateFlashcardAction({
-          courseSlug,
-          id: editingCard.card.id,
-          setId: targetSetId,
-          front,
-          back,
-          explanation: cardExplanation.trim() || null,
-          translations,
-          status: cardStatus,
-        });
-        if (res.success) {
-          toast.success(t("courseDetail.flashcards.success.cardUpdated"));
-          setSets((prev) => {
-            const oldSetId = editingCard.setId;
-            const newSetId = targetSetId;
-            const updatedCard: AdminFlashcardCard = {
-              ...editingCard.card,
-              setId: newSetId,
-              front,
-              back,
-              explanation: cardExplanation.trim() || null,
-              translations,
-              status: cardStatus,
-              updatedAt: new Date(),
-            };
+    if (editingCard) {
+      const res = await updateCardMutation.mutateAsync({
+        courseSlug,
+        id: editingCard.card.id,
+        setId: targetSetId,
+        front,
+        back,
+        explanation: cardExplanation.trim() || null,
+        translations,
+        status: cardStatus,
+      });
+      if (res.success) {
+        toast.success(t("courseDetail.flashcards.success.cardUpdated"));
+        setSets((prev) => {
+          const oldSetId = editingCard.setId;
+          const newSetId = targetSetId;
+          const updatedCard: AdminFlashcardCard = {
+            ...editingCard.card,
+            setId: newSetId,
+            front,
+            back,
+            explanation: cardExplanation.trim() || null,
+            translations,
+            status: cardStatus,
+            updatedAt: new Date(),
+          };
 
-            if (oldSetId === newSetId) {
-              return prev.map((s) =>
-                s.id === oldSetId
-                  ? {
-                      ...s,
-                      cards: s.cards.map((c) =>
-                        c.id === updatedCard.id ? updatedCard : c
-                      ),
-                    }
-                  : s
-              );
-            } else {
-              return prev.map((s) => {
-                if (s.id === oldSetId) {
-                  return {
+          if (oldSetId === newSetId) {
+            return prev.map((s) =>
+              s.id === oldSetId
+                ? {
                     ...s,
-                    cards: s.cards.filter((c) => c.id !== updatedCard.id),
-                  };
-                }
-                if (s.id === newSetId) {
-                  return {
-                    ...s,
-                    cards: [updatedCard, ...s.cards],
-                  };
-                }
-                return s;
-              });
-            }
-          });
-          setCardDialogOpen(false);
-        } else {
-          toast.error(t("courseDetail.flashcards.errors.cardUpdate"));
-        }
+                    cards: s.cards.map((c) =>
+                      c.id === updatedCard.id ? updatedCard : c
+                    ),
+                  }
+                : s
+            );
+          } else {
+            return prev.map((s) => {
+              if (s.id === oldSetId) {
+                return {
+                  ...s,
+                  cards: s.cards.filter((c) => c.id !== updatedCard.id),
+                };
+              }
+              if (s.id === newSetId) {
+                return {
+                  ...s,
+                  cards: [updatedCard, ...s.cards],
+                };
+              }
+              return s;
+            });
+          }
+        });
+        setCardDialogOpen(false);
       } else {
-        const res = await createFlashcardAction({
-          courseSlug,
+        toast.error(t("courseDetail.flashcards.errors.cardUpdate"));
+      }
+    } else {
+      const res = await createCardMutation.mutateAsync({
+        courseSlug,
+        setId: targetSetId,
+        front,
+        back,
+        explanation: cardExplanation.trim() || null,
+        translations,
+        status: cardStatus === "retired" ? "published" : cardStatus,
+      });
+      if (res.success && res.cardId) {
+        toast.success(t("courseDetail.flashcards.success.cardAdded"));
+        const newCard: AdminFlashcardCard = {
+          id: res.cardId,
           setId: targetSetId,
           front,
           back,
           explanation: cardExplanation.trim() || null,
           translations,
           status: cardStatus === "retired" ? "published" : cardStatus,
-        });
-        if (res.success && res.cardId) {
-          toast.success(t("courseDetail.flashcards.success.cardAdded"));
-          const newCard: AdminFlashcardCard = {
-            id: res.cardId,
-            setId: targetSetId,
-            front,
-            back,
-            explanation: cardExplanation.trim() || null,
-            translations,
-            status: cardStatus === "retired" ? "published" : cardStatus,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          };
-          setSets((prev) =>
-            prev.map((s) =>
-              s.id === targetSetId
-                ? { ...s, cards: [newCard, ...s.cards] }
-                : s
-            )
-          );
-          setCardDialogOpen(false);
-        } else {
-          toast.error(t("courseDetail.flashcards.errors.cardCreate"));
-        }
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        setSets((prev) =>
+          prev.map((s) =>
+            s.id === targetSetId
+              ? { ...s, cards: [newCard, ...s.cards] }
+              : s
+          )
+        );
+        setCardDialogOpen(false);
+      } else {
+        toast.error(t("courseDetail.flashcards.errors.cardCreate"));
       }
-    });
+    }
   };
 
   // Delete Confirm
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
 
-    startTransition(async () => {
-      if (deleteTarget.type === "set") {
-        const res = await deleteFlashcardSetAction({
-          courseSlug,
-          setId: deleteTarget.id,
-        });
-        if (res.success) {
-          toast.success(t("courseDetail.flashcards.success.setDeleted"));
-          setSets((prev) => prev.filter((s) => s.id !== deleteTarget.id));
-          setDeleteTarget(null);
-        } else {
-          toast.error(t("courseDetail.flashcards.errors.setDelete"));
-        }
+    if (deleteTarget.type === "set") {
+      const res = await deleteSetMutation.mutateAsync({
+        courseSlug,
+        setId: deleteTarget.id,
+      });
+      if (res.success) {
+        toast.success(t("courseDetail.flashcards.success.setDeleted"));
+        setSets((prev) => prev.filter((s) => s.id !== deleteTarget.id));
+        setDeleteTarget(null);
       } else {
-        const res = await deleteFlashcardAction({
-          courseSlug,
-          id: deleteTarget.id,
-        });
-        if (res.success) {
-          toast.success(t("courseDetail.flashcards.success.cardDeleted"));
-          setSets((prev) =>
-            prev.map((s) =>
-              s.id === deleteTarget.setId
-                ? { ...s, cards: s.cards.filter((c) => c.id !== deleteTarget.id) }
-                : s
-            )
-          );
-          setDeleteTarget(null);
-        } else {
-          toast.error(t("courseDetail.flashcards.errors.cardDelete"));
-        }
+        toast.error(t("courseDetail.flashcards.errors.setDelete"));
       }
-    });
+    } else {
+      const res = await deleteCardMutation.mutateAsync({
+        courseSlug,
+        id: deleteTarget.id,
+      });
+      if (res.success) {
+        toast.success(t("courseDetail.flashcards.success.cardDeleted"));
+        setSets((prev) =>
+          prev.map((s) =>
+            s.id === deleteTarget.setId
+              ? { ...s, cards: s.cards.filter((c) => c.id !== deleteTarget.id) }
+              : s
+          )
+        );
+        setDeleteTarget(null);
+      } else {
+        toast.error(t("courseDetail.flashcards.errors.cardDelete"));
+      }
+    }
   };
 
   return (

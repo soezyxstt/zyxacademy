@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
@@ -8,6 +9,7 @@ import { AdminEmptyState } from "@/components/admin/state-panels";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import { MICRO } from "@/lib/gamification/catalog";
 import type { BadgeFamily, RankKey } from "@/lib/gamification/contracts";
 import type { PublicStudentProfile, StudentIdentity as Identity } from "@/lib/gamification/social-contracts";
@@ -54,7 +56,9 @@ export function StudentProfileDialog({ publicId, open, onOpenChange }: { publicI
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [pending, startTransition] = useTransition();
+  const followMutation = useMutation({ mutationKey: queryKeys.social.mutation("follow"), mutationFn: (id: string) => social.follow(id), retry: false, networkMode: "always" });
+  const unfollowMutation = useMutation({ mutationKey: queryKeys.social.mutation("unfollow"), mutationFn: (id: string) => social.unfollow(id), retry: false, networkMode: "always" });
+  const pending = followMutation.isPending || unfollowMutation.isPending;
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -72,15 +76,15 @@ export function StudentProfileDialog({ publicId, open, onOpenChange }: { publicI
     if (!profile) return;
     const following = profile.isFollowing;
     setMessage("");
-    startTransition(async () => {
+    void (async () => {
       try {
-        if (following) await social.unfollow(publicId);
-        else await social.follow(publicId);
+        if (following) await unfollowMutation.mutateAsync(publicId);
+        else await followMutation.mutateAsync(publicId);
         setProfile(current => current?.publicId === publicId ? { ...current, isFollowing: !following, followerCount: Math.max(0, current.followerCount + (following ? -1 : 1)) } : current);
       } catch {
         setMessage(english ? "Could not update follow. Try again." : "Gagal memperbarui status mengikuti. Coba lagi.");
       }
-    });
+    })();
   };
   const familyLabels = Object.fromEntries(profileBadgeFamilies.map(family => [family, t(`profileCustomization.families.${family}`)])) as Record<BadgeFamily, string>;
   const rank = profile && safeRank(profile.rankKey);

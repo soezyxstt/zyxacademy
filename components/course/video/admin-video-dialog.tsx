@@ -3,6 +3,8 @@
 import Image from "next/image";
 
 import { useState, useEffect, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   Dialog,
@@ -132,6 +134,12 @@ export function AdminVideoDialog({
 
   // Global loading
   const [saving, setSaving] = useState(false);
+  const saveCourseVideoMutation = useMutation({
+    mutationKey: queryKeys.videos.mutation("save-course-video", courseId),
+    mutationFn: (input: Parameters<typeof saveCourseVideoAction>[0]) => saveCourseVideoAction(input),
+    retry: false,
+    networkMode: "always",
+  });
 
   // Refs
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -448,7 +456,7 @@ export function AdminVideoDialog({
         }
       }
 
-      const res = await saveCourseVideoAction({
+      const res = await saveCourseVideoMutation.mutateAsync({
         id: video ? video.id : null,
         courseId,
         playlistId,

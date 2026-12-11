@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import {
   BookOpen,
   BookOpenCheck,
@@ -392,6 +394,7 @@ function DocumentItemWrapper({
   itemHref,
   isPageNav,
   onSelectPdf,
+  onMarkPdfProgress,
   children,
   className,
 }: {
@@ -399,6 +402,7 @@ function DocumentItemWrapper({
   itemHref: string;
   isPageNav: boolean;
   onSelectPdf: (m: CourseMaterial) => void;
+  onMarkPdfProgress?: (materialId: string) => void;
   children: React.ReactNode;
   className: string;
 }) {
@@ -409,7 +413,11 @@ function DocumentItemWrapper({
     if (material.locked) return false;
     if (isPdf && viewPdfUrl && isMobileOrTablet()) {
       e.preventDefault();
-      updateMaterialProgress(material.id, "in_progress").catch(() => {});
+      if (onMarkPdfProgress) {
+        onMarkPdfProgress(material.id);
+      } else {
+        void updateMaterialProgress(material.id, "in_progress").catch(() => {});
+      }
       window.open(viewPdfUrl, "_blank", "noopener,noreferrer");
       return true;
     }
@@ -488,8 +496,23 @@ export function DocumentListClient({
   const [selectedPdf, setSelectedPdf] = useState<CourseMaterial | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CourseMaterial | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [downloadingMaterialId, setDownloadingMaterialId] = useState<string | null>(null);
+  const deleteMaterialMutation = useMutation({
+    mutationKey: queryKeys.materials.mutation("delete-course-material", courseId),
+    mutationFn: (materialId: string) => deleteCourseMaterial(materialId),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateProgressMutation = useMutation({
+    mutationKey: queryKeys.materials.mutation("update-progress", courseId),
+    mutationFn: ({ materialId, status }: { materialId: string; status: "in_progress" | "completed" }) =>
+      updateMaterialProgress(materialId, status),
+    retry: false,
+    networkMode: "always",
+  });
+  const handleMarkPdfProgress = (materialId: string) => {
+    updateProgressMutation.mutateAsync({ materialId, status: "in_progress" }).catch(() => {});
+  };
 
   const handleDownloadMaterial = async (material: CourseMaterial) => {
     if (!material.url || downloadingMaterialId) return;
@@ -523,9 +546,8 @@ export function DocumentListClient({
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
-    setIsDeleting(true);
     try {
-      const res = await deleteCourseMaterial(deleteTarget.id);
+      const res = await deleteMaterialMutation.mutateAsync(deleteTarget.id);
       if (res.success) {
         toast.success(t("documents.deleted"));
         setDeleteTarget(null);
@@ -535,8 +557,6 @@ export function DocumentListClient({
       }
     } catch {
       toast.error(t("documents.networkError"));
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -848,6 +868,7 @@ export function DocumentListClient({
                 itemHref={itemHref}
                 isPageNav={isPageNav}
                 onSelectPdf={setSelectedPdf}
+                onMarkPdfProgress={handleMarkPdfProgress}
                 className="group flex flex-col self-start min-w-0 border-t border-border/60 transition-colors hover:bg-muted/20 focus-visible:outline-2 focus-visible:outline-ring text-left"
               >
                 {/* Header */}
@@ -1024,6 +1045,7 @@ export function DocumentListClient({
                   itemHref={itemHref}
                   isPageNav={isPageNav}
                   onSelectPdf={setSelectedPdf}
+                  onMarkPdfProgress={handleMarkPdfProgress}
                   className="flex min-h-[80px] items-center justify-between gap-3 py-2.5 transition-colors hover:bg-muted/30 sm:min-h-[100px]"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -1235,7 +1257,7 @@ export function DocumentListClient({
           title={t("documents.deleteTitle")}
           description={t("documents.deleteDescription", { title: deleteTarget.title })}
           confirmLabel={t("documents.delete")}
-          loading={isDeleting}
+          loading={deleteMaterialMutation.isPending}
           onConfirm={handleDeleteConfirm}
         />
       ) : null}

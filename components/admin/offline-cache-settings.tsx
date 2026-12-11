@@ -13,7 +13,9 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { useTranslations } from "@/lib/i18n/client";
+import { useMutation } from "@tanstack/react-query";
 import { ApiError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import {
   offlinePolicySchema, offlinePolicySettingsSchema, offlineResourceKindSchema,
   type OfflinePolicyResponse, type OfflinePolicySettings,
@@ -49,8 +51,28 @@ export function OfflineCacheSettings({ initialData }: { initialData?: OfflinePol
   const [saved, setSaved] = useState(initialData ?? null);
   const [draft, setDraft] = useState<OfflinePolicySettings | null>(() => initialData ? settingsFrom(initialData) : null);
   const [loading, setLoading] = useState(!initialData);
-  const [saving, setSaving] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const saveMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("offline", "save-policy"),
+    mutationFn: async (input: { expectedRevision: number; policy: OfflinePolicySettings }) =>
+      requestJson("/api/admin/offline/policy", responseSchema, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const revalidateMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("offline", "revalidate"),
+    mutationFn: async (input: { scope: Scope; courseId?: string; kind?: Catalog["resources"][number]["kind"]; resourceId?: string }) =>
+      requestJson("/api/admin/offline/revalidate", z.object({ cursor: z.string() }), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const saving = saveMutation.isPending;
+  const refreshing = revalidateMutation.isPending;
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -101,33 +123,26 @@ export function OfflineCacheSettings({ initialData }: { initialData?: OfflinePol
     if (!draft || !saved || saving) return;
     const parsed = offlinePolicySettingsSchema.safeParse(draft);
     if (!parsed.success) { setError(t("invalid")); return; }
-    setSaving(true); setError(null); setNotice(null);
+    setError(null); setNotice(null);
     try {
-      const value = await requestJson("/api/admin/offline/policy", responseSchema, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expectedRevision: saved.revision, policy: parsed.data }),
-      });
+      const value = await saveMutation.mutateAsync({ expectedRevision: saved.revision, policy: parsed.data });
       setSaved(value); setDraft(settingsFrom(value)); setNotice(t("saved")); setConflict(false);
     } catch (cause) {
       const changed = cause instanceof ApiError && cause.status === 409;
       setConflict(changed); setError(t(changed ? "conflict" : "saveFailed"));
-    } finally { setSaving(false); }
+    }
   }
 
   const selectedResource = catalog.resources.find(item => item.key === resourceKey);
   const canRefresh = scope === "all" || (Boolean(courseId) && (scope === "course" || Boolean(selectedResource)) && !catalogPending && !catalogError);
   async function refresh() {
     if (!canRefresh || refreshing) return;
-    setRefreshing(true); setError(null); setNotice(null);
+    setError(null); setNotice(null);
     try {
-      const result = await requestJson("/api/admin/offline/revalidate", z.object({ cursor: z.string() }), {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope, ...(scope !== "all" ? { courseId } : {}), ...(scope === "resource" && selectedResource ? { kind: selectedResource.kind, resourceId: selectedResource.id } : {}) }),
-      });
+      const result = await revalidateMutation.mutateAsync({ scope, ...(scope !== "all" ? { courseId } : {}), ...(scope === "resource" && selectedResource ? { kind: selectedResource.kind, resourceId: selectedResource.id } : {}) });
       setSaved(current => current ? { ...current, status: { ...current.status, cursor: result.cursor } } : current);
       setNotice(t("refreshQueued"));
     } catch { setError(t("refreshFailed")); }
-    finally { setRefreshing(false); }
   }
 
   if (loading && !draft) return (

@@ -1,7 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { useLocale, useTranslations } from "next-intl";
+import { useQueryAccountId } from "@/hooks/use-query-account";
+import { ApiError, ApiResponseError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { Button } from "@/components/ui/button";
 import { Plus, Zap, RefreshCw } from "lucide-react";
 import { toast } from "@/components/ui/toast";
@@ -10,21 +15,31 @@ import { AdminSectionTitle } from "@/components/admin/section-title";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-type JobStatus = "pending" | "processing" | "completed" | "failed";
+const jobStatusSchema = z.enum(["pending", "processing", "completed", "failed"]);
 
-interface Job {
- id: string;
- courseId: string;
- tutorId: string;
- status: JobStatus;
- promptParameters: unknown;
- targetCount: number;
- generatedCount: number;
- tokenUsage: number;
- errorMessage: string | null;
- createdAt: Date;
- updatedAt: Date;
-}
+const generationJobSchema = z.object({
+ id: z.string(),
+ courseId: z.string(),
+ tutorId: z.string(),
+ status: jobStatusSchema,
+ promptParameters: z.unknown(),
+ targetCount: z.number(),
+ generatedCount: z.number(),
+ tokenUsage: z.number(),
+ errorMessage: z.string().nullable().optional(),
+ createdAt: z.union([z.string(), z.date(), z.number()]),
+ updatedAt: z.union([z.string(), z.date(), z.number()]),
+});
+
+const generationJobsResponseSchema = z.array(generationJobSchema);
+
+const createJobResponseSchema = z.object({
+ jobId: z.string(),
+ targetCount: z.number().optional(),
+});
+
+type JobStatus = z.infer<typeof jobStatusSchema>;
+type Job = z.infer<typeof generationJobSchema>;
 
 interface Course {
  id: string;
@@ -64,121 +79,105 @@ const statusTone: Record<JobStatus, "muted" | "info" | "success" | "error"> = {
 export function GenerationJobsClient({ jobs, courses, chapters, knowledgeObjects, courseMap }: Props) {
  const t = useTranslations("adminEval.jobs");
  const locale = useLocale();
+ const accountId = useQueryAccountId();
+ const queryClient = useQueryClient();
+ const jobsQueryKey = queryKeys.admin.generationJobs(accountId);
  const [showForm, setShowForm] = useState(false);
- const [submitting, setSubmitting] = useState(false);
- const [localJobs, setLocalJobs] = useState(jobs);
+
+ const jobsQuery = useQuery({
+  queryKey: jobsQueryKey,
+  queryFn: ({ signal }) =>
+   requestJson("/api/admin/generation-jobs", generationJobsResponseSchema, { signal }),
+  initialData: jobs,
+  retry: false,
+  refetchInterval: (query) => {
+   if (
+    query.state.error instanceof ApiError &&
+    (query.state.error.status === 401 || query.state.error.status === 403)
+   ) {
+    return false;
+   }
+   const current = query.state.data ?? [];
+   return current.some((job) => job.status === "pending" || job.status === "processing")
+    ? 3000
+    : false;
+  },
+  refetchIntervalInBackground: false,
+ });
+
+ const currentJobs = jobsQuery.data;
+
+ const createJobMutation = useMutation({
+  mutationKey: queryKeys.admin.mutation("generation-jobs", "createJob", accountId),
+  mutationFn: async (input: { courseId: string; chapterId: string; koId: string }) =>
+   requestJson("/api/admin/generation-jobs", createJobResponseSchema, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+   }),
+  retry: false,
+  networkMode: "always",
+ });
+ const submitting = createJobMutation.isPending;
  const [form, setForm] = useState({
- courseId: "",
- chapterId: "",
- koId: "all",
+  courseId: "",
+  chapterId: "",
+  koId: "all",
  });
 
  const filteredChapters = chapters.filter((c) => c.courseId === form.courseId);
  const filteredKOs = knowledgeObjects.filter((k) => k.chapterId === form.chapterId);
 
  async function handleCreate(e: React.FormEvent) {
- e.preventDefault();
- if (!form.courseId || !form.chapterId) {
- toast.error(t("courseChapterRequired"));
- return;
- }
- setSubmitting(true);
- try {
- const res = await fetch("/api/admin/generation-jobs", {
- method: "POST",
- headers: { "Content-Type": "application/json" },
- body: JSON.stringify(form),
- });
- const data = await res.json();
- if (!res.ok) {
- toast.error(t("createFailed"));
- return;
- }
+  e.preventDefault();
+  if (!form.courseId || !form.chapterId) {
+   toast.error(t("courseChapterRequired"));
+   return;
+  }
+  try {
+   const data = await createJobMutation.mutateAsync(form);
+   const targetCount = data.targetCount ?? (form.koId === "all" ? filteredKOs.length : 1);
+   toast.success(t("jobCreatedWithId", { id: data.jobId }));
+   setShowForm(false);
 
- const targetCount = data.targetCount ?? (form.koId === "all" ? filteredKOs.length : 1);
- toast.success(t("jobCreatedWithId", { id: data.jobId }));
- setShowForm(false);
+   const optimisticJob: Job = {
+    id: data.jobId,
+    courseId: form.courseId,
+    tutorId: "",
+    status: "pending",
+    promptParameters: {
+     chapterId: form.chapterId,
+     koId: form.koId,
+     logs: [
+      `[${new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date())}] ${t("jobCreated")}`,
+     ],
+    },
+    targetCount,
+    generatedCount: 0,
+    tokenUsage: 0,
+    errorMessage: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+   };
 
- // Optimistically add job to list
- setLocalJobs((prev) => [
- {
- id: data.jobId,
- courseId: form.courseId,
- tutorId: "",
- status: "pending" as JobStatus,
- promptParameters: {
- chapterId: form.chapterId,
- koId: form.koId,
- logs: [`[${new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date())}] ${t("jobCreated")}`]
- },
- targetCount,
- generatedCount: 0,
- tokenUsage: 0,
- errorMessage: null,
- createdAt: new Date(),
- updatedAt: new Date(),
- },
- ...prev,
- ]);
-  } catch {
- toast.error(t("networkError"));
- } finally {
- setSubmitting(false);
+   queryClient.setQueryData<Job[]>(jobsQueryKey, (prev) => [
+    optimisticJob,
+    ...(prev ?? []).filter((job) => job.id !== data.jobId),
+   ]);
+   void queryClient.invalidateQueries({ queryKey: jobsQueryKey });
+  } catch (error) {
+   if (error instanceof ApiError || error instanceof ApiResponseError) {
+    toast.error(t("createFailed"));
+   } else {
+    toast.error(t("networkError"));
+   }
+  }
  }
- }
-
- const inFlightRef = useRef<Set<string>>(new Set());
-
- async function refreshJob(jobId: string) {
- if (inFlightRef.current.has(jobId)) return;
- inFlightRef.current.add(jobId);
- try {
- const res = await fetch(`/api/admin/generation-jobs/${jobId}`);
- if (!res.ok) return;
- const updated = await res.json();
- setLocalJobs((prev) => prev.map((j) => {
- if (j.id !== jobId) return j;
- const currentTime = j.updatedAt ? new Date(j.updatedAt).getTime() : NaN;
- const incomingTime = updated?.updatedAt ? new Date(updated.updatedAt).getTime() : NaN;
- if (!Number.isNaN(currentTime) && !Number.isNaN(incomingTime) && incomingTime < currentTime) return j;
- return updated;
- }));
- } catch {
- return;
- } finally {
- inFlightRef.current.delete(jobId);
- }
- }
-
- // Auto-poll any in-flight job so status/logs update live without a manual click.
- const activeIds = localJobs
- .filter((j) => j.status === "pending" || j.status === "processing")
- .map((j) => j.id);
- const activeKey = activeIds.join(",");
- const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
- useEffect(() => {
- if (activeIds.length === 0) {
- if (pollRef.current) {
- clearInterval(pollRef.current);
- pollRef.current = null;
- }
- return;
- }
- const interval = setInterval(() => {
- activeKey.split(",").forEach((id) => {
- if (id) refreshJob(id);
- });
- }, 3000);
- pollRef.current = interval;
- return () => clearInterval(interval);
- // eslint-disable-next-line react-hooks/exhaustive-deps
- }, [activeKey]);
 
  return (
  <div>
  <div className="mb-(--compact-gap) flex flex-wrap items-center justify-between gap-2">
- <p className="text-body-sm text-muted-foreground">{localJobs.length} {t("latest")}</p>
+ <p className="text-body-sm text-muted-foreground">{currentJobs.length} {t("latest")}</p>
  <Button
  className="min-h-9"
  aria-expanded={showForm}
@@ -287,12 +286,14 @@ export function GenerationJobsClient({ jobs, courses, chapters, knowledgeObjects
  </form>
  )}
 
- {localJobs.length === 0 ? (
+ {currentJobs.length === 0 ? (
  <AdminEmptyState icon={Zap} className="py-8" title={t("empty")} />
  ) : (
  <div className="divide-y divide-border">
- {localJobs.map((job) => {
- const params = job.promptParameters as Record<string, any> || {};
+ {currentJobs.map((job) => {
+ const params = (job.promptParameters && typeof job.promptParameters === "object"
+  ? job.promptParameters
+  : {}) as { chapterId?: string; koId?: string; logs?: unknown };
  const chapter = chapters.find((c) => c.id === params.chapterId);
  const chapterDisplay = chapter ? t("chapterNumber", { number: chapter.orderIndex, title: chapter.title }) : params.chapterId || "";
  const koTitle = params.koId && params.koId !== "all"
@@ -321,12 +322,12 @@ export function GenerationJobsClient({ jobs, courses, chapters, knowledgeObjects
  {t("questionsGenerated", { generated: job.generatedCount, target: job.targetCount })} ·{" "}
  {new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(job.createdAt))}
  </p>
- {params?.logs && Array.isArray(params.logs) && params.logs.length > 0 && (
+ {Array.isArray(params.logs) && params.logs.length > 0 && (
  <div className="mt-2.5 rounded-lg border border-border bg-muted/20 p-3 text-body-xs font-mono space-y-1 text-muted-foreground max-h-36 overflow-y-auto">
  <p className="font-sans font-bold text-body-xs text-muted-foreground mb-1">{t("progressDetails")}</p>
- {params.logs.map((log: string, idx: number) => (
+ {params.logs.map((log, idx) => (
  <div key={idx} className="leading-relaxed">
- {log}
+ {String(log)}
  </div>
  ))}
  </div>
@@ -340,7 +341,7 @@ export function GenerationJobsClient({ jobs, courses, chapters, knowledgeObjects
  {(job.status === "pending" || job.status === "processing") && (
  <Button
  type="button" variant="ghost" size="icon"
- onClick={() => refreshJob(job.id)}
+ onClick={() => void jobsQuery.refetch()}
  aria-label={t("refreshStatus")}
  >
  <RefreshCw className="size-4" />

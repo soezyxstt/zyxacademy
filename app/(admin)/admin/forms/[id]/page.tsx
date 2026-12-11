@@ -49,6 +49,41 @@ import { useSpreadsheetExport } from "@/components/admin/spreadsheet-export";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { canUseMiddleTruncate } from "@/lib/text-truncate";
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
+import { ApiError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
+
+const nativeFormDetailsSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  description: z.string().nullable().optional().transform((v) => v ?? undefined),
+  category: z.string(),
+  questions: z.array(z.any()).default([]),
+  settings: z.record(z.string(), z.any()).nullable().optional(),
+  googleResponderUri: z.string().nullable().optional().transform((v) => v ?? undefined),
+  spreadsheetUrl: z.string().nullable().optional(),
+  createdAt: z.string(),
+});
+
+const formResponseItemSchema = z.object({
+  id: z.string(),
+  responderEmail: z.string().nullable().optional().transform((v) => v ?? undefined),
+  answers: z.record(z.string(), z.any()),
+  submittedAt: z.string(),
+});
+
+const formAnalyticsResponseSchema = z.object({
+  success: z.boolean(),
+  form: nativeFormDetailsSchema.optional(),
+  responses: z.array(formResponseItemSchema).optional(),
+});
+
+const saveFormSettingsResponseSchema = z.object({
+  success: z.boolean(),
+  form: nativeFormDetailsSchema.optional(),
+});
 
 interface NativeFormDetails {
   id: string;
@@ -302,7 +337,18 @@ export default function DetailedFormAnalyticsPage({
   const [chartTypeMap, setChartTypeMap] = useState<Record<number, "pie" | "bar">>({});
 
   const [formSettings, setFormSettings] = useState<any>({});
-  const [savingSettings, setSavingSettings] = useState(false);
+  const saveSettingsMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("custom-forms", "save-settings"),
+    mutationFn: async (settings: ReturnType<typeof settingsForSave>) =>
+      requestJson(`/api/admin/custom-forms/${formId}`, saveFormSettingsResponseSchema, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings }),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const savingSettings = saveSettingsMutation.isPending;
   const { sheetControls, confirmDialog, resultPanel, runExport } = useSpreadsheetExport({
     scope: formId, entityType: "form", enabled: form?.id === formId, initialUrl: form?.id === formId ? form.spreadsheetUrl : null,
     onError: (message) => toast.error(message),
@@ -312,8 +358,7 @@ export default function DetailedFormAnalyticsPage({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/custom-forms/${formId}`);
-      const data = await res.json();
+      const data = await requestJson(`/api/admin/custom-forms/${formId}`, formAnalyticsResponseSchema);
       if (data.success && data.form) {
         setForm(data.form);
         setResponses(data.responses || []);
@@ -332,8 +377,8 @@ export default function DetailedFormAnalyticsPage({
       } else {
         setError(t("formDetailsUI.loadError"));
       }
-    } catch {
-      setError(t("formDetailsUI.networkError"));
+    } catch (err) {
+      setError(err instanceof ApiError ? t("formDetailsUI.loadError") : t("formDetailsUI.networkError"));
     } finally {
       setLoading(false);
     }
@@ -368,16 +413,8 @@ export default function DetailedFormAnalyticsPage({
       toast.error(t("formDetailsUI.openBeforeClose"));
       return;
     }
-    setSavingSettings(true);
     try {
-      const res = await fetch(`/api/admin/custom-forms/${formId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          settings: settingsForSave(formSettings),
-        }),
-      });
-      const data = await res.json();
+      const data = await saveSettingsMutation.mutateAsync(settingsForSave(formSettings));
       if (data.success && data.form) {
         setForm(data.form);
         setFormSettings(data.form.settings || {});
@@ -385,10 +422,8 @@ export default function DetailedFormAnalyticsPage({
       } else {
         toast.error(t("formDetailsUI.settingsSaveError"));
       }
-    } catch {
-      toast.error(t("formDetailsUI.networkSaveError"));
-    } finally {
-      setSavingSettings(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? t("formDetailsUI.settingsSaveError") : t("formDetailsUI.networkSaveError"));
     }
   };
 

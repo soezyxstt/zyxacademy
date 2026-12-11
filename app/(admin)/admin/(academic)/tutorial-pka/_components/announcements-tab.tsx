@@ -1,7 +1,8 @@
 "use client";
 
 import { getAppScrollBehavior } from "@/components/appearance-preferences";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Send, History, Megaphone, CheckCircle2, XCircle, Users, Pin, Edit2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import { normalizeDate } from "@/lib/date-utils";
 import { useLocale } from "next-intl";
 import { useTranslations } from "@/lib/i18n/client";
 import { pkaAnnouncementBodyLimit, pkaAnnouncementTitleLimit, pkaAnnouncementTranslationDraft, presentPkaAnnouncement } from "@/packages/academic/pka-announcement-edit";
+import { queryKeys } from "@/lib/query/keys";
 import {
   createAndSendPkaAnnouncementAction,
   archivePkaAnnouncementAction,
@@ -43,7 +45,6 @@ function formatRelative(date: Date, t: ReturnType<typeof useTranslations<"adminO
 export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] }) {
   const t = useTranslations("adminOps");
   const locale = useLocale();
-  const [isPending, startTransition] = useTransition();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [revision, setRevision] = useState<string>();
   const [title, setTitle] = useState("");
@@ -58,28 +59,50 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
   const [showPreview, setShowPreview] = useState(false);
   const router = useRouter();
 
-  const handleToggleArchive = (id: string, archive: boolean) => {
-    startTransition(async () => {
-      const res = await archivePkaAnnouncementAction(id, archive);
-      if (res.error) {
-        toast.error(t("pkaAnnouncementUI.archiveFailure"), { description: res.error });
-      } else {
-        toast.success(t("pkaAnnouncementUI.archiveSuccess"));
-        router.refresh();
-      }
-    });
+  const createAnnouncementMutation = useMutation({
+    mutationKey: [...queryKeys.pka.announcements(), "mutation", "create-and-send"],
+    mutationFn: (variables: { formData: FormData }) => createAndSendPkaAnnouncementAction({}, variables.formData),
+    retry: false,
+    networkMode: "always",
+  });
+  const editAnnouncementMutation = useMutation({
+    mutationKey: [...queryKeys.pka.announcements(), "mutation", "edit"],
+    mutationFn: (variables: { id: string; title: string; body: string; translations: Parameters<typeof editPkaAnnouncementAction>[3]; revision: string | undefined }) => editPkaAnnouncementAction(variables.id, variables.title, variables.body, variables.translations, variables.revision),
+    retry: false,
+    networkMode: "always",
+  });
+  const archiveAnnouncementMutation = useMutation({
+    mutationKey: [...queryKeys.pka.announcements(), "mutation", "archive"],
+    mutationFn: (variables: { id: string; archive: boolean }) => archivePkaAnnouncementAction(variables.id, variables.archive),
+    retry: false,
+    networkMode: "always",
+  });
+  const pinAnnouncementMutation = useMutation({
+    mutationKey: [...queryKeys.pka.announcements(), "mutation", "toggle-pin"],
+    mutationFn: (variables: { id: string; pin: boolean }) => togglePinPkaAnnouncementAction(variables.id, variables.pin),
+    retry: false,
+    networkMode: "always",
+  });
+  const isPending = createAnnouncementMutation.isPending || editAnnouncementMutation.isPending || archiveAnnouncementMutation.isPending || pinAnnouncementMutation.isPending;
+
+  const handleToggleArchive = async (id: string, archive: boolean) => {
+    const res = await archiveAnnouncementMutation.mutateAsync({ id, archive });
+    if (res.error) {
+      toast.error(t("pkaAnnouncementUI.archiveFailure"), { description: res.error });
+    } else {
+      toast.success(t("pkaAnnouncementUI.archiveSuccess"));
+      router.refresh();
+    }
   };
 
-  const handleTogglePin = (id: string, pin: boolean) => {
-    startTransition(async () => {
-      const res = await togglePinPkaAnnouncementAction(id, pin);
-      if (res.error) {
-        toast.error(t("pkaAnnouncementUI.pinFailure"), { description: res.error });
-      } else {
-        toast.success(t("pkaAnnouncementUI.pinSuccess"));
-        router.refresh();
-      }
-    });
+  const handleTogglePin = async (id: string, pin: boolean) => {
+    const res = await pinAnnouncementMutation.mutateAsync({ id, pin });
+    if (res.error) {
+      toast.error(t("pkaAnnouncementUI.pinFailure"), { description: res.error });
+    } else {
+      toast.success(t("pkaAnnouncementUI.pinSuccess"));
+      router.refresh();
+    }
   };
 
   const handleEditClick = (row: PkaAnnouncementRow) => {
@@ -102,43 +125,41 @@ export function AnnouncementsTab({ history }: { history: PkaAnnouncementRow[] })
     setLanguage("id");
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!title.trim() || !body.trim()) {
       toast.error(t("pkaAnnouncementUI.required"));
       return;
     }
 
-    startTransition(async () => {
-      if (editingId) {
-        const res = await editPkaAnnouncementAction(editingId, title, body, translations, revision);
-        if (res.error) {
-          toast.error(t(res.code === "REVISION_CONFLICT" ? "pkaAnnouncementUI.revisionConflict"
-            : res.code === "INVALID_TRANSLATION" ? "pkaAnnouncementUI.invalidTranslation" : "pkaAnnouncementUI.updateFailure"));
-        } else {
-          toast.success(t("pkaAnnouncementUI.updateSuccess"));
-          handleCancelEdit();
-          router.refresh();
-        }
+    if (editingId) {
+      const res = await editAnnouncementMutation.mutateAsync({ id: editingId, title, body, translations, revision });
+      if (res.error) {
+        toast.error(t(res.code === "REVISION_CONFLICT" ? "pkaAnnouncementUI.revisionConflict"
+          : res.code === "INVALID_TRANSLATION" ? "pkaAnnouncementUI.invalidTranslation" : "pkaAnnouncementUI.updateFailure"));
       } else {
-        const formData = new FormData();
-        formData.set("title", title);
-        formData.set("body", body);
-        formData.set("titleEn", titleEn);
-        formData.set("bodyEn", bodyEn);
-
-        const res = await createAndSendPkaAnnouncementAction({}, formData);
-        if (res.error) {
-          toast.error(t(res.code === "INVALID_TRANSLATION" ? "pkaAnnouncementUI.invalidTranslation" : "pkaAnnouncementUI.sendFailure"));
-        } else {
-          toast.success(t("pkaAnnouncementUI.sentTo", { count: res.result?.recipientCount ?? 0 }), {
-            description: t("pkaAnnouncementUI.sendResult", { push: res.result?.notificationsSucceeded ?? 0, email: res.result?.emailsSucceeded ?? 0 }),
-          });
-          handleCancelEdit();
-          router.refresh();
-        }
+        toast.success(t("pkaAnnouncementUI.updateSuccess"));
+        handleCancelEdit();
+        router.refresh();
       }
-    });
+    } else {
+      const formData = new FormData();
+      formData.set("title", title);
+      formData.set("body", body);
+      formData.set("titleEn", titleEn);
+      formData.set("bodyEn", bodyEn);
+
+      const res = await createAnnouncementMutation.mutateAsync({ formData });
+      if (res.error) {
+        toast.error(t(res.code === "INVALID_TRANSLATION" ? "pkaAnnouncementUI.invalidTranslation" : "pkaAnnouncementUI.sendFailure"));
+      } else {
+        toast.success(t("pkaAnnouncementUI.sentTo", { count: res.result?.recipientCount ?? 0 }), {
+          description: t("pkaAnnouncementUI.sendResult", { push: res.result?.notificationsSucceeded ?? 0, email: res.result?.emailsSucceeded ?? 0 }),
+        });
+        handleCancelEdit();
+        router.refresh();
+      }
+    }
   };
 
   return (

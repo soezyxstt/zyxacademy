@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useTranslations } from "@/lib/i18n/client";
 import { toast } from "@/components/ui/toast";
@@ -10,6 +11,7 @@ import { isLocalAccountTransitionPending } from "@/lib/auth/account-transition-s
 import { saveLocaleSelection } from "@/lib/i18n/actions";
 import type { Locale } from "@/lib/i18n/locale";
 import { isNativeBrowserSignInSupported, NativeGoogleSignInError, startNativeGoogleSignIn } from "@/lib/native/auth";
+import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 import { GoogleMark } from "./google-mark";
 
@@ -54,6 +56,24 @@ export function GoogleSignInButton({
   const accounts = useTranslations("common.accounts");
   const [loading, setLoading] = useState(false);
   const [browserRecovery, setBrowserRecovery] = useState<"error" | "cancelled" | null>(null);
+  const { mutateAsync: saveLocaleAsync } = useMutation({
+    mutationKey: queryKeys.public.locale(),
+    mutationFn: (value: Locale) => saveLocaleSelection(value),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: nativeGoogleAsync } = useMutation({
+    mutationKey: queryKeys.auth.mutation("native-google-sign-in"),
+    mutationFn: (vars: { callbackURL: string; options: Parameters<typeof startNativeGoogleSignIn>[1] }) => startNativeGoogleSignIn(vars.callbackURL, vars.options),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: signInSocialAsync } = useMutation({
+    mutationKey: queryKeys.auth.mutation("sign-in-social"),
+    mutationFn: (vars: Parameters<typeof signIn.social>[0]) => signIn.social(vars),
+    retry: false,
+    networkMode: "always",
+  });
 
   const handleClick = useCallback(async (preferBrowser = false) => {
     onBeforeOAuth?.();
@@ -61,12 +81,15 @@ export function GoogleSignInButton({
     setBrowserRecovery(null);
     let keepLoadingForBrowser = false;
     try {
-      if (locale) await saveLocaleSelection(locale);
+      if (locale) await saveLocaleAsync(locale);
       if (isNativeBrowserSignInSupported()) {
-        const opened = await startNativeGoogleSignIn(callbackURL, {
-          onBrowserClosed: () => setLoading(false),
-          onPickerCancelled: () => setBrowserRecovery("cancelled"),
-          preferBrowser,
+        const opened = await nativeGoogleAsync({
+          callbackURL,
+          options: {
+            onBrowserClosed: () => setLoading(false),
+            onPickerCancelled: () => setBrowserRecovery("cancelled"),
+            preferBrowser,
+          },
         });
         if (opened) {
           keepLoadingForBrowser = true;
@@ -74,7 +97,7 @@ export function GoogleSignInButton({
         }
       }
       // better-auth redirects the browser on success; failures surface here.
-      const result = await signIn.social({
+      const result = await signInSocialAsync({
         provider: "google",
         callbackURL,
       });
@@ -91,7 +114,7 @@ export function GoogleSignInButton({
         setLoading(false);
       }
     }
-  }, [callbackURL, locale, onBeforeOAuth, t]);
+  }, [callbackURL, locale, nativeGoogleAsync, onBeforeOAuth, saveLocaleAsync, signInSocialAsync, t]);
 
   return (
     <div className={cn(containerClassName)}>

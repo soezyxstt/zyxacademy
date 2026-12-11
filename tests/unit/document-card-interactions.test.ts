@@ -11,7 +11,15 @@ test("document open and download controls are siblings and keep separate actions
   const jsx = (type: unknown, props: any) => ({ type, props });
   const module = { exports: {} as any };
   const code = transformSync(section + "\nexport { DocumentItemWrapper };", { loader: "tsx", jsx: "automatic", format: "cjs" }).code;
-  runInNewContext(code, { module, exports: module.exports, require: () => ({ jsx, jsxs: jsx }), Link: "link", cn: (...values: string[]) => values.join(" "), getViewablePdfUrl: (url: string) => url, isMobileOrTablet: () => false });
+  runInNewContext(code, {
+    module,
+    exports: module.exports,
+    require: () => ({ jsx, jsxs: jsx }),
+    Link: "link",
+    cn: (...values: string[]) => values.join(" "),
+    getViewablePdfUrl: (url: string) => url,
+    isMobileOrTablet: () => false,
+  });
   let opened = 0;
   const download = jsx("a", { href: "/file.pdf", download: true });
   for (const isPageNav of [true, false]) {

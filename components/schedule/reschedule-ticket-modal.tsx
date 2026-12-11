@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import {
   Dialog,
   DialogContent,
@@ -68,6 +70,32 @@ export function RescheduleTicketModal({
   const [submittingAction, setSubmittingAction] = useState<
     "submit" | "message" | "approved" | "rejected" | null
   >(null);
+  const submitTicketMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("submit-reschedule-ticket", currentUserId),
+    mutationFn: (payload: {
+      bookingId: string;
+      ticketType: "reschedule" | "cancellation";
+      reason: string;
+      proposedSlotId?: string;
+      proposedDate?: string;
+    }) =>
+      submitRescheduleTicket(
+        payload.bookingId,
+        payload.ticketType,
+        payload.reason,
+        payload.proposedSlotId,
+        payload.proposedDate,
+      ),
+    retry: false,
+    networkMode: "always",
+  });
+  const sendMessageMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("send-ticket-message", currentUserId),
+    mutationFn: (payload: { ticketId: string; message: string }) =>
+      sendTicketMessage(payload.ticketId, payload.message),
+    retry: false,
+    networkMode: "always",
+  });
 
   const activeTicket = booking?.rescheduleTickets?.[0] || null;
   const isTutor = role === "teacher";
@@ -89,13 +117,13 @@ export function RescheduleTicketModal({
     setSubmittingAction("submit");
     setLoading(true);
     try {
-      const res = await submitRescheduleTicket(
-        booking.id,
+      const res = await submitTicketMutation.mutateAsync({
+        bookingId: booking.id,
         ticketType,
         reason,
-        proposedSlotId || undefined,
-        proposedDate || undefined
-      );
+        proposedSlotId: proposedSlotId || undefined,
+        proposedDate: proposedDate || undefined,
+      });
 
       if (res.success) {
         toast.success(t("ticket.submitted"));
@@ -119,7 +147,7 @@ export function RescheduleTicketModal({
     setSubmittingAction("message");
     setLoading(true);
     try {
-      const res = await sendTicketMessage(activeTicket.id, newMessage);
+      const res = await sendMessageMutation.mutateAsync({ ticketId: activeTicket.id, message: newMessage });
       if (res.success) {
         setNewMessage("");
         onSuccess();

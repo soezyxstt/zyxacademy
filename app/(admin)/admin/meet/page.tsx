@@ -8,7 +8,9 @@ import { ParticipantPickerSkeleton } from "@/components/admin/content-loading-sk
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import Link from "next/link";
 import {
   Video,
@@ -44,40 +46,119 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+import { useQueryAccountId } from "@/hooks/use-query-account";
+import { ApiError, ApiResponseError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 
-interface MeetSpaceInfo {
-  name: string;
-  meetingUri: string;
-  meetingCode: string;
-  title?: string;
-  slug?: string;
-  hostEmail?: string;
-  coHostEmails?: string[];
-  invitedEmails?: string[];
+const meetSpaceInfoSchema = z.object({
+  name: z.string(),
+  meetingUri: z.string(),
+  meetingCode: z.string(),
+  title: z.string().nullable().optional(),
+  slug: z.string().nullable().optional(),
+  hostEmail: z.string().nullable().optional(),
+  coHostEmails: z.array(z.string()).nullable().optional(),
+  invitedEmails: z.array(z.string()).nullable().optional(),
+});
+
+const meetUserSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  roles: z.array(z.string()),
+  courseIds: z.array(z.string()),
+});
+
+const meetCourseSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  slug: z.string(),
+});
+
+const meetUsersResponseSchema = z.object({
+  success: z.literal(true),
+  users: z.array(meetUserSchema),
+  courses: z.array(meetCourseSchema),
+});
+
+const conferenceRecordItemSchema = z.object({
+  name: z.string(),
+  startTime: z.string(),
+  endTime: z.string().nullable().optional(),
+  expireTime: z.string().nullable().optional(),
+  space: z.string().nullable().optional(),
+  title: z.string().nullable().optional(),
+  participantCount: z.number().nullable().optional(),
+  peakConcurrentParticipants: z.number().nullable().optional(),
+});
+
+const meetRecordsResponseSchema = z.object({
+  success: z.literal(true),
+  conferenceRecords: z.array(conferenceRecordItemSchema),
+  nextPageToken: z.string().nullable().optional(),
+});
+
+const createMeetResponseSchema = z.object({
+  success: z.literal(true),
+  space: meetSpaceInfoSchema,
+  warnings: z.array(z.string()).optional(),
+});
+
+const endMeetResponseSchema = z.object({
+  success: z.literal(true),
+  alreadyEnded: z.boolean().optional(),
+});
+
+const deleteMeetRecordResponseSchema = z.object({
+  success: z.literal(true),
+});
+
+type MeetSpaceInfo = z.infer<typeof meetSpaceInfoSchema>;
+type MeetRecordsResponse = z.infer<typeof meetRecordsResponseSchema>;
+
+class MeetApiError extends ApiError {
+  constructor(status: number, message: string, public readonly code?: string) {
+    super(status, message);
+    this.name = "MeetApiError";
+  }
 }
 
-interface MeetUser {
-  id: string;
-  name: string;
-  email: string;
-  roles: string[];
-  courseIds: string[];
-}
-
-interface MeetCourse {
-  id: string;
-  title: string;
-  slug: string;
-}
-
-interface ConferenceRecordItem {
-  name: string;
-  startTime: string;
-  endTime?: string;
-  space: string;
-  title?: string;
-  participantCount?: number;
-  peakConcurrentParticipants?: number;
+async function requestMeetMutationJson<T>(
+  path: string,
+  schema: { parse(input: unknown): T },
+  init: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
+  const response = await fetch(path, {
+    cache: "no-store",
+    credentials: "same-origin",
+    ...init,
+    headers,
+  });
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const message =
+      body && typeof body === "object" && "error" in body && typeof body.error === "string"
+        ? body.error
+        : `Request failed (${response.status})`;
+    const code =
+      body && typeof body === "object" && "code" in body && typeof body.code === "string"
+        ? body.code
+        : undefined;
+    throw new MeetApiError(response.status, message, code);
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (cause) {
+    throw new ApiResponseError("The server returned invalid JSON", { cause });
+  }
+  try {
+    return schema.parse(body);
+  } catch (cause) {
+    throw new ApiResponseError("The server returned an invalid response", { cause });
+  }
 }
 
 function slugifyTitle(input: string): string {
@@ -94,8 +175,11 @@ export default function AdminMeetPage() {
   const t = useTranslations("adminOps");
   const googleError = useTranslations("admin.googleSetup");
   const { locale } = useAppLocale();
-  const [creating, setCreating] = useState(false);
-  const [ending, setEnding] = useState(false);
+  const accountId = useQueryAccountId();
+  const queryClient = useQueryClient();
+  const meetRecordsQueryKey = queryKeys.admin.meetRecords(accountId);
+  const meetUsersQueryKey = queryKeys.admin.meetUsers(accountId);
+
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -107,9 +191,6 @@ export default function AdminMeetPage() {
   const [origin, setOrigin] = useState("");
 
   // Invitation picker
-  const [meetUsers, setMeetUsers] = useState<MeetUser[]>([]);
-  const [meetCourses, setMeetCourses] = useState<MeetCourse[]>([]);
-  const [usersLoading, setUsersLoading] = useState(true);
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -118,12 +199,98 @@ export default function AdminMeetPage() {
   const [showAllCoHosts, setShowAllCoHosts] = useState(false);
 
   // Conference Records
-  const [records, setRecords] = useState<ConferenceRecordItem[]>([]);
-  const [loadingRecords, setLoadingRecords] = useState(true);
-  const [recordsError, setRecordsError] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ name: string; title: string } | null>(null);
   const deleteTrigger = useRef<HTMLButtonElement>(null);
+
+  const meetRecordsQuery = useQuery({
+    queryKey: meetRecordsQueryKey,
+    queryFn: ({ signal }) =>
+      requestJson("/api/admin/meet/records", meetRecordsResponseSchema, { signal }),
+    retry: false,
+  });
+
+  const meetUsersQuery = useQuery({
+    queryKey: meetUsersQueryKey,
+    queryFn: ({ signal }) =>
+      requestJson("/api/admin/meet/users", meetUsersResponseSchema, { signal }),
+  });
+
+  const records = useMemo(
+    () => meetRecordsQuery.data?.conferenceRecords ?? [],
+    [meetRecordsQuery.data],
+  );
+  const loadingRecords =
+    meetRecordsQuery.isPending || (meetRecordsQuery.isError && meetRecordsQuery.isFetching);
+  const refreshingRecords = meetRecordsQuery.isFetching;
+  const recordsError = meetRecordsQuery.isError
+    ? meetRecordsQuery.error instanceof ApiError
+      ? meetRecordsQuery.error.status === 401 || meetRecordsQuery.error.status === 403
+        ? googleError("adminAccess")
+        : googleError(googleErrorKey(meetRecordsQuery.error.message))
+      : meetRecordsQuery.error instanceof ApiResponseError
+        ? googleError("failed")
+        : t("meetMainUI.networkError")
+    : null;
+
+  const meetUsers = useMemo(() => meetUsersQuery.data?.users ?? [], [meetUsersQuery.data]);
+  const meetCourses = useMemo(() => meetUsersQuery.data?.courses ?? [], [meetUsersQuery.data]);
+  const usersLoading = meetUsersQuery.isPending;
+
+  const createMeetMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("meet", "create", accountId),
+    mutationFn: async (variables: { title: string; slug: string; accessType: "OPEN" | "TRUSTED" | "RESTRICTED"; invitedEmails: string[] }) =>
+      requestMeetMutationJson("/api/admin/meet/create", createMeetResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: variables.title.trim() || undefined,
+          slug: variables.slug.trim() || undefined,
+          accessType: variables.accessType,
+          invitedEmails: variables.invitedEmails,
+        }),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const endMeetMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("meet", "end", accountId),
+    mutationFn: async (variables: { spaceName: string }) =>
+      requestMeetMutationJson("/api/admin/meet/end", endMeetResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spaceName: variables.spaceName }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: meetRecordsQueryKey });
+    },
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteMeetRecordMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("meet", "delete-record", accountId),
+    mutationFn: async (variables: { recordId: string; recordName: string }) =>
+      requestMeetMutationJson(
+        `/api/admin/meet/records/${variables.recordId}/delete`,
+        deleteMeetRecordResponseSchema,
+        { method: "DELETE" },
+      ),
+    onSuccess: (_data, variables) => {
+      queryClient.setQueryData<MeetRecordsResponse>(meetRecordsQueryKey, (prev) =>
+        prev
+          ? {
+              ...prev,
+              conferenceRecords: prev.conferenceRecords.filter((r) => r.name !== variables.recordName),
+            }
+          : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: meetRecordsQueryKey });
+    },
+    retry: false,
+    networkMode: "always",
+  });
+  const creating = createMeetMutation.isPending;
+  const ending = endMeetMutation.isPending;
+  const deletingId = deleteMeetRecordMutation.isPending ? (deleteMeetRecordMutation.variables?.recordId ?? null) : null;
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -134,127 +301,85 @@ export default function AdminMeetPage() {
     setSlug(slugifyTitle(title));
   }, [title, slugEdited]);
 
-  const fetchRecords = useCallback(async () => {
-    setLoadingRecords(true);
-    setRecordsError(null);
+  const refreshRecords = () => {
     setNoticeMsg(null);
-    try {
-      const res = await fetch("/api/admin/meet/records");
-      const data = await res.json().catch(() => ({}));
-      if (data.success && Array.isArray(data.conferenceRecords)) {
-        setRecords(data.conferenceRecords);
-        setRecordsError(null);
-      } else {
-        setRecords([]);
-        setRecordsError(
-          res.status === 401 || res.status === 403
-            ? googleError("adminAccess")
-            : googleError(googleErrorKey(data.code))
-        );
-      }
-    } catch {
-      setRecords([]);
-      setRecordsError(t("meetMainUI.networkError"));
-    } finally {
-      setLoadingRecords(false);
-    }
-  }, [googleError, t]);
-
-  useEffect(() => {
-    fetchRecords();
-  }, [fetchRecords]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setUsersLoading(true);
-    fetch("/api/admin/meet/users")
-      .then((res) => res.json().catch(() => ({})))
-      .then((data) => {
-        if (cancelled) return;
-        if (data.success) {
-          setMeetUsers(data.users || []);
-          setMeetCourses(data.courses || []);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setUsersLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void meetRecordsQuery.refetch();
+  };
 
   const handleCreateSpace = async () => {
-    setCreating(true);
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
-      const res = await fetch("/api/admin/meet/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: title.trim() || undefined,
-          slug: slug.trim() || undefined,
-          accessType,
-          invitedEmails: selectedEmails,
-        }),
+      const data = await createMeetMutation.mutateAsync({
+        title,
+        slug,
+        accessType,
+        invitedEmails: selectedEmails,
       });
-      const data = await res.json().catch(() => ({}));
-      if (data.success && data.space) {
-        setActiveSpace({
-          ...data.space,
-          title: data.space.title || title.trim() || t("meetMainUI.defaultTitle"),
-        });
-        setTitle("");
-        setSlug("");
-        setSlugEdited(false);
-        setSelectedEmails([]);
-        setShowAllCoHosts(false);
-        if (Array.isArray(data.warnings) && data.warnings.length > 0) {
-          toast.warning(t("meetMainUI.permissionWarning", { count: data.warnings.length }));
-        }
-      } else {
-        setErrorMsg(res.status === 401 || res.status === 403 ? googleError("adminAccess") : googleError(googleErrorKey(data.code)));
+      setActiveSpace({
+        ...data.space,
+        title: data.space.title || title.trim() || t("meetMainUI.defaultTitle"),
+      });
+      setTitle("");
+      setSlug("");
+      setSlugEdited(false);
+      setSelectedEmails([]);
+      setShowAllCoHosts(false);
+      if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+        toast.warning(t("meetMainUI.permissionWarning", { count: data.warnings.length }));
       }
-    } catch {
-      setErrorMsg(t("meetMainUI.networkError"));
-    } finally {
-      setCreating(false);
+    } catch (error) {
+      if (error instanceof MeetApiError) {
+        setErrorMsg(
+          error.status === 401 || error.status === 403
+            ? googleError("adminAccess")
+            : googleError(googleErrorKey(error.code)),
+        );
+      } else if (error instanceof ApiError) {
+        setErrorMsg(
+          error.status === 401 || error.status === 403
+            ? googleError("adminAccess")
+            : googleError("failed"),
+        );
+      } else if (error instanceof ApiResponseError) {
+        setErrorMsg(googleError("failed"));
+      } else {
+        setErrorMsg(t("meetMainUI.networkError"));
+      }
     }
   };
 
   const handleEndConference = async () => {
     if (!activeSpace) return;
-    setEnding(true);
+    const spaceName = activeSpace.name;
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
-      const res = await fetch("/api/admin/meet/end", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spaceName: activeSpace.name }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data.success) {
-        setActiveSpace(null);
-        await fetchRecords();
-        if (data.alreadyEnded) {
-          setNoticeMsg(t("meetMainUI.alreadyEnded"));
-        }
-      } else {
-        setErrorMsg(
-          res.status === 401 || res.status === 403
-            ? googleError("adminAccess")
-            : data.code
-              ? googleError(googleErrorKey(data.code))
-              : t("meetMainUI.endError")
-        );
+      const data = await endMeetMutation.mutateAsync({ spaceName });
+      setActiveSpace(null);
+      if (data.alreadyEnded) {
+        setNoticeMsg(t("meetMainUI.alreadyEnded"));
       }
-    } catch {
-      setErrorMsg(t("meetMainUI.networkError"));
-    } finally {
-      setEnding(false);
+    } catch (error) {
+      if (error instanceof MeetApiError) {
+        setErrorMsg(
+          error.status === 401 || error.status === 403
+            ? googleError("adminAccess")
+            : error.code
+              ? googleError(googleErrorKey(error.code))
+              : t("meetMainUI.endError"),
+        );
+      } else if (error instanceof ApiError) {
+        setErrorMsg(
+          error.status === 401 || error.status === 403
+            ? googleError("adminAccess")
+            : t("meetMainUI.endError"),
+        );
+      } else if (error instanceof ApiResponseError) {
+        setErrorMsg(t("meetMainUI.endError"));
+      } else {
+        setErrorMsg(t("meetMainUI.networkError"));
+      }
     }
   };
 
@@ -262,28 +387,29 @@ export default function AdminMeetPage() {
     const recordId = recordName.replace(/^conferenceRecords\//, "");
     setDeleteTarget(null);
     setNoticeMsg(null);
-    setDeletingId(recordId);
     try {
-      const res = await fetch(`/api/admin/meet/records/${recordId}/delete`, {
-        method: "DELETE",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data.success) {
-        setRecords((prev) => prev.filter((r) => r.name !== recordName));
-        toast.success(t("meetMainUI.deleteSuccess"));
-      } else {
+      await deleteMeetRecordMutation.mutateAsync({ recordId, recordName });
+      toast.success(t("meetMainUI.deleteSuccess"));
+    } catch (error) {
+      if (error instanceof MeetApiError) {
         toast.error(
-          res.status === 401 || res.status === 403
+          error.status === 401 || error.status === 403
             ? googleError("adminAccess")
-            : data.code
-              ? googleError(googleErrorKey(data.code))
-              : t("meetMainUI.deleteError")
+            : error.code
+              ? googleError(googleErrorKey(error.code))
+              : t("meetMainUI.deleteError"),
         );
+      } else if (error instanceof ApiError) {
+        toast.error(
+          error.status === 401 || error.status === 403
+            ? googleError("adminAccess")
+            : t("meetMainUI.deleteError"),
+        );
+      } else if (error instanceof ApiResponseError) {
+        toast.error(t("meetMainUI.deleteError"));
+      } else {
+        toast.error(t("meetMainUI.networkError"));
       }
-    } catch {
-      toast.error(t("meetMainUI.networkError"));
-    } finally {
-      setDeletingId(null);
     }
   };
 
@@ -328,7 +454,7 @@ export default function AdminMeetPage() {
     ? `${activeSpace.meetingUri}${activeSpace.meetingUri.includes("?") ? "&" : "?"}authuser=${encodeURIComponent(activeSpace.hostEmail)}`
     : activeSpace?.meetingUri;
 
-  const formatTimeOnly = (isoStr?: string) => {
+  const formatTimeOnly = (isoStr?: string | null) => {
     if (!isoStr) return "-";
     return new Date(isoStr).toLocaleTimeString(locale === "id" ? "id-ID" : "en-US", {
       hour: "2-digit",
@@ -336,7 +462,7 @@ export default function AdminMeetPage() {
     });
   };
 
-  const calculateDuration = (startStr: string, endStr?: string) => {
+  const calculateDuration = (startStr: string, endStr?: string | null) => {
     if (!endStr) return t("meetMainUI.inProgress");
     const start = new Date(startStr).getTime();
     const end = new Date(endStr).getTime();
@@ -781,9 +907,9 @@ export default function AdminMeetPage() {
           <AdminIconAction label={t("meetMainUI.refresh")}
             type="button"
             variant="outline"
-            onClick={fetchRecords}
-            disabled={loadingRecords}>
-            <RefreshCw className={`size-4 ${loadingRecords ? "animate-spin" : ""}`} />
+            onClick={refreshRecords}
+            disabled={refreshingRecords}>
+            <RefreshCw className={`size-4 ${refreshingRecords ? "animate-spin" : ""}`} />
           </AdminIconAction>
         </div>
 
@@ -822,7 +948,7 @@ export default function AdminMeetPage() {
             </div>
           </AdminLoadingStatus>
         ) : recordsError ? (
-          <AdminErrorState message={recordsError} onRetry={() => void fetchRecords()} />
+          <AdminErrorState message={recordsError} onRetry={refreshRecords} />
         ) : records.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <Clock className="size-10 text-muted-foreground/60" />

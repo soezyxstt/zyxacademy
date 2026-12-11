@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import {
   BookOpen,
@@ -101,6 +103,18 @@ export function CollaborativeBookingModal({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [showOptionalMaterials, setShowOptionalMaterials] = useState(false);
   const [loading, setLoading] = useState(false);
+  const bookMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("book-tutorial-slot"),
+    mutationFn: bookTutorialSlot,
+    retry: false,
+    networkMode: "always",
+  });
+  const addResourceMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("add-session-resource"),
+    mutationFn: addSessionResourceAction,
+    retry: false,
+    networkMode: "always",
+  });
 
   const selectedSlotId = selectedSlot?.id ?? null;
   const latestGroupsRef = useRef(groups);
@@ -162,7 +176,7 @@ export function CollaborativeBookingModal({
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload?.url) throw new Error(t("booking.errors.upload"));
 
-    const resource = await addSessionResourceAction({
+    const resource = await addResourceMutation.mutateAsync({
       bookingId,
       phase: "pre",
       kind: "file",
@@ -240,7 +254,7 @@ export function CollaborativeBookingModal({
         return;
       }
 
-      const result = await bookTutorialSlot({
+      const result = await bookMutation.mutateAsync({
         slotId: selectedSlot.id,
         courseId: selectedCourseId,
         groupId: selectedGroupId,
@@ -261,7 +275,7 @@ export function CollaborativeBookingModal({
 
       for (const link of parsedLinks) {
         try {
-          const resource = await addSessionResourceAction({
+          const resource = await addResourceMutation.mutateAsync({
             bookingId: result.bookingId,
             phase: "pre",
             kind: "link",

@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -91,8 +93,58 @@ export function MaterialsTab({
   const router = useRouter();
   const t = useTranslations("adminAcademic.documents");
   const [materials] = useState<UploadedMaterial[]>(initialMaterials);
-  const [loading, setLoading] = useState(false);
-  const [deleteLoadingId, setDeleteLoadingId] = useState<string | null>(null);
+  // Covers the uploadAdminPdfFile phase that runs before saveCourseMaterial.
+  const [uploading, setUploading] = useState(false);
+
+  const saveCourseMaterialMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("materials", "saveCourseMaterial"),
+    mutationFn: (input: {
+      courseId: string;
+      title: string;
+      type: MaterialLevel1Category;
+      chapterIds: string[];
+      fileKey: string;
+      subcategory: CourseMaterialSubcategory;
+      year: number | null;
+    }) =>
+      saveCourseMaterial(
+        input.courseId,
+        input.title,
+        input.type,
+        input.chapterIds,
+        input.fileKey,
+        input.subcategory,
+        input.year,
+      ),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(() => new Set());
+
+  const deleteCourseMaterialMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("materials", "deleteCourseMaterial"),
+    mutationFn: (id: string) => deleteCourseMaterial(id),
+    onMutate: (id) => {
+      setPendingDeleteIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+    },
+    onSettled: (_data, _error, id) => {
+      setPendingDeleteIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    },
+    retry: false,
+    networkMode: "always",
+  });
+
+  const loading = uploading || saveCourseMaterialMutation.isPending;
   const [deleteTarget, setDeleteTarget] = useState<UploadedMaterial | null>(null);
   const deleteTrigger = useRef<HTMLButtonElement>(null);
   const [batchOpen, setBatchOpen] = useState(false);
@@ -267,22 +319,22 @@ export function MaterialsTab({
       return;
     }
 
-    setLoading(true);
+    setUploading(true);
     try {
       const uploadData = await uploadAdminPdfFile(selectedFile, {
         courseId,
         filename: customFilename.trim() || undefined,
       });
 
-      const res = await saveCourseMaterial(
+      const res = await saveCourseMaterialMutation.mutateAsync({
         courseId,
-        title.trim(),
+        title: title.trim(),
         type,
-        Array.from(selectedChapters),
-        uploadData.key,
+        chapterIds: Array.from(selectedChapters),
+        fileKey: uploadData.key,
         subcategory,
-        parsedYear
-      );
+        year: parsedYear,
+      });
 
       if (res.success) {
         toast.success(t("upload.saved"));
@@ -302,15 +354,14 @@ export function MaterialsTab({
       console.error(err);
       toast.error(t("upload.uploadError"));
     } finally {
-      setLoading(false);
+      setUploading(false);
     }
   };
 
   const handleDelete = async (id: string) => {
     setDeleteTarget(null);
-    setDeleteLoadingId(id);
     try {
-      const res = await deleteCourseMaterial(id);
+      const res = await deleteCourseMaterialMutation.mutateAsync(id);
       if (res.success) {
         toast.success(t("success.delete"));
         router.refresh();
@@ -320,8 +371,6 @@ export function MaterialsTab({
     } catch (err) {
       console.error(err);
       toast.error(t("errors.delete"));
-    } finally {
-      setDeleteLoadingId(null);
     }
   };
 
@@ -654,11 +703,11 @@ export function MaterialsTab({
                             deleteTrigger.current = event.currentTarget;
                             setDeleteTarget(m);
                           }}
-                          disabled={deleteLoadingId === m.id}
+                          disabled={pendingDeleteIds.has(m.id)}
                           aria-label={t("deleteTitle")}
                           title={t("deleteTitle")}
                         >
-                          {deleteLoadingId === m.id ? (
+                          {pendingDeleteIds.has(m.id) ? (
                             <Loader2 className="size-3.5 animate-spin" />
                           ) : (
                             <Trash2 className="size-3.5" />
@@ -748,10 +797,10 @@ export function MaterialsTab({
                               variant="ghost"
                               className="size-7 rounded-md text-destructive hover:text-destructive hover:bg-destructive/10"
                               onClick={() => handleDelete(m.id)}
-                              disabled={deleteLoadingId === m.id}
+                              disabled={pendingDeleteIds.has(m.id)}
                               title={t("deleteTitle")}
                             >
-                              {deleteLoadingId === m.id ? (
+                              {pendingDeleteIds.has(m.id) ? (
                                 <Loader2 className="size-3 animate-spin" />
                               ) : (
                                 <Trash2 className="size-3" />

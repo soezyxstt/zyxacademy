@@ -4,8 +4,9 @@ import { AssessmentQuestionEnglishFields, assessmentEnglishForEdit } from "@/com
 import { publicQuizOptionTexts } from "@/lib/asesmen/question-options";
 import type { QuestionEnglish } from "@/lib/asesmen/english";
 import { AdminEmptyState } from "@/components/admin/state-panels";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 import { truncateMiddle } from "@/lib/text-truncate";
@@ -39,6 +40,7 @@ import {
   deleteQuestionBankAction,
   getQuizTemplatePreviewAction,
 } from "@/app/actions/tutor-management";
+import { queryKeys } from "@/lib/query/keys";
 
 interface QuizTemplate {
   id: string;
@@ -100,7 +102,37 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
   const { locale } = useAppLocale();
   const pagination = useTranslations("tutor.pagination");
   const dateLocale = locale === "id" ? "id-ID" : "en-US";
-  const [isPending, startTransition] = useTransition();
+  const deleteQuizTemplateMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.quizTemplates(courseId), "delete"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: (templateId: string) => deleteQuizTemplateAction(courseId, templateId),
+  });
+  const toggleQuizTemplateStatusMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.quizTemplates(courseId), "toggle-status"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({ templateId, status }: { templateId: string; status: "draft" | "published" }) =>
+      toggleQuizTemplateStatusAction(courseId, templateId, status),
+  });
+  const saveQuestionBankMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.questionBank(courseId), "save"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({ questionId, data }: { questionId: string | null; data: Parameters<typeof saveQuestionBankAction>[2] }) =>
+      saveQuestionBankAction(courseId, questionId, data),
+  });
+  const deleteQuestionBankMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.questionBank(courseId), "delete"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: (questionId: string) => deleteQuestionBankAction(courseId, questionId),
+  });
+  const isPending =
+    deleteQuizTemplateMutation.isPending ||
+    toggleQuizTemplateStatusMutation.isPending ||
+    saveQuestionBankMutation.isPending ||
+    deleteQuestionBankMutation.isPending;
   const [questionPage, setQuestionPage] = useState(0);
   const questionPageCount = Math.max(1, Math.ceil(initialQuestionBank.length / QUESTION_PAGE_SIZE));
   const currentQuestionPage = Math.min(questionPage, questionPageCount - 1);
@@ -153,39 +185,35 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
 
   async function handleDeleteTpl() {
     if (!deleteTplId) return;
-    startTransition(async () => {
-      try {
-        const res = await deleteQuizTemplateAction(courseId, deleteTplId);
-        if (res.success) {
-          toast.success(tr("quizDeleted"));
-          setDeleteTplId(null);
-          router.refresh();
-        } else {
-          toast.error(tr("failedDeleteQuiz"));
-        }
-      } catch {
-        const message = tr("failedDeleteQuiz");
-        toast.error(message);
+    try {
+      const res = await deleteQuizTemplateMutation.mutateAsync(deleteTplId);
+      if (res.success) {
+        toast.success(tr("quizDeleted"));
+        setDeleteTplId(null);
+        router.refresh();
+      } else {
+        toast.error(tr("failedDeleteQuiz"));
       }
-    });
+    } catch {
+      const message = tr("failedDeleteQuiz");
+      toast.error(message);
+    }
   }
 
   async function handleTogglePublishStatus(templateId: string, currentStatus: "draft" | "published") {
     const newStatus = currentStatus === "published" ? "draft" : "published";
-    startTransition(async () => {
-      try {
-        const res = await toggleQuizTemplateStatusAction(courseId, templateId, newStatus);
-        if (res.success) {
-          toast.success(tr("quizStatusChanged", { status: newStatus === "published" ? tr("published") : tr("draft") }));
-          router.refresh();
-        } else {
-          toast.error(tr("failedToggleStatus"));
-        }
-      } catch {
-        const message = tr("failedToggleStatus");
-        toast.error(message);
+    try {
+      const res = await toggleQuizTemplateStatusMutation.mutateAsync({ templateId, status: newStatus });
+      if (res.success) {
+        toast.success(tr("quizStatusChanged", { status: newStatus === "published" ? tr("published") : tr("draft") }));
+        router.refresh();
+      } else {
+        toast.error(tr("failedToggleStatus"));
       }
-    });
+    } catch {
+      const message = tr("failedToggleStatus");
+      toast.error(message);
+    }
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -262,9 +290,10 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
 
     const acceptableAnswers = qAcceptableAnswers.split(",").map((t) => t.trim()).filter(Boolean);
 
-    startTransition(async () => {
-      try {
-        const res = await saveQuestionBankAction(courseId, editingQ?.id || null, {
+    try {
+      const res = await saveQuestionBankMutation.mutateAsync({
+        questionId: editingQ?.id || null,
+        data: {
           prompt: qPrompt,
           options: qType === "short_answer" || qType === "essay" ? [] : qOptions,
           correctIndices: qType === "short_answer" || qType === "essay" ? [] : qCorrectIndices,
@@ -274,36 +303,34 @@ export function QuizzesClient({ courseId, initialTemplates, initialQuestionBank 
           explanation: qExplanation,
           english: assessmentEnglishForEdit(qEnglish, editingQ?.english, qType === "multiple_choice" || qType === "multiple_choices" ? qOptions.length : 0),
           tags: qTags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean),
-        });
-        if (res.success) {
-          toast.success(editingQ ? tr("questionUpdated") : tr("questionAdded"));
-          setIsQOpen(false);
-          router.refresh();
-        } else {
-          toast.error(tr("failedSaveQuestion"));
-        }
-      } catch {
+        },
+      });
+      if (res.success) {
+        toast.success(editingQ ? tr("questionUpdated") : tr("questionAdded"));
+        setIsQOpen(false);
+        router.refresh();
+      } else {
         toast.error(tr("failedSaveQuestion"));
       }
-    });
+    } catch {
+      toast.error(tr("failedSaveQuestion"));
+    }
   }
 
   async function handleDeleteQ() {
     if (!deleteQId) return;
-    startTransition(async () => {
-      try {
-        const res = await deleteQuestionBankAction(courseId, deleteQId);
-        if (res.success) {
-          toast.success(tr("questionDeletedToast"));
-          setDeleteQId(null);
-          router.refresh();
-        } else {
-          toast.error(tr("failedDeleteQuestion"));
-        }
-      } catch {
+    try {
+      const res = await deleteQuestionBankMutation.mutateAsync(deleteQId);
+      if (res.success) {
+        toast.success(tr("questionDeletedToast"));
+        setDeleteQId(null);
+        router.refresh();
+      } else {
         toast.error(tr("failedDeleteQuestion"));
       }
-    });
+    } catch {
+      toast.error(tr("failedDeleteQuestion"));
+    }
   }
 
   return (

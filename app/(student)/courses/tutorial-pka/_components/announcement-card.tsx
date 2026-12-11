@@ -1,7 +1,7 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "@/lib/i18n/client";
 import { X, Pin } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { toast } from "@/components/ui/toast";
 import { markPkaAnnouncementReadAction } from "../actions";
+import { queryKeys } from "@/lib/query/keys";
 
 interface AnnouncementCardProps {
   id: string;
@@ -19,19 +20,25 @@ interface AnnouncementCardProps {
 }
 
 export function AnnouncementCard({ id, title, body, createdAt, isPinned }: AnnouncementCardProps) {
-  const [isPending, startTransition] = useTransition();
   const router = useRouter();
   const t = useTranslations("studentExtras.pka");
-
-  const handleMarkAsRead = () => {
-    startTransition(async () => {
-      const res = await markPkaAnnouncementReadAction(id);
+  const markReadMutation = useMutation({
+    mutationKey: [...queryKeys.pka.announcements(), "mark-read"],
+    mutationFn: (announcementId: string) => markPkaAnnouncementReadAction(announcementId),
+    retry: false,
+    networkMode: "always",
+    onSuccess: (res) => {
       if (res.error) {
         toast.error(t("markReadFailed"));
       } else {
         router.refresh();
       }
-    });
+    },
+  });
+  const isPending = markReadMutation.isPending;
+
+  const handleMarkAsRead = () => {
+    markReadMutation.mutate(id);
   };
 
   return (

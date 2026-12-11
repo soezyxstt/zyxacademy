@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { queryKeys } from "@/lib/query/keys";
 import { BookOpenCheck, Pencil, Trash2 } from "lucide-react";
 import { deleteCourseMaterial } from "@/app/(admin)/admin/(academic)/courses/actions";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
@@ -22,16 +24,20 @@ export function AdminMaterialPreviewBar({ source, materialId, courseSlug, title 
   const t = useTranslations("adminAcademic");
   const router = useRouter();
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+
+  const deleteCourseMaterialMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("materials", "deleteCourseMaterial"),
+    mutationFn: (id: string) => deleteCourseMaterial(id),
+    retry: false,
+    networkMode: "always",
+  });
   const documentsHref = `/admin/courses/${encodeURIComponent(courseSlug)}/documents`;
   const editHref = `/admin/courses/${encodeURIComponent(courseSlug)}/documents/${encodeURIComponent(materialId)}?mode=edit`;
   const reviewHref = `/admin/courses/${encodeURIComponent(courseSlug)}/review?kind=${source === "canonical-diktat" ? "diktat" : "article"}&item=${encodeURIComponent(materialId)}`;
   const canonical = source === "canonical-article" || source === "canonical-diktat";
 
   async function handleDelete() {
-    setDeleting(true);
-    const result = await deleteCourseMaterial(materialId);
-    setDeleting(false);
+    const result = await deleteCourseMaterialMutation.mutateAsync(materialId);
     if (!result.success) {
       toast.error(t("documents.errors.delete"));
       return;
@@ -71,7 +77,7 @@ export function AdminMaterialPreviewBar({ source, materialId, courseSlug, title 
         title={t("documents.previewBar.deleteTitle")}
         description={t("documents.previewBar.deleteDescription", { title })}
         confirmLabel={t("documents.previewBar.delete")}
-        loading={deleting}
+        loading={deleteCourseMaterialMutation.isPending}
         onConfirm={() => void handleDelete()}
       />
     </>

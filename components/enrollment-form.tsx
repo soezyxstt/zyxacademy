@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/components/ui/toast";
 import { enrollWithToken } from "@/app/(student)/dashboard/actions";
 import { Button } from "@/components/ui/button";
@@ -9,13 +10,24 @@ import { KeyRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
 import { useStudentExperience } from "@/components/student-experience-provider";
+import { useSession } from "@/lib/auth-client";
+import { queryKeys } from "@/lib/query/keys";
 
 export function EnrollmentForm({ className, onSuccess }: { className?: string; onSuccess?: () => void }) {
   const t = useTranslations("schedule");
   const [token, setToken] = useState("");
-  const [loading, setLoading] = useState(false);
   const router = useRouter();
   const experience = useStudentExperience();
+  const client = useQueryClient();
+  const { data: session } = useSession();
+  const userId = session?.user.id;
+  const enrollMutation = useMutation({
+    mutationKey: [...queryKeys.student.enrollments(userId ?? ""), "enroll"],
+    mutationFn: (cleanToken: string) => enrollWithToken(cleanToken),
+    retry: false,
+    networkMode: "always",
+  });
+  const loading = enrollMutation.isPending;
 
   const handleEnroll = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,14 +37,16 @@ export function EnrollmentForm({ className, onSuccess }: { className?: string; o
       return;
     }
 
-    setLoading(true);
     try {
       const res = experience.mode === "demo"
         ? { success: false, errorCode: "invalid" }
-        : await enrollWithToken(cleanToken);
+        : await enrollMutation.mutateAsync(cleanToken);
       if (res.success) {
         toast.success(t("enrollment.success"));
         setToken("");
+        if (userId) {
+          void client.invalidateQueries({ queryKey: queryKeys.student.enrollments(userId) });
+        }
         onSuccess?.();
         router.refresh();
       } else {
@@ -41,8 +55,6 @@ export function EnrollmentForm({ className, onSuccess }: { className?: string; o
     } catch (err) {
       console.error(err);
       toast.error(t("enrollment.errors.connection"));
-    } finally {
-      setLoading(false);
     }
   };
 

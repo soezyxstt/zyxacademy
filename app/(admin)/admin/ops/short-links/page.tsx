@@ -2,8 +2,13 @@
 
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { useQueryAccountId } from "@/hooks/use-query-account";
+import { requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,73 +21,74 @@ import { Link as LinkIcon, QrCode, Copy } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { useTranslations } from "@/lib/i18n/client";
 
-type ShortLink = {
-  id: string;
-  slug: string;
-  url: string;
-  title: string | null;
-  clicks: number;
-  createdAt: string | number;
-};
+const shortLinkSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  url: z.string(),
+  title: z.string().nullable(),
+  userId: z.string().nullable().optional(),
+  clicks: z.number(),
+  createdAt: z.union([z.string(), z.number()]),
+});
+
+const shortLinksResponseSchema = z.array(shortLinkSchema);
+
+type ShortLink = z.infer<typeof shortLinkSchema>;
 
 export default function ShortLinksPage() {
   const t = useTranslations("adminOps");
-  const [links, setLinks] = useState<ShortLink[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
+  const accountId = useQueryAccountId();
+  const queryClient = useQueryClient();
+  const shortLinksQueryKey = accountId
+    ? ([...queryKeys.admin.all(accountId), "short-links"] as const)
+    : (["zyx", "session", "admin", "short-links"] as const);
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
 
-  const fetchLinks = async () => {
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const res = await fetch("/api/admin/short-links");
-      if (!res.ok) throw new Error("Failed to fetch links");
-      const data = await res.json();
-      setLinks(data);
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const shortLinksQuery = useQuery({
+    queryKey: shortLinksQueryKey,
+    queryFn: ({ signal }) => requestJson("/api/admin/short-links", shortLinksResponseSchema, { signal }),
+  });
 
-  useEffect(() => {
-    fetchLinks();
-  }, []);
+  const links = shortLinksQuery.data ?? [];
+  const loading = shortLinksQuery.isPending;
+  const loadError = shortLinksQuery.isError;
+
+  const createShortLinkMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("short-links", "create", accountId),
+    mutationFn: async (variables: { url: string; slug: string; title: string | null }) =>
+      requestJson("/api/admin/short-links", shortLinkSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: variables.url, slug: variables.slug, title: variables.title }),
+      }),
+    retry: false,
+    networkMode: "always",
+    onSuccess: (newLink) => {
+      queryClient.setQueryData<ShortLink[]>(shortLinksQueryKey, (current) =>
+        current ? [newLink, ...current] : [newLink],
+      );
+      void queryClient.invalidateQueries({ queryKey: shortLinksQueryKey });
+    },
+  });
+  const submitting = createShortLinkMutation.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/short-links", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, slug, title: title.trim() || null }),
+      await createShortLinkMutation.mutateAsync({
+        url,
+        slug,
+        title: title.trim() || null,
       });
-
-      if (res.ok) {
-        const newLink = await res.json();
-        if (loadError) {
-          await fetchLinks();
-        } else {
-          setLinks((current) => [newLink, ...current]);
-        }
-        setUrl("");
-        setTitle("");
-        setSlug("");
-        toast.success(t("shortLinksUI.created"));
-      } else {
-        toast.error(t("shortLinksUI.createFailed"));
-      }
+      setUrl("");
+      setTitle("");
+      setSlug("");
+      toast.success(t("shortLinksUI.created"));
     } catch (error) {
       console.error(error);
       toast.error(t("shortLinksUI.createFailed"));
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -150,7 +156,7 @@ export default function ShortLinksPage() {
           {loading ? (
             <div role="status" aria-label={t("shortLinksUI.loading")} className="divide-y divide-border">{[0, 1, 2, 3].map((row) => <div key={row} className="flex items-center justify-between gap-3 p-3 sm:p-3.5"><div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-3/4" /><Skeleton className="h-3 w-24" /></div><div className="flex gap-1"><Skeleton className="size-8" /><Skeleton className="size-8" /></div></div>)}</div>
           ) : loadError ? (
-            <AdminErrorState message={<span className="text-foreground">{t("shortLinksUI.loadFailed")}</span>} onRetry={() => void fetchLinks()} />
+            <AdminErrorState message={<span className="text-foreground">{t("shortLinksUI.loadFailed")}</span>} onRetry={() => void shortLinksQuery.refetch()} />
           ) : links.length === 0 ? (
             <AdminEmptyState compact title={t("shortLinksUI.empty")} />
           ) : (

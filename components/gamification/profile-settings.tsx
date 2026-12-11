@@ -1,9 +1,11 @@
 "use client";
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useMutation } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import { updateStudentSocialSettingsAction } from "@/lib/gamification/social-actions";
 import { equipProfileCosmetics } from "@/app/(student)/profile/edit/cosmetic-actions";
 import type { StudentSocialSettings } from "@/lib/gamification/social-contracts";
@@ -27,23 +29,25 @@ const profileFields = COSMETIC_FIELDS.filter(field => field.slot !== "pet_action
 export function ProfileSettings({ initial, badges, rewards, name, image, academicForm, completeness, headerAction }: { initial: StudentSocialSettings; badges: AchievementBadge[]; rewards: GamificationReward[]; name: string; image: string | null; academicForm?: ReactNode; completeness?: ReactNode; headerAction?: ReactNode }) {
  const t = useTranslations("student"); const router = useRouter();
  const [settings, setSettings] = useState(initial);
- const [pending, start] = useTransition();
+ const privacyMutation = useMutation({ mutationKey: queryKeys.social.mutation("settings"), mutationFn: updateStudentSocialSettingsAction, retry: false, networkMode: "always" });
+ const appearanceMutation = useMutation({ mutationKey: queryKeys.gamification.mutation("equip-cosmetics"), mutationFn: equipProfileCosmetics, retry: false, networkMode: "always" });
+ const pending = privacyMutation.isPending || appearanceMutation.isPending;
  const [result, setResult] = useState<{ section: "privacy" | "appearance"; error: boolean } | null>(null);
  const [equipped, setEquipped] = useState<Record<CosmeticSlot, string>>(Object.fromEntries(profileFields.map(({slot}) => [slot, rewards.find(x => x.equipped && x.slot === slot)?.id ?? "none"])) as Record<CosmeticSlot, string>);
  const earned = badges.filter(x => x.tier > 0);
  const save = (section: "privacy" | "appearance") => {
   setResult(null);
-  start(async () => {
+  void (async () => {
    try {
     if (section === "privacy") {
      const { publicId: _id, ...input } = settings;
-     await updateStudentSocialSettingsAction({ ...input, displayName: input.displayName?.trim() || null });
+     await privacyMutation.mutateAsync({ ...input, displayName: input.displayName?.trim() || null });
     } else {
-     await equipProfileCosmetics(Object.fromEntries(profileFields.map(field => [field.input, equipped[field.slot] === "none" ? null : equipped[field.slot]])));
+     await appearanceMutation.mutateAsync(Object.fromEntries(profileFields.map(field => [field.input, equipped[field.slot] === "none" ? null : equipped[field.slot]])));
     }
     setResult({ section, error: false }); router.refresh();
    } catch { setResult({ section, error: true }); }
-  });
+  })();
  };
  const feedback = (section: "privacy" | "appearance") => result?.section === section && <p role={result.error ? "alert" : "status"} className={`text-body-xs ${result.error ? "text-status-error" : "text-status-success"}`}>{t(result.error ? "profile.saveFailed" : "profileCustomization.saved")}</p>;
  const rewardOptions = (slot: CosmeticSlot) => [{ value: "none", label: t("profileCustomization.none") }, ...rewards.filter(item => item.owned && item.slot === slot).map(item => ({ value: item.id, label: cosmeticNameKeys[item.id] ? t(`gamificationUi.${cosmeticNameKeys[item.id]}`) : item.name }))];

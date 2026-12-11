@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "@/lib/i18n/client";
 import { toast } from "@/components/ui/toast";
 import { ViewportSwitch } from "@/components/navigation/viewport-switch";
 import { gradeSubmissionAction } from "@/app/actions/tutor-management";
+import { queryKeys } from "@/lib/query/keys";
 import { useTryoutGradingDraft } from "@/features/grading/model/use-grading-drafts";
 import type { SubmissionItem, TryoutGradingTab } from "@/features/grading/model/types";
 import { TryoutGradingDesktop } from "@/features/grading/ui/desktop/tryout-grading-desktop";
@@ -26,7 +28,23 @@ export function GradingClient({
 }: Props) {
   const router = useRouter();
   const tr = useTranslations("tutor.grading");
-  const [isPending, startTransition] = useTransition();
+  const gradeSubmissionMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.grading(courseId), "grade-submission"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({
+      submissionId,
+      score,
+      teacherNotes,
+      expectedRevision,
+    }: {
+      submissionId: string;
+      score: number;
+      teacherNotes: string;
+      expectedRevision?: string;
+    }) => gradeSubmissionAction(courseId, submissionId, score, teacherNotes, expectedRevision),
+  });
+  const { mutateAsync: gradeSubmission, isPending } = gradeSubmissionMutation;
 
   const [activeTab, setActiveTab] = useState<TryoutGradingTab>("pending");
   const [activeSub, setActiveSub] = useState<SubmissionItem | null>(null);
@@ -51,7 +69,7 @@ export function GradingClient({
     setActiveSub(null);
   }, []);
 
-  const handleSaveGrade = useCallback(() => {
+  const handleSaveGrade = useCallback(async () => {
     if (!activeSub) return;
     const finalScore = parseInt(scoreInput, 10);
 
@@ -60,20 +78,23 @@ export function GradingClient({
       return;
     }
 
-    startTransition(async () => {
-      try {
-        const res = await gradeSubmissionAction(courseId, activeSub.id, finalScore, notesInput, activeSub.reviewRevision);
-        if (res.success) {
-          toast.success(tr("saved"));
-          clearDraft();
-          setActiveSub(null);
-          router.refresh();
-        }
-      } catch {
-        toast.error(tr("saveFailed"));
+    try {
+      const res = await gradeSubmission({
+        submissionId: activeSub.id,
+        score: finalScore,
+        teacherNotes: notesInput,
+        expectedRevision: activeSub.reviewRevision,
+      });
+      if (res.success) {
+        toast.success(tr("saved"));
+        clearDraft();
+        setActiveSub(null);
+        router.refresh();
       }
-    });
-  }, [activeSub, clearDraft, courseId, notesInput, router, scoreInput, tr]);
+    } catch {
+      toast.error(tr("saveFailed"));
+    }
+  }, [activeSub, clearDraft, gradeSubmission, notesInput, router, scoreInput, tr]);
 
   return (
     <ViewportSwitch

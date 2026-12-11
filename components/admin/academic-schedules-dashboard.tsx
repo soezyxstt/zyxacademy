@@ -3,6 +3,7 @@
 import { GoogleCalendarControl } from "@/components/schedule/google-calendar-control";
 
 import { useEffect, useMemo, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import {
   Video,
@@ -77,6 +78,7 @@ import {
   updateTutorCourses,
 } from "@/app/(admin)/admin/(academic)/schedules/actions";
 import { daysFrom, formatIsoDate, getJakartaNow, getWeekScheduleDays } from "@/lib/date-utils";
+import { queryKeys } from "@/lib/query/keys";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useTranslations } from "@/lib/i18n/client";
 
@@ -132,7 +134,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingSchedule, setEditingSchedule] = useState<any | null>(null);
   const [pendingDeleteSchedule, setPendingDeleteSchedule] = useState<any | null>(null);
-  const [isDeletingSchedule, setIsDeletingSchedule] = useState(false);
   const [formType, setFormType] = useState<"official_exam" | "tryout" | "quiz" | "general">("official_exam");
   const [formTitle, setFormTitle] = useState("");
   const [formCourseId, setFormCourseId] = useState("");
@@ -140,7 +141,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const [formStartDate, setFormStartDate] = useState("");
   const [formEndDate, setFormEndDate] = useState("");
   const [formLocation, setFormLocation] = useState("");
-  const [formLoading, setFormLoading] = useState(false);
 
   const [selectedAuditBooking, setSelectedAuditBooking] = useState<any | null>(null);
   const [selectedTicketBooking, setSelectedTicketBooking] = useState<any | null>(null);
@@ -153,33 +153,97 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const [availabilityMode, setAvailabilityMode] = useState<"online" | "offline">("online");
   const [availabilityLocation, setAvailabilityLocation] = useState("");
   const [availabilityReason, setAvailabilityReason] = useState("");
-  const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   const [assignmentSlot, setAssignmentSlot] = useState<any | null>(null);
   const [assignmentGroupId, setAssignmentGroupId] = useState("");
   const [assignmentCourseId, setAssignmentCourseId] = useState("");
   const [assignmentReason, setAssignmentReason] = useState("");
   const [assignmentTopic, setAssignmentTopic] = useState("");
-  const [assignmentLoading, setAssignmentLoading] = useState(false);
 
   const [moveBooking, setMoveBooking] = useState<any | null>(null);
   const [moveTargetSlotId, setMoveTargetSlotId] = useState("");
   const [moveReason, setMoveReason] = useState("");
-  const [moveLoading, setMoveLoading] = useState(false);
   const [cancelBooking, setCancelBooking] = useState<any | null>(null);
   const [cancelReason, setCancelReason] = useState("");
-  const [cancelLoading, setCancelLoading] = useState(false);
-  const [batchMeetLoading, setBatchMeetLoading] = useState(false);
 
   const [editingTutor, setEditingTutor] = useState<any | null>(null);
   const [certSelectedIds, setCertSelectedIds] = useState<string[]>([]);
-  const [certSaving, setCertSaving] = useState(false);
 
   const [pendingDeleteSlot, setPendingDeleteSlot] = useState<any | null>(null);
   const [deleteSlotReason, setDeleteSlotReason] = useState("");
-  const [deleteSlotLoading, setDeleteSlotLoading] = useState(false);
 
   const pendingTickets = (data?.tickets ?? []).filter((ticket: any) => ticket.status === "pending").length;
+
+  const createAcademicScheduleMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "create-academic-schedule"),
+    mutationFn: (scheduleData: Parameters<typeof createAcademicSchedule>[0]) => createAcademicSchedule(scheduleData),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateAcademicScheduleMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "update-academic-schedule"),
+    mutationFn: (variables: { id: string; data: Parameters<typeof updateAcademicSchedule>[1] }) => updateAcademicSchedule(variables.id, variables.data),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteAcademicScheduleMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "delete-academic-schedule"),
+    mutationFn: (id: string) => deleteAcademicSchedule(id),
+    retry: false,
+    networkMode: "always",
+  });
+  const batchGenerateMeetMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "batch-generate-meet"),
+    mutationFn: () => adminBatchGenerateMeet(),
+    retry: false,
+    networkMode: "always",
+  });
+  const createTutorAvailabilityMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "create-tutor-availability"),
+    mutationFn: (input: Parameters<typeof adminCreateTutorAvailability>[0]) => adminCreateTutorAvailability(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteTutorAvailabilityMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "delete-tutor-availability"),
+    mutationFn: (input: Parameters<typeof adminDeleteTutorAvailability>[0]) => adminDeleteTutorAvailability(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const assignTutorialSessionMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "assign-tutorial-session"),
+    mutationFn: (input: Parameters<typeof adminAssignTutorialSession>[0]) => adminAssignTutorialSession(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const moveTutorialSessionMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "move-tutorial-session"),
+    mutationFn: (input: Parameters<typeof adminMoveTutorialSession>[0]) => adminMoveTutorialSession(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const cancelTutorialSessionMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "cancel-tutorial-session"),
+    mutationFn: (input: Parameters<typeof adminCancelTutorialSession>[0]) => adminCancelTutorialSession(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateTutorCoursesMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("schedules", "update-tutor-courses"),
+    mutationFn: (variables: { tutorId: string; courseIds: string[] }) => updateTutorCourses(variables.tutorId, variables.courseIds),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const isDeletingSchedule = deleteAcademicScheduleMutation.isPending;
+  const formLoading = createAcademicScheduleMutation.isPending || updateAcademicScheduleMutation.isPending;
+  const availabilityLoading = createTutorAvailabilityMutation.isPending;
+  const assignmentLoading = assignTutorialSessionMutation.isPending;
+  const moveLoading = moveTutorialSessionMutation.isPending;
+  const cancelLoading = cancelTutorialSessionMutation.isPending;
+  const batchMeetLoading = batchGenerateMeetMutation.isPending;
+  const certSaving = updateTutorCoursesMutation.isPending;
+  const deleteSlotLoading = deleteTutorAvailabilityMutation.isPending;
 
   const handleWeekChange = (offset: number) => {
     setDisplayWeekOffset(offset);
@@ -205,9 +269,8 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
 
   const handleAvailabilitySubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setAvailabilityLoading(true);
     try {
-      const result = await adminCreateTutorAvailability({
+      const result = await createTutorAvailabilityMutation.mutateAsync({
         tutorId: availabilityTutorId,
         sessionDate: availabilityDate,
         startTime: availabilityStart,
@@ -223,8 +286,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.availabilityCreateFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setAvailabilityLoading(false);
     }
   };
 
@@ -239,9 +300,8 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const handleAssignmentSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!assignmentSlot) return;
-    setAssignmentLoading(true);
     try {
-      const result = await adminAssignTutorialSession({
+      const result = await assignTutorialSessionMutation.mutateAsync({
         slotId: assignmentSlot.id,
         groupId: assignmentGroupId,
         courseId: assignmentCourseId,
@@ -255,8 +315,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.assignFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setAssignmentLoading(false);
     }
   };
 
@@ -269,9 +327,8 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const handleMoveSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!moveBooking) return;
-    setMoveLoading(true);
     try {
-      const result = await adminMoveTutorialSession({
+      const result = await moveTutorialSessionMutation.mutateAsync({
         bookingId: moveBooking.id,
         targetSlotId: moveTargetSlotId,
         reason: moveReason,
@@ -284,8 +341,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.moveFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setMoveLoading(false);
     }
   };
 
@@ -297,9 +352,8 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const handleCancelSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!cancelBooking) return;
-    setCancelLoading(true);
     try {
-      const result = await adminCancelTutorialSession({
+      const result = await cancelTutorialSessionMutation.mutateAsync({
         bookingId: cancelBooking.id,
         reason: cancelReason,
       });
@@ -311,8 +365,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.cancelFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setCancelLoading(false);
     }
   };
 
@@ -325,9 +377,8 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const handleDeleteSlotSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!pendingDeleteSlot) return;
-    setDeleteSlotLoading(true);
     try {
-      const result = await adminDeleteTutorAvailability({
+      const result = await deleteTutorAvailabilityMutation.mutateAsync({
         slotId: pendingDeleteSlot.id,
         reason: deleteSlotReason,
       });
@@ -340,8 +391,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       }
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setDeleteSlotLoading(false);
     }
   };
 
@@ -381,9 +430,8 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       toast.error(translate("academicScheduleUI.titleAndStartRequired"));
       return;
     }
-    setFormLoading(true);
     try {
-      const result = await createAcademicSchedule({
+      const result = await createAcademicScheduleMutation.mutateAsync({
         type: formType,
         title: formTitle.trim(),
         courseId: formCourseId || null,
@@ -399,8 +447,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.academicCreateFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setFormLoading(false);
     }
   };
 
@@ -418,16 +464,18 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
   const handleEditSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!editingSchedule) return;
-    setFormLoading(true);
     try {
-      const result = await updateAcademicSchedule(editingSchedule.id, {
-        type: formType,
-        title: formTitle.trim(),
-        courseId: formCourseId || null,
-        description: formDescription || null,
-        startDate: new Date(formStartDate),
-        endDate: formEndDate ? new Date(formEndDate) : null,
-        location: formLocation || null,
+      const result = await updateAcademicScheduleMutation.mutateAsync({
+        id: editingSchedule.id,
+        data: {
+          type: formType,
+          title: formTitle.trim(),
+          courseId: formCourseId || null,
+          description: formDescription || null,
+          startDate: new Date(formStartDate),
+          endDate: formEndDate ? new Date(formEndDate) : null,
+          location: formLocation || null,
+        },
       });
       if (result.success) {
         toast.success(translate("academicScheduleUI.academicUpdated"));
@@ -436,16 +484,13 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.academicUpdateFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setFormLoading(false);
     }
   };
 
   const handleDeleteConfirm = async () => {
     if (!pendingDeleteSchedule) return;
-    setIsDeletingSchedule(true);
     try {
-      const result = await deleteAcademicSchedule(pendingDeleteSchedule.id);
+      const result = await deleteAcademicScheduleMutation.mutateAsync(pendingDeleteSchedule.id);
       if (result.success) {
         toast.success(translate("academicScheduleUI.academicDeleted"));
         setPendingDeleteSchedule(null);
@@ -453,23 +498,18 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.academicDeleteFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setIsDeletingSchedule(false);
     }
   };
 
   const handleBatchMeetAutomation = async () => {
-    setBatchMeetLoading(true);
     try {
-      const result = await adminBatchGenerateMeet();
+      const result = await batchGenerateMeetMutation.mutateAsync();
       if (result.success) {
         toast.success(translate("academicScheduleUI.automationSuccess", { count: result.count ?? 0 }));
         router.refresh();
       } else toast.error(translate("academicScheduleUI.automationFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setBatchMeetLoading(false);
     }
   };
 
@@ -486,9 +526,8 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
 
   const handleSaveCerts = async () => {
     if (!editingTutor) return;
-    setCertSaving(true);
     try {
-      const result = await updateTutorCourses(editingTutor.id, certSelectedIds);
+      const result = await updateTutorCoursesMutation.mutateAsync({ tutorId: editingTutor.id, courseIds: certSelectedIds });
       if (result.success) {
         toast.success(translate("academicScheduleUI.certsUpdated"));
         setEditingTutor(null);
@@ -496,8 +535,6 @@ export function AcademicSchedulesDashboard({ initialData, initialWeekOffset = 0 
       } else toast.error(translate("academicScheduleUI.certsFailure"));
     } catch {
       toast.error(translate("academicScheduleUI.connectionError"));
-    } finally {
-      setCertSaving(false);
     }
   };
 

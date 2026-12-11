@@ -4,6 +4,7 @@ import { GoogleCalendarControl } from "@/components/schedule/google-calendar-con
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CalendarDays } from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,8 @@ import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { useDemoCommunity } from "@/components/demo/use-demo-community";
 import { demoCommunitySchedule } from "@/lib/demo/community-schedule";
 import { useStudentExperience } from "@/components/student-experience-provider";
+import { useQueryAccountId } from "@/hooks/use-query-account";
+import { queryKeys } from "@/lib/query/keys";
 import { daysFrom, getJakartaNow, getWeekScheduleDays } from "@/lib/date-utils";
 
 export function ScheduleCalendarSkeleton() {
@@ -152,16 +155,15 @@ export function StudentScheduleClient({ selectedCourse, initialData = null, fetc
       academicSchedules: [],
     };
   }, [experience, selectedCourse?.id]);
+  const isDemo = experience.mode === "demo";
+  const accountId = useQueryAccountId();
+  const queryClient = useQueryClient();
   const t = useTranslations("student");
   const { locale } = useAppLocale();
   const tRef = useRef(t);
   useEffect(() => {
     tRef.current = t;
   }, [t]);
-  const [data, setData] = useState<any>(initialData);
-  const [dataWeekOffset, setDataWeekOffset] = useState<number | null>(initialData ? 0 : null);
-  const [loading, setLoading] = useState(!initialData);
-  const [loadError, setLoadError] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0);
   const [bookingSlotData, setBookingSlotData] = useState<{ slot: any; dateIso: string } | null>(null);
   const [activeSessionBookingId, setActiveSessionBookingId] = useState<string | null>(null);
@@ -169,77 +171,125 @@ export function StudentScheduleClient({ selectedCourse, initialData = null, fetc
   const [pendingSessionResources, setPendingSessionResources] = useState<PendingSessionResource[]>([]);
   const [reminderSyncVersion, setReminderSyncVersion] = useState(0);
   const searchParams = useSearchParams();
-  const [weekCache] = useState(() => new Map<number, { data: Awaited<ReturnType<typeof loadSchedule>>; fetchedAt: number }>(
-    initialData ? [[0, { data: initialData, fetchedAt }]] : [],
-  ));
-  const activeRequest = useRef(0);
-  const cacheVersion = useRef(0);
+
+  type ScheduleData = Awaited<ReturnType<typeof loadSchedule>>;
+  const [demoState, setDemoState] = useState<{ offset: number; data: ScheduleData } | null>(null);
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState(false);
+
+  const selectedCourseId = selectedCourse?.id;
+  const initialWeekStart = initialData?.weekInfo?.startOfWeekIso ?? null;
+  const weekStart = useMemo(() => {
+    if (weekOffset === 0 && initialWeekStart) return initialWeekStart;
+    return getWeekScheduleDays(daysFrom(weekOffset * 7, getJakartaNow())).startOfWeekIso;
+  }, [weekOffset, initialWeekStart]);
+  const scheduleQueryKey = useMemo(
+    () =>
+      selectedCourseId
+        ? ([...queryKeys.student.schedule(weekStart, accountId), selectedCourseId] as const)
+        : queryKeys.student.schedule(weekStart, accountId),
+    [weekStart, accountId, selectedCourseId],
+  );
+  const isInitialWeek =
+    !isDemo &&
+    Boolean(initialData) &&
+    weekStart === initialWeekStart &&
+    (!accountId || !initialData?.user?.id || accountId === initialData.user.id);
+
+  const scheduleQuery = useQuery<ScheduleData>({
+    queryKey: scheduleQueryKey,
+    queryFn: () => loadSchedule(weekOffset),
+    enabled: !isDemo,
+    staleTime: 60_000,
+    initialData: isInitialWeek ? (initialData ?? undefined) : undefined,
+    initialDataUpdatedAt: isInitialWeek ? (fetchedAt || initialData?.fetchedAt || undefined) : undefined,
+    placeholderData: (previousData, previousQuery) => {
+      if (!previousData || !previousQuery) return undefined;
+      const prefix = queryKeys.student.scheduleAll(accountId);
+      const sameAccount = prefix.every((segment, index) => previousQuery.queryKey[index] === segment);
+      const sameCourse =
+        previousQuery.queryKey.length === scheduleQueryKey.length &&
+        (!selectedCourse?.id || previousQuery.queryKey[previousQuery.queryKey.length - 1] === selectedCourse.id);
+      return sameAccount && sameCourse ? keepPreviousData(previousData) : undefined;
+    },
+  });
+
   const snapshotTime = useRef(fetchedAt);
   const lastMutation = useRef(0);
-  const invalidateScheduleCache = () => {
-    lastMutation.current = Date.now();
-    cacheVersion.current++;
-    weekCache.clear();
-    setReminderSyncVersion((version) => version + 1);
-  };
-
-  const fetchData = useCallback(async (offset: number, force = false) => {
-    const requestId = ++activeRequest.current;
-    const version = cacheVersion.current;
-    const cached = !force && experience.mode !== "demo" ? weekCache.get(offset) : null;
-    if (cached) {
-      setData(cached.data);
-      setDataWeekOffset(offset);
-      setLoadError(false);
-      setLoading(false);
-      if (Date.now() - cached.fetchedAt < 60_000) return cached.data;
+  useEffect(() => {
+    if (isDemo || snapshotTime.current === fetchedAt) return;
+    snapshotTime.current = fetchedAt;
+    if (fetchedAt < lastMutation.current || !initialData || !initialWeekStart) return;
+    const initialKey = selectedCourse?.id
+      ? ([...queryKeys.student.schedule(initialWeekStart, accountId), selectedCourse.id] as const)
+      : queryKeys.student.schedule(initialWeekStart, accountId);
+    const currentState = queryClient.getQueryState(initialKey);
+    if (!currentState?.dataUpdatedAt || fetchedAt > currentState.dataUpdatedAt) {
+      queryClient.setQueryData(initialKey, initialData, { updatedAt: fetchedAt });
     }
+  }, [isDemo, fetchedAt, initialData, initialWeekStart, selectedCourse?.id, accountId, queryClient]);
 
+  const lastErrorAt = useRef(0);
+  useEffect(() => {
+    if (isDemo || !scheduleQuery.isError || !scheduleQuery.errorUpdatedAt) return;
+    if (lastErrorAt.current === scheduleQuery.errorUpdatedAt) return;
+    lastErrorAt.current = scheduleQuery.errorUpdatedAt;
+    console.error("Gagal mengambil data jadwal:", scheduleQuery.error);
+    toast.error(tRef.current("schedule.loadFailedToast"));
+  }, [isDemo, scheduleQuery.isError, scheduleQuery.error, scheduleQuery.errorUpdatedAt]);
+
+  const demoRequestId = useRef(0);
+  const loadDemoWeek = useCallback(async (offset: number) => {
+    const requestId = ++demoRequestId.current;
     try {
-      setLoading(!cached);
-      setLoadError(false);
+      setDemoLoading(true);
+      setDemoError(false);
       const nextData = await loadSchedule(offset);
-      if (version === cacheVersion.current && requestId === activeRequest.current) {
-        weekCache.delete(offset);
-        weekCache.set(offset, { data: nextData, fetchedAt: Date.now() });
-        if (weekCache.size > 5) weekCache.delete(weekCache.keys().next().value!);
-      }
-      if (requestId === activeRequest.current) {
-        setData(nextData);
-        setDataWeekOffset(offset);
-        setLoadError(false);
+      if (requestId === demoRequestId.current) {
+        setDemoState({ offset, data: nextData });
+        setDemoError(false);
       }
       return nextData;
     } catch (error) {
       console.error("Gagal mengambil data jadwal:", error);
-      if (requestId === activeRequest.current) {
-        setLoadError(true);
+      if (requestId === demoRequestId.current) {
+        setDemoError(true);
         toast.error(tRef.current("schedule.loadFailedToast"));
       }
       return null;
     } finally {
-      if (requestId === activeRequest.current) {
-        setLoading(false);
+      if (requestId === demoRequestId.current) {
+        setDemoLoading(false);
       }
     }
-  }, [loadSchedule, experience.mode, weekCache]);
+  }, [loadSchedule]);
 
   useEffect(() => {
-    if (snapshotTime.current !== fetchedAt) {
-      snapshotTime.current = fetchedAt;
-      if (fetchedAt >= lastMutation.current) {
-        const currentWeek = weekCache.get(0);
-        weekCache.clear();
-        if (currentWeek && currentWeek.fetchedAt > fetchedAt) weekCache.set(0, currentWeek);
-        else if (initialData) weekCache.set(0, { data: initialData, fetchedAt });
-      }
+    if (!isDemo) return;
+    void loadDemoWeek(weekOffset);
+  }, [isDemo, loadDemoWeek, weekOffset, community.state]);
+
+  const refreshScheduleAfterMutation = useCallback(async () => {
+    lastMutation.current = Date.now();
+    setReminderSyncVersion((version) => version + 1);
+    if (isDemo) {
+      await loadDemoWeek(weekOffset);
+      return;
     }
-    void fetchData(weekOffset);
-  }, [fetchData, weekOffset, community.state, initialData, fetchedAt, weekCache]);
+    const scheduleScopeKey = queryKeys.student.scheduleAll(accountId);
+    await queryClient.cancelQueries({ queryKey: scheduleScopeKey });
+    await queryClient.invalidateQueries({ queryKey: scheduleScopeKey });
+  }, [accountId, isDemo, loadDemoWeek, queryClient, weekOffset]);
+
+  const data: any = isDemo
+    ? (demoState && demoState.offset === weekOffset ? demoState.data : null)
+    : (scheduleQuery.data ?? null);
+  const loading = isDemo ? demoLoading : scheduleQuery.isFetching;
+  const loadError = isDemo ? demoError : scheduleQuery.isError;
 
   const courseParam = searchParams.get("course");
   const courseIds = useMemo(() => selectedCourse?.compatibleCourseIds ?? (courseParam ? [courseParam] : []), [selectedCourse, courseParam]);
-  const activeData = useMemo(() => dataWeekOffset === weekOffset && data ? scopeStudentSchedule(data, courseIds) : null, [data, dataWeekOffset, weekOffset, courseIds]);
+  const activeData = useMemo(() => (data ? scopeStudentSchedule(data, courseIds) : null), [data, courseIds]);
 
   // Keep local tutor session reminders in sync with the complete unscoped upcoming sessions list
   // on initial load and after booking/reschedule/cancellation mutations (not on weekOffset browsing).
@@ -270,7 +320,7 @@ export function StudentScheduleClient({ selectedCourse, initialData = null, fetc
                   <h2 className="font-heading text-body-base font-semibold text-foreground">{t("schedule.loadFailedTitle")}</h2>
                   <p className="mt-1 text-body-sm text-muted-foreground">{t("schedule.loadFailedDescription")}</p>
                 </div>
-                <Button type="button" size="sm" onClick={() => void fetchData(weekOffset, true)} disabled={loading}>
+                <Button type="button" size="sm" onClick={() => void (isDemo ? loadDemoWeek(weekOffset) : scheduleQuery.refetch())} disabled={loading}>
                   {loading ? t("schedule.loading") : t("schedule.retry")}
                 </Button>
               </div>
@@ -349,13 +399,11 @@ export function StudentScheduleClient({ selectedCourse, initialData = null, fetc
         groups={experience.mode === "demo" && bookingSlotData ? (activeData.groups || []).filter((group: any) => group.courses.some((entry: any) => entry.course?.id === bookingSlotData.slot.courseId)) : activeData.groups || []}
         onSuccess={async ({ bookingId, pendingResources }) => {
           setPendingSessionResources(pendingResources);
-          invalidateScheduleCache();
-          await fetchData(weekOffset, true);
+          await refreshScheduleAfterMutation();
           setActiveSessionBookingId(bookingId);
         }}
         onSlotTaken={async () => {
-          invalidateScheduleCache();
-          await fetchData(weekOffset, true);
+          await refreshScheduleAfterMutation();
         }}
       />
       <SessionDetailDrawer
@@ -374,8 +422,7 @@ export function StudentScheduleClient({ selectedCourse, initialData = null, fetc
         pendingResources={pendingSessionResources}
         onPendingResourcesChange={setPendingSessionResources}
         onSuccess={async () => {
-          invalidateScheduleCache();
-          await fetchData(weekOffset, true);
+          await refreshScheduleAfterMutation();
         }}
       />
       <AcademicScheduleDetailDialog

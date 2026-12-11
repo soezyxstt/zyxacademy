@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import {
   CalendarDays,
   CalendarRange,
@@ -36,6 +37,7 @@ import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { StudentIdentity } from "@/components/gamification/student-identity";
 import type { StudentIdentity as PublicStudentIdentity } from "@/lib/gamification/social-contracts";
 import { useStudentExperience } from "@/components/student-experience-provider";
+import { queryKeys } from "@/lib/query/keys";
 
 export type StudentGroup = {
   id: string;
@@ -98,15 +100,27 @@ export function StudentGroupsCompactClient({ initialGroups, onLocalRename }: Pro
   const defaultGroupId = initialGroups[0]?.id ?? "";
   const [selectedGroupId, setSelectedGroupId] = useUrlTab("group", defaultGroupId, defaultGroupId);
   const [tokenInput, setTokenInput] = useState("");
-  const [tokenLoading, setTokenLoading] = useState(false);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [renameStatus, setRenameStatus] = useState<RenameStatus>(null);
   const [renameError, setRenameError] = useState(false);
   const [statusLoading, startStatusTransition] = useTransition();
-  const [saving, startSaveTransition] = useTransition();
   const statusRequest = useRef(0);
+  const joinGroupMutation = useMutation({
+    mutationKey: [...queryKeys.student.groups(), "join"],
+    mutationFn: (token: string) => joinGroupWithToken(token),
+    retry: false,
+    networkMode: "always",
+  });
+  const tokenLoading = joinGroupMutation.isPending;
+  const renameGroupMutation = useMutation({
+    mutationKey: [...queryKeys.student.groups(), "rename"],
+    mutationFn: (input: { groupId: string; name: string }) => renameStudentGroup(input.groupId, input.name),
+    retry: false,
+    networkMode: "always",
+  });
+  const saving = renameGroupMutation.isPending;
 
   const activeGroup = initialGroups.find((group) => group.id === selectedGroupId) ?? initialGroups[0] ?? null;
 
@@ -114,9 +128,8 @@ export function StudentGroupsCompactClient({ initialGroups, onLocalRename }: Pro
     event.preventDefault();
     if (!tokenInput.trim()) return;
 
-    setTokenLoading(true);
     try {
-      const result = experience?.mode === "demo" ? { success: false } : await joinGroupWithToken(tokenInput.trim());
+      const result = experience?.mode === "demo" ? { success: false } : await joinGroupMutation.mutateAsync(tokenInput.trim());
       if (!result.success) {
         toast.error(t("groups.joinFailed"));
         return;
@@ -126,8 +139,6 @@ export function StudentGroupsCompactClient({ initialGroups, onLocalRename }: Pro
       router.refresh();
     } catch {
       toast.error(t("groups.systemError"));
-    } finally {
-      setTokenLoading(false);
     }
   };
 
@@ -172,34 +183,32 @@ export function StudentGroupsCompactClient({ initialGroups, onLocalRename }: Pro
     });
   };
 
-  const submitRename = () => {
+  const submitRename = async () => {
     if (!activeGroup) return;
     const groupId = activeGroup.id;
 
-    startSaveTransition(async () => {
-      try {
-        if (onLocalRename) {
-          onLocalRename(draftName.trim());
-          toast.success(t("groups.renameSuccess"));
-          closeRename();
-          return;
-        }
-        const result = await renameStudentGroup(groupId, draftName);
-        if (!result.success) {
-          toast.error(t("groups.renameFailure"));
-          if ("nextRenameAt" in result && result.nextRenameAt) {
-            setRenameStatus({ canRename: false, nextRenameAt: result.nextRenameAt });
-          }
-          return;
-        }
-        if (result.changed) toast.success(t("groups.renameSuccess"));
+    try {
+      if (onLocalRename) {
+        onLocalRename(draftName.trim());
+        toast.success(t("groups.renameSuccess"));
         closeRename();
-        router.refresh();
-      } catch {
-        setRenameError(true);
-        toast.error(t("groups.renameFailed"));
+        return;
       }
-    });
+      const result = await renameGroupMutation.mutateAsync({ groupId, name: draftName });
+      if (!result.success) {
+        toast.error(t("groups.renameFailure"));
+        if ("nextRenameAt" in result && result.nextRenameAt) {
+          setRenameStatus({ canRename: false, nextRenameAt: result.nextRenameAt });
+        }
+        return;
+      }
+      if (result.changed) toast.success(t("groups.renameSuccess"));
+      closeRename();
+      router.refresh();
+    } catch {
+      setRenameError(true);
+      toast.error(t("groups.renameFailed"));
+    }
   };
 
   if (!activeGroup) {

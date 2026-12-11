@@ -13,7 +13,9 @@
  */
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { mutationOptions, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { DISCUSSION_COUNTS_CHANGED } from "@/components/discussions/discussion-count-badge";
 import { ZYX_LIFECYCLE_REFRESH_EVENT } from "@/lib/native/lifecycle-refresh";
 import { useRouter } from "next/navigation";
@@ -24,6 +26,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { NotificationRuntimeForAccount, ZYX_NOTIFICATIONS_CHANGED } from "./notification-runtime";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
 import { getDefaultHomeLinkForRole } from "@/lib/notifications/catalog";
+import { isQueryAccountCurrent } from "@/lib/query/client";
+import { ApiResponseError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 
 import type { NotificationInboxRow } from "./notification-inbox-panel";
 
@@ -43,60 +48,203 @@ const NotificationInboxPanel = dynamic(
 
 export { ZYX_NOTIFICATIONS_CHANGED } from "./notification-runtime";
 
-interface HistoryResponse {
-  notifications: NotificationInboxRow[];
-  unreadCount: number;
-  page: number;
-  limit: number;
-}
-
 const UNREAD_COUNT_STALE_MS = 30_000;
-const unreadCountCache = new Map<string, { count: number; fetchedAt: number }>();
-const unreadCountInFlight = new Map<string, Promise<number | null>>();
 
-function getCachedUnreadCount(identity: string | undefined): number | undefined {
-  if (!identity) return undefined;
-  const cached = unreadCountCache.get(identity);
-  if (!cached) return undefined;
-  return cached.count;
+const NOTIFICATION_REFRESH_EVENTS = [
+  DISCUSSION_COUNTS_CHANGED,
+  ZYX_LIFECYCLE_REFRESH_EVENT,
+  ZYX_NOTIFICATIONS_CHANGED,
+] as const;
+
+export const notificationInboxRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  body: z.string(),
+  type: z.string(),
+  read: z.boolean(),
+  metadata: z.record(z.string(), z.unknown()),
+  createdAt: z.string(),
+}) satisfies z.ZodType<NotificationInboxRow>;
+
+export const notificationUnreadResponseSchema = z.object({
+  unreadCount: z.number().int().nonnegative(),
+});
+export type NotificationUnreadResponse = z.infer<typeof notificationUnreadResponseSchema>;
+
+export const notificationHistoryResponseSchema = z.object({
+  notifications: z.array(notificationInboxRowSchema),
+  unreadCount: z.number().int().nonnegative(),
+  page: z.number().int().positive().optional(),
+  limit: z.number().int().nonnegative().optional(),
+});
+export type NotificationHistoryResponse = z.infer<typeof notificationHistoryResponseSchema>;
+
+const markReadResponseSchema = z.object({
+  success: z.boolean(),
+});
+
+type MarkReadSelection = { ids: string[] } | { all: true };
+
+export function notificationUnreadQueryOptions(accountId: string | undefined) {
+  return queryOptions({
+    queryKey: queryKeys.notifications.unread(accountId),
+    queryFn: ({ signal }) =>
+      requestJson("/api/notifications/history?countOnly=true", notificationUnreadResponseSchema, {
+        credentials: "include",
+        signal,
+      }),
+    staleTime: UNREAD_COUNT_STALE_MS,
+  });
 }
 
-function isUnreadCountFresh(identity: string): boolean {
-  const cached = unreadCountCache.get(identity);
-  return Boolean(cached && Date.now() - cached.fetchedAt < UNREAD_COUNT_STALE_MS);
-}
-
-function setCachedUnreadCount(identity: string, count: number): void {
-  unreadCountCache.set(identity, { count, fetchedAt: Date.now() });
-}
-
-function invalidateCachedUnreadCount(identity: string): void {
-  unreadCountCache.delete(identity);
-}
-
-function requestUnreadCount(identity: string, force = false): Promise<number | null> {
-  if (!force && isUnreadCountFresh(identity)) {
-    return Promise.resolve(unreadCountCache.get(identity)!.count);
-  }
-  const existing = unreadCountInFlight.get(identity);
-  if (existing && !force) return existing;
-  const promise = fetch("/api/notifications/history?countOnly=true", {
-    credentials: "include",
-  })
-    .then(async (res) => {
-      if (!res.ok) return null;
-      const data = (await res.json()) as HistoryResponse;
-      setCachedUnreadCount(identity, data.unreadCount);
-      return data.unreadCount;
-    })
-    .catch(() => null)
-    .finally(() => {
-      if (unreadCountInFlight.get(identity) === promise) {
-        unreadCountInFlight.delete(identity);
+export function notificationHistoryQueryOptions(
+  accountId: string | undefined,
+  queryClient?: QueryClient,
+) {
+  return queryOptions({
+    queryKey: queryKeys.notifications.history(accountId),
+    queryFn: async ({ signal }) => {
+      const data = await requestJson("/api/notifications/history?limit=20", notificationHistoryResponseSchema, {
+        credentials: "include",
+        signal,
+      });
+      if (queryClient && accountId && !signal.aborted && isQueryAccountCurrent(queryClient, accountId)) {
+        queryClient.setQueryData<NotificationUnreadResponse>(
+          queryKeys.notifications.unread(accountId),
+          { unreadCount: data.unreadCount },
+        );
       }
+      return data;
+    },
+    staleTime: 0,
+  });
+}
+
+export function invalidateNotificationInboxQueries(queryClient: QueryClient, accountId: string): void {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.unread(accountId) });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.notifications.history(accountId) });
+}
+
+export function subscribeNotificationRefresh(
+  target: EventTarget,
+  queryClient: QueryClient,
+  accountId: string,
+  onRefresh?: () => void,
+): () => void {
+  const refresh = (event: Event) => {
+    if (
+      event instanceof CustomEvent &&
+      typeof event.detail === "object" &&
+      event.detail !== null &&
+      "queryCacheUpdated" in event.detail &&
+      (event.detail as { queryCacheUpdated?: unknown }).queryCacheUpdated === true
+    ) {
+      return;
+    }
+    if (!isQueryAccountCurrent(queryClient, accountId)) return;
+    onRefresh?.();
+    invalidateNotificationInboxQueries(queryClient, accountId);
+  };
+  for (const eventName of NOTIFICATION_REFRESH_EVENTS) {
+    target.addEventListener(eventName, refresh);
+  }
+  return () => {
+    for (const eventName of NOTIFICATION_REFRESH_EVENTS) {
+      target.removeEventListener(eventName, refresh);
+    }
+  };
+}
+
+function applyMarkReadToCache(
+  queryClient: QueryClient,
+  accountId: string,
+  selection: MarkReadSelection,
+): void {
+  const historyKey = queryKeys.notifications.history(accountId);
+  const unreadKey = queryKeys.notifications.unread(accountId);
+
+  if ("all" in selection) {
+    queryClient.setQueryData<NotificationHistoryResponse>(historyKey, (prev) =>
+      prev
+        ? {
+            ...prev,
+            unreadCount: 0,
+            notifications: prev.notifications.map((row) => ({ ...row, read: true })),
+          }
+        : prev,
+    );
+    queryClient.setQueryData<NotificationUnreadResponse>(unreadKey, { unreadCount: 0 });
+    return;
+  }
+
+  const idSet = new Set(selection.ids);
+  const previousHistory = queryClient.getQueryData<NotificationHistoryResponse>(historyKey);
+  const newlyReadCount = previousHistory
+    ? previousHistory.notifications.filter((row) => !row.read && idSet.has(row.id)).length
+    : selection.ids.length;
+
+  if (previousHistory && newlyReadCount > 0) {
+    queryClient.setQueryData<NotificationHistoryResponse>(historyKey, {
+      ...previousHistory,
+      unreadCount: Math.max(0, previousHistory.unreadCount - newlyReadCount),
+      notifications: previousHistory.notifications.map((row) =>
+        idSet.has(row.id) ? { ...row, read: true } : row,
+      ),
     });
-  unreadCountInFlight.set(identity, promise);
-  return promise;
+  }
+
+  if (newlyReadCount > 0) {
+    queryClient.setQueryData<NotificationUnreadResponse>(unreadKey, (prev) => {
+      const current = prev?.unreadCount ?? previousHistory?.unreadCount ?? 0;
+      return { unreadCount: Math.max(0, current - newlyReadCount) };
+    });
+  }
+}
+
+export function markNotificationsReadMutationOptions(
+  queryClient: QueryClient,
+  accountId: string | undefined,
+) {
+  return mutationOptions({
+    mutationKey: queryKeys.notifications.mutation("mark-read", accountId),
+    mutationFn: async (selection: MarkReadSelection) => {
+      const result = await requestJson("/api/notifications/read", markReadResponseSchema, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(selection),
+      });
+      if (!result.success) {
+        throw new ApiResponseError("Notification read acknowledgment failed");
+      }
+      return result;
+    },
+    retry: false,
+    networkMode: "always",
+    onMutate: async (selection) => {
+      if ("all" in selection || !accountId || !isQueryAccountCurrent(queryClient, accountId)) return;
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: queryKeys.notifications.unread(accountId) }),
+        queryClient.cancelQueries({ queryKey: queryKeys.notifications.history(accountId) }),
+      ]);
+      if (!isQueryAccountCurrent(queryClient, accountId)) return;
+      applyMarkReadToCache(queryClient, accountId, selection);
+    },
+    onSuccess: (_data, selection) => {
+      if (!accountId || !isQueryAccountCurrent(queryClient, accountId)) return;
+      if ("all" in selection) {
+        applyMarkReadToCache(queryClient, accountId, selection);
+      }
+      invalidateNotificationInboxQueries(queryClient, accountId);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(ZYX_NOTIFICATIONS_CHANGED, { detail: { queryCacheUpdated: true } }));
+      }
+    },
+    onError: () => {
+      if (!accountId || !isQueryAccountCurrent(queryClient, accountId)) return;
+      invalidateNotificationInboxQueries(queryClient, accountId);
+    },
+  });
 }
 
 function resolveLink(row: NotificationInboxRow, fallbackUrl: string): string {
@@ -124,166 +272,78 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
   const experience = useStudentExperience();
   const demo = experience.mode === "demo";
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const [open, setOpen] = useState(false);
-  const [rows, setRows] = useState<NotificationInboxRow[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const identity = session?.user?.id;
+  const accountId = demo ? undefined : session?.user?.id;
   const userRole = (session?.user as { role?: string } | undefined)?.role;
   const fallbackUrl = getDefaultHomeLinkForRole(userRole);
-  const currentIdentity = useRef(identity);
-  currentIdentity.current = identity;
-  const unreadVersion = useRef(0);
-  const historyVersion = useRef(0);
+  const canFetch = !demo && !isPending && Boolean(accountId);
 
-  const fetchHistory = useCallback(async () => {
-    if (demo || !identity) return;
-    const version = ++historyVersion.current, countVersion = ++unreadVersion.current;
-    try {
-      setLoading(true);
-      const res = await fetch("/api/notifications/history?limit=20", {
-        credentials: "include",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as HistoryResponse;
-      if (identity !== currentIdentity.current || version !== historyVersion.current) return;
-      setRows(data.notifications);
-      if (countVersion === unreadVersion.current) setUnread(data.unreadCount);
-    } catch {
-      // Silent; the bell is an enhancement.
-    } finally {
-      if (identity === currentIdentity.current && version === historyVersion.current) setLoading(false);
-    }
-  }, [demo, identity]);
+  const [unreadReady, setUnreadReady] = useState(
+    () => Boolean(accountId && queryClient.getQueryData(queryKeys.notifications.unread(accountId)) !== undefined),
+  );
 
-  const fetchUnreadCount = useCallback(async () => {
-    if (demo || !identity) return;
-    const version = ++unreadVersion.current;
-    try {
-      const res = await fetch("/api/notifications/history?countOnly=true", {
-        credentials: "include",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as HistoryResponse;
-      if (identity !== currentIdentity.current || version !== unreadVersion.current) return;
-      setUnread(data.unreadCount);
-    } catch {
-      // Silent; the bell is an enhancement.
-    }
-  }, [demo, identity]);
-
+  // Fetch only unread count on mount, deferred until browser idle so it does not compete with LCP or hydration.
   useEffect(() => {
-    if (demo || !identity) return;
-    const refresh = () => {
-      void (open ? fetchHistory() : fetchUnreadCount());
-    };
-    window.addEventListener(DISCUSSION_COUNTS_CHANGED, refresh);
-    window.addEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, refresh);
-    window.addEventListener(ZYX_NOTIFICATIONS_CHANGED, refresh);
-    return () => {
-      window.removeEventListener(DISCUSSION_COUNTS_CHANGED, refresh);
-      window.removeEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, refresh);
-      window.removeEventListener(ZYX_NOTIFICATIONS_CHANGED, refresh);
-    };
-  }, [demo, identity, open, fetchHistory, fetchUnreadCount]);
-
-  // Fetch only unread count on mount, deferred until browser idle so it does not compete with LCP or hydration
-  useEffect(() => {
-    if (demo || !identity) return;
-    const invalidate = () => {
-      invalidateCachedUnreadCount(identity);
-    };
-    window.addEventListener(DISCUSSION_COUNTS_CHANGED, invalidate);
-    window.addEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, invalidate);
-    window.addEventListener(ZYX_NOTIFICATIONS_CHANGED, invalidate);
-    return () => {
-      window.removeEventListener(DISCUSSION_COUNTS_CHANGED, invalidate);
-      window.removeEventListener(ZYX_LIFECYCLE_REFRESH_EVENT, invalidate);
-      window.removeEventListener(ZYX_NOTIFICATIONS_CHANGED, invalidate);
-    };
-  }, [demo, identity]);
-
-  useEffect(() => {
-    if (demo || !identity) return;
-    let cancelled = false;
+    if (!canFetch || unreadReady) return;
     let idleId: number | undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const loadInitial = () => {
-      if (cancelled) return;
-      const version = ++unreadVersion.current;
-      void requestUnreadCount(identity, false).then((count) => {
-        if (cancelled || count === null) return;
-        if (identity !== currentIdentity.current || version !== unreadVersion.current) return;
-        setUnread(count);
-      });
-    };
-    if (isUnreadCountFresh(identity)) {
-      const cached = getCachedUnreadCount(identity);
-      if (cached !== undefined) {
-        const version = ++unreadVersion.current;
-        void Promise.resolve(cached).then((count) => {
-          if (cancelled) return;
-          if (identity !== currentIdentity.current || version !== unreadVersion.current) return;
-          setUnread(count);
-        });
-      }
-      return () => {
-        cancelled = true;
-      };
-    }
+    const enableUnread = () => setUnreadReady(true);
+
     if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      idleId = window.requestIdleCallback(loadInitial, { timeout: 1500 });
+      idleId = window.requestIdleCallback(enableUnread, { timeout: 1500 });
     } else {
-      timeoutId = setTimeout(loadInitial, 800);
+      timeoutId = setTimeout(enableUnread, 800);
     }
     return () => {
-      cancelled = true;
       if (idleId !== undefined && typeof window !== "undefined" && typeof window.cancelIdleCallback === "function") {
         window.cancelIdleCallback(idleId);
       }
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
-  }, [identity, demo]);
+  }, [canFetch, unreadReady]);
+
+  useEffect(() => {
+    if (!canFetch || !accountId) return;
+    return subscribeNotificationRefresh(window, queryClient, accountId, () => {
+      setUnreadReady(true);
+    });
+  }, [canFetch, accountId, queryClient]);
+
+  const unreadQuery = useQuery({
+    ...notificationUnreadQueryOptions(accountId),
+    enabled: canFetch && unreadReady && !open,
+  });
+
+  const historyQuery = useQuery({
+    ...notificationHistoryQueryOptions(accountId, queryClient),
+    enabled: canFetch && open,
+  });
+
+  const markReadMutation = useMutation(markNotificationsReadMutationOptions(queryClient, accountId));
 
   if (isPending || !session?.user) return null;
 
+  const rows: readonly NotificationInboxRow[] = demo ? [] : (historyQuery.data?.notifications ?? []);
+  const unread = demo
+    ? 0
+    : open
+      ? (historyQuery.data?.unreadCount ?? unreadQuery.data?.unreadCount ?? 0)
+      : (unreadQuery.data?.unreadCount ?? historyQuery.data?.unreadCount ?? 0);
+  const loading = !demo && open && historyQuery.isPending;
   const badge = unread > 0 ? (unread > 99 ? "99+" : String(unread)) : null;
 
-  const markRead = async (selection: { ids: string[] } | { all: true }) => {
-    if (demo) return false;
-    try {
-      const response = await fetch("/api/notifications/read", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(selection),
-      });
-      if (response.ok && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent(ZYX_NOTIFICATIONS_CHANGED));
-      }
-      return response.ok;
-    } catch {
-      return false;
-    }
-  };
-
-  const handleOpen = async (next: boolean) => {
+  const handleOpen = (next: boolean) => {
     setOpen(next);
-    if (next) {
-      await fetchHistory();
+    if (next && canFetch) {
+      setUnreadReady(true);
     }
   };
 
-  const handleClickRow = async (row: NotificationInboxRow) => {
-    if (!row.read) {
-      void markRead({ ids: [row.id] });
-      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, read: true } : r)));
-      setUnread((prev) => {
-        const next = Math.max(0, prev - 1);
-        if (identity) setCachedUnreadCount(identity, next);
-        return next;
-      });
+  const handleClickRow = (row: NotificationInboxRow) => {
+    if (!row.read && !demo && accountId) {
+      markReadMutation.mutate({ ids: [row.id] });
     }
     const url = resolveLink(row, fallbackUrl);
     if (url && url.startsWith("/")) {
@@ -292,11 +352,9 @@ function NotificationBellContent({ variant = "sidebar", account }: NotificationB
     setOpen(false);
   };
 
-  const handleMarkAllRead = async () => {
-    if (!unread || !(await markRead({ all: true }))) return;
-    setRows((prev) => prev.map((r) => ({ ...r, read: true })));
-    if (identity) setCachedUnreadCount(identity, 0);
-    setUnread(0);
+  const handleMarkAllRead = () => {
+    if (!unread || demo || !accountId || markReadMutation.isPending) return;
+    markReadMutation.mutate({ all: true });
   };
 
   const triggerClass =

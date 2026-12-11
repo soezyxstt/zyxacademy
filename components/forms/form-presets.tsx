@@ -24,7 +24,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
 import { toast } from "@/components/ui/toast";
+import { ApiError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 
 export type FormPresetRecord = {
   id: string;
@@ -39,10 +43,34 @@ export type FormPresetRecord = {
 type FormCategory = "survey" | "quiz" | "feedback" | "registration";
 
 
+const formPresetRecordSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable().optional(),
+  category: z.string(),
+  questions: z.array(z.any()).default([]),
+  settings: z.record(z.string(), z.any()).nullable().optional(),
+  createdAt: z.string().optional(),
+});
+
+const listPresetsResponseSchema = z.object({
+  success: z.boolean(),
+  presets: z.array(formPresetRecordSchema).optional(),
+});
+
+const savePresetResponseSchema = z.object({
+  success: z.boolean(),
+  preset: formPresetRecordSchema.optional(),
+});
+
+const deletePresetResponseSchema = z.object({
+  success: z.boolean(),
+  message: z.string().optional(),
+});
+
 async function fetchPresets(): Promise<FormPresetRecord[]> {
   try {
-    const res = await fetch("/api/admin/form-presets");
-    const data = await res.json();
+    const data = await requestJson("/api/admin/form-presets", listPresetsResponseSchema);
     return data.success && Array.isArray(data.presets) ? data.presets : [];
   } catch {
     return [];
@@ -72,8 +100,34 @@ export function FormPresetsDialogs({
 }) {
   const t = useTranslations("adminForms");
   const [presets, setPresets] = useState<FormPresetRecord[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const saveMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("form-presets", "save"),
+    mutationFn: async (body: {
+      name: string;
+      description?: string;
+      category: FormCategory;
+      questions: any[];
+      settings?: Record<string, any>;
+    }) =>
+      requestJson("/api/admin/form-presets", savePresetResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("form-presets", "delete"),
+    mutationFn: async (id: string) =>
+      requestJson(`/api/admin/form-presets/${id}`, deletePresetResponseSchema, {
+        method: "DELETE",
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const saving = saveMutation.isPending;
+  const deletingId = deleteMutation.isPending ? (deleteMutation.variables ?? null) : null;
 
   const [presetName, setPresetName] = useState("");
   const [presetDescription, setPresetDescription] = useState("");
@@ -101,20 +155,14 @@ export function FormPresetsDialogs({
       toast.error(t("presets.nameRequired"));
       return;
     }
-    setSaving(true);
     try {
-      const res = await fetch("/api/admin/form-presets", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: presetName.trim(),
-          description: presetDescription.trim() || undefined,
-          category: presetCategory,
-          questions,
-          settings: includeSettings ? settings : undefined,
-        }),
+      const data = await saveMutation.mutateAsync({
+        name: presetName.trim(),
+        description: presetDescription.trim() || undefined,
+        category: presetCategory,
+        questions,
+        settings: includeSettings ? settings : undefined,
       });
-      const data = await res.json();
       if (data.success && data.preset) {
         toast.success(t("presets.savedToast"));
         onSaveOpenChange(false);
@@ -126,10 +174,8 @@ export function FormPresetsDialogs({
       } else {
         toast.error(t("presets.saveFailed"));
       }
-    } catch {
-      toast.error(t("presets.networkError"));
-    } finally {
-      setSaving(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? t("presets.saveFailed") : t("presets.networkError"));
     }
   };
 
@@ -143,20 +189,16 @@ export function FormPresetsDialogs({
   };
 
   const handleDelete = async (id: string) => {
-    setDeletingId(id);
     try {
-      const res = await fetch(`/api/admin/form-presets/${id}`, { method: "DELETE" });
-      const data = await res.json();
+      const data = await deleteMutation.mutateAsync(id);
       if (data.success) {
         setPresets((prev) => prev.filter((p) => p.id !== id));
         toast.success(t("presets.deletedToast"));
       } else {
         toast.error(t("presets.deleteFailed"));
       }
-    } catch {
-      toast.error(t("presets.networkError"));
-    } finally {
-      setDeletingId(null);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? t("presets.deleteFailed") : t("presets.networkError"));
     }
   };
 

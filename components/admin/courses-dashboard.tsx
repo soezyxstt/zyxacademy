@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import { toast } from "@/components/ui/toast";
 import { hapticMedium, hapticSelection } from "@/lib/native/haptics";
 import { Button } from "@/components/ui/button";
@@ -94,7 +96,6 @@ export function CoursesDashboard({ initialCourses }: Props) {
   const [newCategory, setNewCategory] = useState<string>("");
   const [newDescription, setNewDescription] = useState("");
   const [newPricing, setNewPricing] = useState(() => pricingFields());
-  const [createLoading, setCreateLoading] = useState(false);
 
   // Edit Modal State
   const [editingCourse, setEditingCourse] = useState<CourseWithStats | null>(null);
@@ -102,11 +103,33 @@ export function CoursesDashboard({ initialCourses }: Props) {
   const [editCategory, setEditCategory] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editPricing, setEditPricing] = useState(() => pricingFields());
-  const [editLoading, setEditLoading] = useState(false);
 
   // Delete Dialog State
   const [deletingCourse, setDeletingCourse] = useState<CourseWithStats | null>(null);
-  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const saveCourseMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "saveCourse"),
+    mutationFn: (input: {
+      id: string;
+      title: string;
+      category: string;
+      description: string | null;
+      isNew: boolean;
+      pricing: CoursePricing;
+    }) => saveCourse(input.id, input.title, input.category, input.description, input.isNew, input.pricing),
+    retry: false,
+    networkMode: "always",
+  });
+  const createLoading = saveCourseMutation.isPending && saveCourseMutation.variables?.isNew === true;
+  const editLoading = saveCourseMutation.isPending && saveCourseMutation.variables?.isNew === false;
+
+  const deleteCourseMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "deleteCourse"),
+    mutationFn: (id: string) => deleteCourse(id),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteLoading = deleteCourseMutation.isPending;
 
   // Filter courses
   const filteredCourses = useMemo(() => {
@@ -146,16 +169,14 @@ export function CoursesDashboard({ initialCourses }: Props) {
 
     let pricing: CoursePricing;
     try { pricing = pricingFromFields(newPricing); } catch { toast.error(t("courses.pricing.invalidDates")); return; }
-    setCreateLoading(true);
-    const res = await saveCourse(
-      cleanId,
-      cleanTitle,
-      newCategory,
-      newDescription.trim() || null,
-      true,
-      pricing
-    );
-    setCreateLoading(false);
+    const res = await saveCourseMutation.mutateAsync({
+      id: cleanId,
+      title: cleanTitle,
+      category: newCategory,
+      description: newDescription.trim() || null,
+      isNew: true,
+      pricing,
+    });
 
     if (res.success) {
       toast.success(t("courses.success.create", { title: cleanTitle }));
@@ -190,16 +211,14 @@ export function CoursesDashboard({ initialCourses }: Props) {
 
     let pricing: CoursePricing;
     try { pricing = pricingFromFields(editPricing); } catch { toast.error(t("courses.pricing.invalidDates")); return; }
-    setEditLoading(true);
-    const res = await saveCourse(
-      editingCourse.id,
-      editTitle.trim(),
-      editCategory,
-      editDescription.trim() || null,
-      false,
-      pricing
-    );
-    setEditLoading(false);
+    const res = await saveCourseMutation.mutateAsync({
+      id: editingCourse.id,
+      title: editTitle.trim(),
+      category: editCategory,
+      description: editDescription.trim() || null,
+      isNew: false,
+      pricing,
+    });
 
     if (res.success) {
       toast.success(t("courses.success.update"));
@@ -218,9 +237,7 @@ export function CoursesDashboard({ initialCourses }: Props) {
 
   const handleDeleteConfirm = async () => {
     if (!deletingCourse) return;
-    setDeleteLoading(true);
-    const res = await deleteCourse(deletingCourse.id);
-    setDeleteLoading(false);
+    const res = await deleteCourseMutation.mutateAsync(deletingCourse.id);
     setDeletingCourse(null);
 
     if (res.success) {

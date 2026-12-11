@@ -43,12 +43,75 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { buildFormSteps, formFileSizeLimitMb, formQuestionNumbers, formScaleValues, isEmptyFormAnswer, type FormStep, type FormDisplayMode } from "@/lib/forms/presentation";
-import { formFileAccept, type FormFileMime } from "@/lib/forms/file-types";
+import { FORM_FILE_MIMES, formFileAccept, type FormFileMime } from "@/lib/forms/file-types";
 import { PageOrnaments } from "@/components/ui/page-ornaments";
 import { customFormMessage, type FormClosure } from "@/lib/forms/response-policy";
 import { useFormatter, useLocale } from "next-intl";
 import { useTranslations } from "@/lib/i18n/client";
 import { formChoiceLabel } from "@/packages/forms/labels";
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
+import { ApiError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
+
+const formClosureSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("closed"), message: z.string().optional() }),
+  z.object({ kind: z.literal("scheduled"), opensAt: z.string() }),
+  z.object({ kind: z.literal("ended"), endedAt: z.string(), message: z.string().optional() }),
+]);
+
+const formQuestionItemSchema = z.object({
+  title: z.string().default(""),
+  description: z.string().nullable().optional().transform((v) => v ?? undefined),
+  imageUrl: z.string().nullable().optional().transform((v) => v ?? undefined),
+  type: z.string(),
+  required: z.boolean().optional(),
+  options: z.array(z.string()).optional(),
+  optionLabels: z.record(z.string(), z.string()).optional(),
+  otherOption: z.object({ enabled: z.boolean(), label: z.string() }).optional(),
+  scaleLow: z.number().optional(),
+  scaleHigh: z.number().optional(),
+  scaleLowLabel: z.string().optional(),
+  scaleHighLabel: z.string().optional(),
+  gridRows: z.array(z.string()).optional(),
+  gridColumns: z.array(z.string()).optional(),
+  gridRowLabels: z.record(z.string(), z.string()).optional(),
+  gridColumnLabels: z.record(z.string(), z.string()).optional(),
+  maxFileSizeMb: z.number().optional(),
+  allowedFileTypes: z.array(z.enum(FORM_FILE_MIMES)).optional(),
+});
+
+const publicFormPayloadSchema = z.object({
+  id: z.string(),
+  slug: z.string().default(""),
+  title: z.string(),
+  description: z.string().nullable().optional(),
+  category: z.string().default(""),
+  questions: z.array(formQuestionItemSchema).default([]),
+  settings: z
+    .object({
+      customSuccessMessage: z.string().optional(),
+      collectEmail: z.enum(["none", "input", "verified"]).optional(),
+      requireLogin: z.boolean().optional(),
+      displayMode: z.enum(["question", "section"]).optional(),
+    })
+    .nullable()
+    .optional()
+    .transform((v) => v ?? undefined),
+});
+
+const publicFormResponseSchema = z.object({
+  success: z.boolean().optional(),
+  form: publicFormPayloadSchema.optional(),
+  isClosed: z.boolean().optional(),
+  closure: formClosureSchema.nullable().optional(),
+  closedReason: z.string().nullable().optional(),
+});
+
+const submitFormResponseSchema = z.object({
+  success: z.boolean(),
+  message: z.string().optional(),
+});
 
 interface QuestionItem {
   title: string;
@@ -119,7 +182,18 @@ export function PublicFormViewer({
   const [form, setForm] = useState<FormPayload | null>(previewForm || null);
   const [loading, setLoading] = useState(!previewForm);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const submitMutation = useMutation({
+    mutationKey: queryKeys.public.formSubmit(form?.id || idOrSlug || ""),
+    mutationFn: async (input: { endpoint: string; answers: Record<number, any>; responderEmail?: string }) =>
+      requestJson(input.endpoint, submitFormResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answers: input.answers, responderEmail: input.responderEmail }),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const submitting = submitMutation.isPending;
   const submittingRef = useRef(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
@@ -206,8 +280,11 @@ export function PublicFormViewer({
     setErrorMsg(null);
     try {
       const query = new URLSearchParams({ locale, ...(shortEntry ? { entry: "short" } : {}) });
-      const res = await fetch(`/api/forms/${encodeURIComponent(idOrSlug)}?${query}`, { signal });
-      const data = await res.json();
+      const data = await requestJson(
+        `/api/forms/${encodeURIComponent(idOrSlug)}?${query}`,
+        publicFormResponseSchema,
+        { signal },
+      );
       if (signal.aborted) return;
       if (data.form) {
         setForm(data.form);
@@ -217,8 +294,13 @@ export function PublicFormViewer({
       } else {
         setErrorMsg(tRef.current("publicForm.notFoundDescription"));
       }
-    } catch {
-      if (!signal.aborted) setErrorMsg(tRef.current("publicForm.loadError"));
+    } catch (err) {
+      if (signal.aborted) return;
+      if (err instanceof ApiError && err.status === 404) {
+        setErrorMsg(tRef.current("publicForm.notFoundDescription"));
+      } else {
+        setErrorMsg(tRef.current("publicForm.loadError"));
+      }
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -556,20 +638,15 @@ export function PublicFormViewer({
     }
 
     submittingRef.current = true;
-    setSubmitting(true);
     setErrorMsg(null);
     setLoginRequired(false);
     try {
-      const res = await fetch(`/api/forms/${encodeURIComponent(form?.id || idOrSlug || "")}${form?.id ? "?target=id" : ""}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: finalAnswers, responderEmail: trimmedEmail || undefined }),
+      const data = await submitMutation.mutateAsync({
+        endpoint: `/api/forms/${encodeURIComponent(form?.id || idOrSlug || "")}${form?.id ? "?target=id" : ""}`,
+        answers: finalAnswers,
+        responderEmail: trimmedEmail || undefined,
       });
-      const data = await res.json();
-      if (res.status === 401) {
-        setLoginRequired(true);
-        setErrorMsg(t("publicForm.loginDescription"));
-      } else if (data.success) {
+      if (data.success) {
         setConfirmSubmitOpen(false);
         clearUploadPreviews();
         answersRef.current = {};
@@ -584,12 +661,21 @@ export function PublicFormViewer({
         toast.error(t("publicForm.submitFailed"));
         setErrorMsg(t("publicForm.submitFailed"));
       }
-    } catch {
-      toast.error(t("publicForm.networkError"));
-      setErrorMsg(t("publicForm.networkError"));
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          setLoginRequired(true);
+          setErrorMsg(t("publicForm.loginDescription"));
+        } else {
+          toast.error(t("publicForm.submitFailed"));
+          setErrorMsg(t("publicForm.submitFailed"));
+        }
+      } else {
+        toast.error(t("publicForm.networkError"));
+        setErrorMsg(t("publicForm.networkError"));
+      }
     } finally {
       submittingRef.current = false;
-      setSubmitting(false);
     }
   };
 

@@ -3,9 +3,13 @@
 import { AssessmentEnglishTitleField } from "@/components/course/assessment-english-fields";
 import { QuestionPickerSkeleton } from "@/components/admin/content-loading-skeletons";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { z } from "zod";
+import { ApiError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { useUrlTab } from "@/hooks/use-url-tab";
 import { useHideMobileBottomNav } from "@/components/navigation";
 import {
@@ -59,11 +63,34 @@ export interface QuestionBankItem {
   options: string[] | string;
   difficulty: "easy" | "medium" | "hard";
   questionType: "multiple_choice" | "multiple_choices" | "short_answer" | "essay";
-  origin?: "zyx_original" | "itb_example";
+  origin?: "zyx_original" | "historical_reference" | "itb_example" | null;
   sourceEventName?: string | null;
   tags: string[] | string;
   reviewStatus: string;
 }
+
+const questionBankItemSchema = z.object({
+  id: z.string(),
+  courseId: z.string(),
+  prompt: z.string(),
+  options: z.union([z.array(z.any()), z.string()]).default([]),
+  difficulty: z.enum(["easy", "medium", "hard"]),
+  questionType: z.enum(["multiple_choice", "multiple_choices", "short_answer", "essay"]),
+  origin: z.enum(["zyx_original", "historical_reference", "itb_example"]).nullable().optional(),
+  sourceEventName: z.string().nullable().optional(),
+  tags: z.union([z.array(z.string()), z.string()]).default([]),
+  reviewStatus: z.string(),
+});
+
+const questionBankPageSchema = z.array(questionBankItemSchema);
+
+const createQuizTemplateResponseSchema = z.object({
+  templateId: z.string(),
+});
+
+const updateQuizTemplateResponseSchema = z.object({
+  success: z.boolean(),
+});
 
 export interface InitialQuizData {
   id?: string;
@@ -96,6 +123,37 @@ export interface InitialQuizData {
     passingScore?: number | null;
   };
 }
+
+type QuizTemplatePayload = {
+  courseId: string;
+  title: string;
+  titleEn: string | null;
+  category: InitialQuizData["category"];
+  visibility: InitialQuizData["visibility"];
+  timeLimitSeconds: number | null;
+  maxAttempts: number | null;
+  openAt: string | null;
+  closeAt: string | null;
+  manualStatus: "open" | "closed" | "scheduled";
+  showDiscussion: boolean;
+  status: "draft" | "published";
+  selectionRules: {
+    tags: string[];
+    count: number;
+    fixedQuestionIds: string[] | undefined;
+    difficulty_proportions: { easy: number; medium: number; hard: number } | undefined;
+    canGoBack: boolean;
+    requireAllAnswered: boolean;
+    explanationRelease: "immediate" | "after_close" | "never";
+    perQuestionTimerEnabled: boolean;
+    perQuestionTimers: Record<string, number> | undefined;
+    defaultQuestionTimerSeconds: number | undefined;
+    shuffleQuestions: boolean;
+    shuffleOptions: boolean;
+    showScoreImmediate: boolean;
+    passingScore: number | null;
+  };
+};
 
 export interface QuizFormProps {
   initialData?: InitialQuizData;
@@ -320,12 +378,19 @@ export function QuizForm({
         let offset = 0;
         const pageSize = 500;
         while (!signal.aborted) {
-          const res = await fetch(`/api/admin/questions?courseId=${encodeURIComponent(courseId)}&limit=${pageSize}&offset=${offset}`, { signal });
+          let data: QuestionBankItem[];
+          try {
+            data = await requestJson(
+              `/api/admin/questions?courseId=${encodeURIComponent(courseId)}&limit=${pageSize}&offset=${offset}`,
+              questionBankPageSchema,
+              { signal },
+            );
+          } catch (err) {
+            if (err instanceof ApiError) break;
+            throw err;
+          }
           if (signal.aborted) break;
-          if (!res.ok) break;
-          const data = (await res.json()) as QuestionBankItem[];
-          if (signal.aborted) break;
-          if (!Array.isArray(data) || data.length === 0) break;
+          if (data.length === 0) break;
           allQuestions.push(...data);
           if (data.length < pageSize) break;
           offset += pageSize;
@@ -478,10 +543,39 @@ export function QuizForm({
   };
 
   // Form Submission
-  const [submissionAction, setSubmissionAction] = useState<"save" | "publish" | null>(null);
-  const submitting = submissionAction !== null;
+  const createTemplateMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("quiz-templates", "createTemplate"),
+    mutationFn: async ({ payload }: { payload: QuizTemplatePayload; publishImmediately: boolean }) =>
+      requestJson("/api/quiz/templates", createQuizTemplateResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateTemplateMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("quiz-templates", "updateTemplate"),
+    mutationFn: async ({ id, payload }: { id: string; payload: QuizTemplatePayload; publishImmediately: boolean }) =>
+      requestJson(`/api/quiz/templates/${id}`, updateQuizTemplateResponseSchema, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const submittingRef = useRef(false);
+  const templateMutation = isEdit && initialData?.id ? updateTemplateMutation : createTemplateMutation;
+  const submitting = templateMutation.isPending;
+  const submissionAction: "save" | "publish" | null = submitting
+    ? templateMutation.variables?.publishImmediately
+      ? "publish"
+      : "save"
+    : null;
 
   const handleSubmit = async (publishImmediately: boolean = false) => {
+    if (submittingRef.current) return;
     if (!title.trim()) {
       handleTabChange("pengaturan");
       return toast.error(tr("titleRequired"));
@@ -525,9 +619,8 @@ export function QuizForm({
       return toast.error(tr("timingMismatch"));
     }
 
+    submittingRef.current = true;
     try {
-      setSubmissionAction(publishImmediately ? "publish" : "save");
-
       const parsedTags = tagsStr
         .split(",")
         .map((t) => t.trim())
@@ -575,27 +668,11 @@ export function QuizForm({
       };
 
       if (isEdit && initialData?.id) {
-        const res = await fetch(`/api/quiz/templates/${initialData.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        if (!res.ok) {
-          throw new Error(tr("updateFailed"));
-        }
+        await updateTemplateMutation.mutateAsync({ id: initialData.id, payload, publishImmediately });
 
         toast.success(tr("updatedToast"));
       } else {
-        const res = await fetch("/api/quiz/templates", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-
-        if (!res.ok) {
-          throw new Error(tr("createFailed"));
-        }
+        await createTemplateMutation.mutateAsync({ payload, publishImmediately });
 
         toast.success(
           publishImmediately ? tr("createdPublishedToast") : tr("createdDraftToast")
@@ -608,7 +685,7 @@ export function QuizForm({
     } catch {
       toast.error(tr("saveError"));
     } finally {
-      setSubmissionAction(null);
+      submittingRef.current = false;
     }
   };
 

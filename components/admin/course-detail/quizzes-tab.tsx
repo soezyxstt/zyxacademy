@@ -3,6 +3,7 @@
 import { QuizPreviewSkeleton } from "@/components/admin/content-loading-skeletons";
 
 import { useState, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "@/components/ui/toast";
@@ -51,6 +52,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query/keys";
 import { useTranslations } from "@/lib/i18n/client";
 
 type Chapter = {
@@ -110,7 +112,14 @@ export function QuizzesTab({
   // Delete Dialog State
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletingQuiz, setDeletingQuiz] = useState<CourseQuiz | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const deleteQuizMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("quizzes", "deleteQuizTemplate"),
+    mutationFn: (input: { courseId: string; quizId: string }) =>
+      deleteQuizTemplateAction(input.courseId, input.quizId),
+    retry: false,
+    networkMode: "always",
+  });
+  const isDeleting = deleteQuizMutation.isPending;
 
   const handlePreviewQuiz = async (quiz: CourseQuiz) => {
     const seq = ++previewSeqRef.current;
@@ -152,9 +161,8 @@ export function QuizzesTab({
 
   const handleDeleteConfirm = async () => {
     if (!deletingQuiz) return;
-    setIsDeleting(true);
     try {
-      const res = await deleteQuizTemplateAction(courseId, deletingQuiz.id);
+      const res = await deleteQuizMutation.mutateAsync({ courseId, quizId: deletingQuiz.id });
       if (res.success) {
         toast.success(t("courseDetail.quizzes.success.delete"));
         setQuizzes((prev) => prev.filter((q) => q.id !== deletingQuiz.id));
@@ -166,8 +174,6 @@ export function QuizzesTab({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : t("courseDetail.quizzes.errors.delete");
       toast.error(message);
-    } finally {
-      setIsDeleting(false);
     }
   };
 

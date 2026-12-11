@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRouter } from "next/navigation";
 import { saveArticle } from "@/app/(admin)/admin/blog/actions";
+import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { useTranslations } from "@/lib/i18n/client";
@@ -78,7 +80,12 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
   useHideMobileBottomNav(true);
   const router = useRouter();
   const t = useTranslations("adminAcademic");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { mutateAsync: saveArticleMutation, isPending: isSubmitting } = useMutation({
+    mutationKey: queryKeys.admin.mutation("blog", "saveArticle"),
+    mutationFn: (input: Parameters<typeof saveArticle>[0]) => saveArticle(input),
+    retry: false,
+    networkMode: "always",
+  });
   const [formData, setFormData] = useState({
     id: initialData?.id || "",
     title: initialData?.title || "",
@@ -247,8 +254,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    
+
     const en = {
       title: english.title?.trim() || undefined,
       summary: english.summary?.trim() || undefined,
@@ -257,7 +263,7 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
     };
     const translations = Object.values(en).some(Boolean) ? { en } : null;
     try {
-      const res = await saveArticle({ ...formData, translations, ...(formData.id ? { expectedRevision: initialRevision } : {}) });
+      const res = await saveArticleMutation({ ...formData, translations, ...(formData.id ? { expectedRevision: initialRevision } : {}) });
 
       if (res.success) {
         toast.success(t("editor.articleSaved"));
@@ -268,8 +274,6 @@ export function MarkdownEditor({ initialData, initialRevision }: MarkdownEditorP
       }
     } catch {
       toast.error(t("editor.articleSaveFailed"));
-    } finally {
-      setIsSubmitting(false);
     }
   };
 

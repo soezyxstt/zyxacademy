@@ -1,10 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { QueryClientContext, useMutation } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { mirrorResolvedAccountLocaleCookie, saveLocaleSelection } from "@/lib/i18n/actions";
 import { loadMessages } from "@/lib/i18n/catalogs";
 import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locale";
+import { queryKeys } from "@/lib/query/keys";
 import type { MessageCatalog } from "@/lib/i18n/catalogs";
 
 type LocaleContextValue = {
@@ -24,19 +26,39 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
 const LocaleMessagesInternalContext = createContext<LocaleMessagesInternalValue | null>(null);
 const CROSS_TAB_LOCALE_KEY = "zyx-locale-selection";
 
-export function LocaleProvider({
-  children,
-  initialLocale,
-  initialMessages,
-  accountPreference = null,
-  persistLocale = saveLocaleSelection,
-}: {
+type LocaleProviderProps = {
   children: React.ReactNode;
   initialLocale: Locale;
   initialMessages: Record<string, MessageCatalog>;
   accountPreference?: Locale | null;
   persistLocale?: (locale: Locale) => Promise<{ success: boolean }>;
-}) {
+};
+
+function LocaleProviderWithMutation(props: LocaleProviderProps) {
+  const persist = props.persistLocale ?? saveLocaleSelection;
+  const { mutateAsync } = useMutation({
+    mutationKey: queryKeys.public.locale(),
+    mutationFn: (nextLocale: Locale) => persist(nextLocale),
+    retry: false,
+    networkMode: "always",
+  });
+  const persistLocale = useCallback((nextLocale: Locale) => mutateAsync(nextLocale), [mutateAsync]);
+  return <LocaleProviderCore {...props} persistLocale={persistLocale} />;
+}
+
+export function LocaleProvider(props: LocaleProviderProps) {
+  const queryClient = useContext(QueryClientContext);
+  if (!queryClient) return <LocaleProviderCore {...props} />;
+  return <LocaleProviderWithMutation {...props} />;
+}
+
+function LocaleProviderCore({
+  children,
+  initialLocale,
+  initialMessages,
+  accountPreference = null,
+  persistLocale = saveLocaleSelection,
+}: LocaleProviderProps) {
   const [locale, setLocaleState] = useState(initialLocale);
   const [messages, setMessages] = useState(initialMessages);
   const [error, setError] = useState<string | null>(null);

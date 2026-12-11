@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { queryKeys } from "@/lib/query/keys";
 import { AssessmentQuestionEnglishInputs, assessmentEnglishForSave } from "@/components/course/assessment-english-fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,20 +27,33 @@ export function QuestionEnglishDialog({ question, close }: {
   const t = useTranslations("adminEval.assessmentEnglish");
   const router = useRouter();
   const [english, setEnglish] = useState<QuestionEnglish>(question.english ?? {});
-  const [saving, setSaving] = useState(false);
+  const saveEnglishMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "updateQuestionEnglish"),
+    mutationFn: ({ id, english: englishValue, expectedRevision }: {
+      id: string;
+      english: QuestionEnglish | null;
+      expectedRevision: string;
+    }) => fetch(`/api/admin/questions/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        english: englishValue,
+        expectedRevision,
+      }),
+    }),
+    retry: false,
+    networkMode: "always",
+  });
+  const saving = saveEnglishMutation.isPending;
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    setSaving(true);
     try {
-      const response = await fetch(`/api/admin/questions/${encodeURIComponent(question.id)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          english: assessmentEnglishForSave(english, question.options.length),
-          expectedRevision: question.englishRevision,
-        }),
+      const response = await saveEnglishMutation.mutateAsync({
+        id: question.id,
+        english: assessmentEnglishForSave(english, question.options.length),
+        expectedRevision: question.englishRevision,
       });
       if (response.status === 409) {
         toast.error(t("conflict"));
@@ -51,8 +66,6 @@ export function QuestionEnglishDialog({ question, close }: {
       router.refresh();
     } catch {
       toast.error(t("saveFailed"));
-    } finally {
-      setSaving(false);
     }
   }
 

@@ -1,18 +1,30 @@
 "use client";
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { ApplicationPage } from "@/components/application-page";
 import { Button } from "@/components/ui/button";
 import { useAppLocale } from "@/lib/i18n/client";
 import { canUseBrowserPush } from "@/lib/native/runtime";
+import { queryKeys } from "@/lib/query/keys";
 
 export default function BrowserNotificationsCleanup() {
  const { locale } = useAppLocale();
  const en = locale === "en";
  const [status,setStatus] = useState<"idle"|"pending"|"success"|"failed">("idle");
- async function stop() {
+ const pauseMutation = useMutation({
+  mutationKey: queryKeys.notifications.mutation("pause-browser-push"),
+  mutationFn: async () => {
+   const { pauseBrowserPush } = await import("@/lib/firebase/messaging");
+   await pauseBrowserPush();
+  },
+  retry: false,
+  networkMode: "always",
+  onSuccess: () => { setStatus("success"); },
+  onError: () => { setStatus("failed"); },
+ });
+ function stop() {
   setStatus("pending");
-  try { const { pauseBrowserPush } = await import("@/lib/firebase/messaging"); await pauseBrowserPush(); setStatus("success"); }
-  catch { setStatus("failed"); }
+  pauseMutation.mutate();
  }
  return <ApplicationPage>
   <div className="max-w-xl space-y-4">

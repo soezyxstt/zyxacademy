@@ -1,17 +1,22 @@
 import { describe, it, expect } from "bun:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MathText } from "@/components/course/math-text";
 import { PublicFormViewer } from "@/components/forms/public-form-viewer";
 import type { QuestionType } from "@/lib/google-forms";
+import { createQueryClient } from "@/lib/query/client";
 import { NextIntlClientProvider } from "next-intl";
 import publicForms from "@/messages/id/publicForms.json";
 import ui from "@/messages/id/ui.json";
 
 function renderForm(props: React.ComponentProps<typeof PublicFormViewer>) {
-  return renderToStaticMarkup(React.createElement(NextIntlClientProvider, {
-    locale: "id", timeZone: "Asia/Jakarta", messages: { publicForms, ui },
-    children: React.createElement(PublicFormViewer, props),
+  return renderToStaticMarkup(React.createElement(QueryClientProvider, {
+    client: createQueryClient(),
+    children: React.createElement(NextIntlClientProvider, {
+      locale: "id", timeZone: "Asia/Jakarta", messages: { publicForms, ui },
+      children: React.createElement(PublicFormViewer, props),
+    }),
   }));
 }
 

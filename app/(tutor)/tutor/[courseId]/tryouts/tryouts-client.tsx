@@ -3,8 +3,9 @@
 import { AssessmentEnglishTitleField, AssessmentQuestionEnglishFields, assessmentEnglishForEdit } from "@/components/course/assessment-english-fields";
 import type { QuestionEnglish } from "@/lib/asesmen/english";
 import { AdminEmptyState } from "@/components/admin/state-panels";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "@/lib/i18n/client";
 import { useMobileTopNav } from "@/components/navigation/mobile-chrome-context";
 import { Plus, Edit2, Trash2, Trophy, Clock, Layers, ArrowLeft, Check, Library, MoreHorizontal, NotebookPen } from "lucide-react";
@@ -36,6 +37,7 @@ import {
   importQuestionBankToTryoutAction,
 } from "@/app/actions/tutor-management";
 import { formatDatetimeLocal } from "@/lib/date-utils";
+import { queryKeys } from "@/lib/query/keys";
 
 interface TryoutExam {
   id: string;
@@ -80,7 +82,52 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
   const englishTr = useTranslations("adminEval.assessmentEnglish");
   const quizTr = useTranslations("tutor.quizList");
   const pagination = useTranslations("tutor.pagination");
-  const [isPending, startTransition] = useTransition();
+  const saveTryoutMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.tryouts(courseId), "save"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({ examId, data }: { examId: string | null; data: Parameters<typeof saveTryoutAction>[2] }) =>
+      saveTryoutAction(courseId, examId, data),
+  });
+  const deleteTryoutMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.tryouts(courseId), "delete"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: (examId: string) => deleteTryoutAction(courseId, examId),
+  });
+  const saveTryoutQuestionMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.tryouts(courseId), "save-question"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({
+      examId,
+      questionId,
+      data,
+    }: {
+      examId: string;
+      questionId: string | null;
+      data: Parameters<typeof saveTryoutQuestionAction>[3];
+    }) => saveTryoutQuestionAction(courseId, examId, questionId, data),
+  });
+  const deleteTryoutQuestionMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.tryouts(courseId), "delete-question"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: (questionId: string) => deleteTryoutQuestionAction(courseId, questionId),
+  });
+  const importQuestionBankToTryoutMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.tryouts(courseId), "import-question-bank"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({ examId, questionBankIds }: { examId: string; questionBankIds: string[] }) =>
+      importQuestionBankToTryoutAction(courseId, examId, questionBankIds),
+  });
+  const isPending =
+    saveTryoutMutation.isPending ||
+    deleteTryoutMutation.isPending ||
+    saveTryoutQuestionMutation.isPending ||
+    deleteTryoutQuestionMutation.isPending ||
+    importQuestionBankToTryoutMutation.isPending;
 
   // Tryout Dialog State
   const [isTOpen, setIsTOpen] = useState(false);
@@ -170,9 +217,10 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
       return;
     }
 
-    startTransition(async () => {
-      try {
-        const res = await saveTryoutAction(courseId, editingT?.id || null, {
+    try {
+      const res = await saveTryoutMutation.mutateAsync({
+        examId: editingT?.id || null,
+        data: {
           title: tTitle,
           titleEn: tTitleEn.trim() || null,
           status: tStatus,
@@ -180,18 +228,18 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
           maxAttempts: parseInt(tMaxAttempts, 10) || 2,
           openAt: tOpenAt ? new Date(tOpenAt).toISOString() : null,
           closeAt: tCloseAt ? new Date(tCloseAt).toISOString() : null,
-        });
-        if (res.success) {
-          toast.success(editingT ? tr("updated") : tr("created"));
-          setIsTOpen(false);
-          router.refresh();
-        } else {
-          toast.error(tr("saveFailed"));
-        }
-      } catch {
+        },
+      });
+      if (res.success) {
+        toast.success(editingT ? tr("updated") : tr("created"));
+        setIsTOpen(false);
+        router.refresh();
+      } else {
         toast.error(tr("saveFailed"));
       }
-    });
+    } catch {
+      toast.error(tr("saveFailed"));
+    }
   }
 
   const tryoutToDelete = initialTryouts.find((tryout) => tryout.id === deleteTId);
@@ -199,20 +247,18 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
 
   async function handleDeleteT() {
     if (!deleteTId) return;
-    startTransition(async () => {
-      try {
-        const res = await deleteTryoutAction(courseId, deleteTId);
-        if (res.success) {
-          toast.success(tr("deleted"));
-          setDeleteTId(null);
-          router.refresh();
-        } else {
-          toast.error(tr("deleteFailed"));
-        }
-      } catch {
+    try {
+      const res = await deleteTryoutMutation.mutateAsync(deleteTId);
+      if (res.success) {
+        toast.success(tr("deleted"));
+        setDeleteTId(null);
+        router.refresh();
+      } else {
         toast.error(tr("deleteFailed"));
       }
-    });
+    } catch {
+      toast.error(tr("deleteFailed"));
+    }
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -268,9 +314,11 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
     }
 
     const previousContent = typeof editingQ?.content === "string" ? JSON.parse(editingQ.content) : editingQ?.content;
-    startTransition(async () => {
-      try {
-        const res = await saveTryoutQuestionAction(courseId, activeExam.id, editingQ?.id || null, {
+    try {
+      const res = await saveTryoutQuestionMutation.mutateAsync({
+        examId: activeExam.id,
+        questionId: editingQ?.id || null,
+        data: {
           type: qType,
           order: parseInt(qOrder, 10) || 1,
           prompt: qPrompt,
@@ -281,51 +329,50 @@ export function TryoutsClient({ courseId, initialTryouts, initialQuestions, ques
           correctIndices: qCorrectIndices,
           acceptsFile: qAcceptsFile,
           acceptableAnswers: qAcceptableAnswers.split(",").map((a) => a.trim()).filter(Boolean),
-        });
-        if (res.success) {
-          toast.success(tr("questionSaved"));
-          setIsQOpen(false);
-          router.refresh();
-        } else {
-          toast.error(tr("questionSaveFailed"));
-        }
-      } catch {
+        },
+      });
+      if (res.success) {
+        toast.success(tr("questionSaved"));
+        setIsQOpen(false);
+        router.refresh();
+      } else {
         toast.error(tr("questionSaveFailed"));
       }
-    });
+    } catch {
+      toast.error(tr("questionSaveFailed"));
+    }
   }
 
   async function handleDeleteQ() {
     if (!deleteQId) return;
-    startTransition(async () => {
-      try {
-        const res = await deleteTryoutQuestionAction(courseId, deleteQId);
-        if (res.success) {
-          toast.success(tr("questionDeleted"));
-          setDeleteQId(null);
-          router.refresh();
-        } else {
-          toast.error(tr("questionDeleteFailed"));
-        }
-      } catch {
+    try {
+      const res = await deleteTryoutQuestionMutation.mutateAsync(deleteQId);
+      if (res.success) {
+        toast.success(tr("questionDeleted"));
+        setDeleteQId(null);
+        router.refresh();
+      } else {
         toast.error(tr("questionDeleteFailed"));
       }
-    });
+    } catch {
+      toast.error(tr("questionDeleteFailed"));
+    }
   }
 
   async function handleImportFromBank() {
     if (!activeExam || selectedBankIds.size === 0) return;
-    startTransition(async () => {
-      try {
-        const result = await importQuestionBankToTryoutAction(courseId, activeExam.id, [...selectedBankIds]);
-        toast.success(tr("importSuccess", { imported: result.imported, skipped: result.skipped }));
-        setBankOpen(false);
-        setSelectedBankIds(new Set());
-        router.refresh();
-      } catch {
-        toast.error(tr("bankImportFailed"));
-      }
-    });
+    try {
+      const result = await importQuestionBankToTryoutMutation.mutateAsync({
+        examId: activeExam.id,
+        questionBankIds: [...selectedBankIds],
+      });
+      toast.success(tr("importSuccess", { imported: result.imported, skipped: result.skipped }));
+      setBankOpen(false);
+      setSelectedBankIds(new Set());
+      router.refresh();
+    } catch {
+      toast.error(tr("bankImportFailed"));
+    }
   }
 
   // Toggle correct index for single choice MC

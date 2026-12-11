@@ -4,7 +4,7 @@ import { useOnboardingTour } from "@/components/onboarding/tour-context";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, ExternalLink, GraduationCap, LayoutDashboard, Loader2, LogOut, MoreHorizontal, Settings, ShieldCheck, SlidersHorizontal, UserRoundMinus } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -107,10 +107,44 @@ export function SidebarAccountMenu({ collapsed, session }: { collapsed: boolean;
     busyRef.current = false;
     setBusy(null);
   };
+  const { mutateAsync: signOutAsync } = useMutation({
+    mutationKey: queryKeys.auth.mutation("sign-out", user.id),
+    mutationFn: () => signOut(),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: switchSavedAccountAsync } = useMutation({
+    mutationKey: queryKeys.auth.mutation("switch-saved-account", user.id),
+    mutationFn: (account: SavedAccount) => switchSavedAccount(account),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: removeSavedAccountAsync } = useMutation({
+    mutationKey: queryKeys.auth.mutation("remove-saved-account", user.id),
+    mutationFn: (account: SavedAccount) => removeSavedAccount(account),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: nativeGoogleAsync } = useMutation({
+    mutationKey: queryKeys.auth.mutation("native-google-sign-in", user.id),
+    mutationFn: (preferBrowser: boolean) => startNativeGoogleSignIn("/dashboard", {
+      onBrowserClosed: finish,
+      onPickerCancelled: () => setBrowserRecovery(true),
+      preferBrowser,
+    }),
+    retry: false,
+    networkMode: "always",
+  });
+  const { mutateAsync: webAccountSignInAsync } = useMutation({
+    mutationKey: queryKeys.auth.mutation("web-account-sign-in", user.id),
+    mutationFn: (callbackURL: string) => startWebAccountSignIn(callbackURL),
+    retry: false,
+    networkMode: "always",
+  });
   const switchAccount = async (account: SavedAccount) => {
     if (!begin(account.user.id)) return;
     try {
-      await switchSavedAccount(account);
+      await switchSavedAccountAsync(account);
       window.location.assign(new URL("/dashboard", window.location.origin).href);
     } catch (failure) {
       if (isLocalAccountTransitionPending()) return;
@@ -122,12 +156,8 @@ export function SidebarAccountMenu({ collapsed, session }: { collapsed: boolean;
   const addAccount = async (preferBrowser = false) => {
     if (!begin("add")) return;
     try {
-      const handled = await startNativeGoogleSignIn("/dashboard", {
-        onBrowserClosed: finish,
-        onPickerCancelled: () => setBrowserRecovery(true),
-        preferBrowser,
-      });
-      if (!handled) await startWebAccountSignIn("/dashboard");
+      const handled = await nativeGoogleAsync(preferBrowser);
+      if (!handled) await webAccountSignInAsync("/dashboard");
     } catch (failure) {
       if (isLocalAccountTransitionPending()) return;
       const recoverInBrowser = failure instanceof NativeGoogleSignInError;
@@ -139,7 +169,7 @@ export function SidebarAccountMenu({ collapsed, session }: { collapsed: boolean;
   const removeAccount = async () => {
     if (!removeTarget || !begin("remove")) return;
     try {
-      await removeSavedAccount(removeTarget);
+      await removeSavedAccountAsync(removeTarget);
       setRemoveTarget(null);
       await accountsQuery.refetch();
       setOpen(true);
@@ -160,7 +190,7 @@ export function SidebarAccountMenu({ collapsed, session }: { collapsed: boolean;
       return;
     }
     try {
-      const result = await signOut();
+      const result = await signOutAsync();
       if (result.error) throw new Error("sign-out-failed");
       window.location.assign(new URL("/", window.location.origin).href);
     } catch {

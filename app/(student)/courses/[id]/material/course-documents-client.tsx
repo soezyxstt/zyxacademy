@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import {
   BookOpen,
   BookOpenCheck,
@@ -185,6 +187,7 @@ function HierarchyDocumentCard({
   courseTitle,
   isAdmin,
   onDelete,
+  onMarkPdfProgress,
 }: {
   material: CourseMaterial;
   courseId: string;
@@ -192,6 +195,7 @@ function HierarchyDocumentCard({
   courseTitle?: string;
   isAdmin?: boolean;
   onDelete?: (m: CourseMaterial) => void;
+  onMarkPdfProgress: (materialId: string) => void;
 }) {
   const t = useTranslations("learning");
   const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null);
@@ -211,7 +215,7 @@ function HierarchyDocumentCard({
     if (isLocked) return;
     if (isPdf && viewPdfUrl && !isAdmin && isMobileOrTablet()) {
       e.preventDefault();
-      updateMaterialProgress(material.id, "in_progress").catch(() => {});
+      onMarkPdfProgress(material.id);
       window.open(viewPdfUrl, "_blank", "noopener,noreferrer");
     }
   };
@@ -380,6 +384,7 @@ function CollapsibleDocumentSection({
   courseTitle,
   isAdmin,
   onDelete,
+  onMarkPdfProgress,
   open,
   onOpenChange,
 }: {
@@ -391,6 +396,7 @@ function CollapsibleDocumentSection({
   courseTitle?: string;
   isAdmin?: boolean;
   onDelete?: (m: CourseMaterial) => void;
+  onMarkPdfProgress: (materialId: string) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -444,6 +450,7 @@ function CollapsibleDocumentSection({
                 courseTitle={courseTitle}
                 isAdmin={isAdmin}
                 onDelete={onDelete}
+                onMarkPdfProgress={onMarkPdfProgress}
               />
             ))}
           </div>
@@ -470,14 +477,28 @@ export function CourseDocumentsClient({
   const t = useTranslations("learning");
   const router = useRouter();
   const [deleteTarget, setDeleteTarget] = useState<CourseMaterial | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const deleteMaterialMutation = useMutation({
+    mutationKey: queryKeys.materials.mutation("delete-course-material", courseId),
+    mutationFn: (materialId: string) => deleteCourseMaterial(materialId),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateProgressMutation = useMutation({
+    mutationKey: queryKeys.materials.mutation("update-progress", courseId),
+    mutationFn: ({ materialId, status }: { materialId: string; status: "in_progress" | "completed" }) =>
+      updateMaterialProgress(materialId, status),
+    retry: false,
+    networkMode: "always",
+  });
+  const handleMarkPdfProgress = (materialId: string) => {
+    updateProgressMutation.mutateAsync({ materialId, status: "in_progress" }).catch(() => {});
+  };
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
-    setIsDeleting(true);
     try {
-      const res = await deleteCourseMaterial(deleteTarget.id);
+      const res = await deleteMaterialMutation.mutateAsync(deleteTarget.id);
       if (res.success) {
         toast.success(t("documents.deleted"));
         setDeleteTarget(null);
@@ -487,8 +508,6 @@ export function CourseDocumentsClient({
       }
     } catch {
       toast.error(t("documents.networkError"));
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -650,6 +669,7 @@ export function CourseDocumentsClient({
                   courseTitle={courseTitle}
                   isAdmin={isAdmin}
                   onDelete={setDeleteTarget}
+                  onMarkPdfProgress={handleMarkPdfProgress}
                   open={openSection === sectionKey}
                   onOpenChange={(nextOpen) => setOpenSection(nextOpen ? sectionKey : null)}
                 />
@@ -665,6 +685,7 @@ export function CourseDocumentsClient({
                 courseTitle={courseTitle}
                 isAdmin={isAdmin}
                 onDelete={setDeleteTarget}
+                onMarkPdfProgress={handleMarkPdfProgress}
                 open={openSection === "special:uts"}
                 onOpenChange={(nextOpen) => setOpenSection(nextOpen ? "special:uts" : null)}
               />
@@ -679,6 +700,7 @@ export function CourseDocumentsClient({
                 courseTitle={courseTitle}
                 isAdmin={isAdmin}
                 onDelete={setDeleteTarget}
+                onMarkPdfProgress={handleMarkPdfProgress}
                 open={openSection === "special:uas"}
                 onOpenChange={(nextOpen) => setOpenSection(nextOpen ? "special:uas" : null)}
               />
@@ -693,6 +715,7 @@ export function CourseDocumentsClient({
                 courseTitle={courseTitle}
                 isAdmin={isAdmin}
                 onDelete={setDeleteTarget}
+                onMarkPdfProgress={handleMarkPdfProgress}
                 open={openSection === "special:up"}
                 onOpenChange={(nextOpen) => setOpenSection(nextOpen ? "special:up" : null)}
               />
@@ -707,6 +730,7 @@ export function CourseDocumentsClient({
                 courseTitle={courseTitle}
                 isAdmin={isAdmin}
                 onDelete={setDeleteTarget}
+                onMarkPdfProgress={handleMarkPdfProgress}
                 open={openSection === "special:soal_lainnya"}
                 onOpenChange={(nextOpen) => setOpenSection(nextOpen ? "special:soal_lainnya" : null)}
               />
@@ -721,6 +745,7 @@ export function CourseDocumentsClient({
                 courseTitle={courseTitle}
                 isAdmin={isAdmin}
                 onDelete={setDeleteTarget}
+                onMarkPdfProgress={handleMarkPdfProgress}
                 open={openSection === "special:lain_lain"}
                 onOpenChange={(nextOpen) => setOpenSection(nextOpen ? "special:lain_lain" : null)}
               />
@@ -775,7 +800,7 @@ export function CourseDocumentsClient({
               title={t("documents.deleteTitle")}
               description={t("documents.deleteDescription", { title: deleteTarget.title })}
               confirmLabel={t("documents.delete")}
-              loading={isDeleting}
+              loading={deleteMaterialMutation.isPending}
               onConfirm={handleDeleteConfirm}
             />
           ) : null}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { useTranslations } from "@/lib/i18n/client";
 import { useAppLocale } from "@/lib/i18n/client";
 import { toast } from "@/components/ui/toast";
@@ -104,11 +106,29 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
   const [capacity, setCapacity] = useState<number>(3);
   const [totalQuota, setTotalQuota] = useState<number>(15);
   const [weeklyQuota, setWeeklyQuota] = useState<number>(1);
-  const [loading, setLoading] = useState(false);
   const [copiedTokenId, setCopiedTokenId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; token: string } | null>(null);
-  const [isDeletingToken, setIsDeletingToken] = useState(false);
+
+  const generatingRef = useRef(false);
+  const generateTokenMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("tokens", "generateEnrollmentToken"),
+    mutationFn: ({ courseIds, capacity: tokenCapacity, quota }: {
+      courseIds: string[];
+      capacity: number;
+      quota: { totalQuotaSessions: number; weeklyQuotaSessions: number };
+    }) => generateEnrollmentToken(courseIds, tokenCapacity, quota),
+    retry: false,
+    networkMode: "always",
+  });
+  const loading = generateTokenMutation.isPending;
+  const deleteTokenMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("tokens", "deleteEnrollmentToken"),
+    mutationFn: (tokenId: string) => deleteEnrollmentToken(tokenId),
+    retry: false,
+    networkMode: "always",
+  });
+  const isDeletingToken = deleteTokenMutation.isPending;
 
   useEffect(() => {
     if (initial.current) { initial.current = false; return; }
@@ -142,6 +162,7 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (generatingRef.current) return;
     if (selectedCourseIds.length === 0) {
       toast.error(translate("tokensUI.selectCourse"));
       return;
@@ -162,11 +183,15 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
       return;
     }
 
-    setLoading(true);
+    generatingRef.current = true;
     try {
-      const res = await generateEnrollmentToken(selectedCourseIds, capacity, {
-        totalQuotaSessions: totalQuota,
-        weeklyQuotaSessions: weeklyQuota,
+      const res = await generateTokenMutation.mutateAsync({
+        courseIds: selectedCourseIds,
+        capacity,
+        quota: {
+          totalQuotaSessions: totalQuota,
+          weeklyQuotaSessions: weeklyQuota,
+        },
       });
       if (res.success) {
         toast.success(translate("tokensUI.created", { token: res.token ?? "" }));
@@ -183,16 +208,15 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
       console.error(err);
       toast.error(translate("tokensUI.connectionError"));
     } finally {
-      setLoading(false);
+      generatingRef.current = false;
     }
   };
 
   const handleDeleteConfirm = async () => {
     if (!pendingDelete) return;
 
-    setIsDeletingToken(true);
     try {
-      const res = await deleteEnrollmentToken(pendingDelete.id);
+      const res = await deleteTokenMutation.mutateAsync(pendingDelete.id);
       if (res.success) {
         toast.success(translate("tokensUI.deleteSuccess"));
         setPendingDelete(null);
@@ -203,8 +227,6 @@ export function TokensDashboard({ initialTokens, initialTotal, coursesList, page
     } catch (err) {
       console.error(err);
       toast.error(translate("tokensUI.connectionError"));
-    } finally {
-      setIsDeletingToken(false);
     }
   };
 

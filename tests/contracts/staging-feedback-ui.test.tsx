@@ -77,9 +77,11 @@ const messagesId = await loadMessages("id");
 
 function renderId(element: React.ReactNode) {
   return renderToStaticMarkup(
-    <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={messagesId}>
-      {element}
-    </NextIntlClientProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="id" timeZone="Asia/Jakarta" messages={messagesId}>
+        {element}
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
   );
 }
 

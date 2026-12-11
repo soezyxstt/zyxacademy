@@ -2,8 +2,10 @@
 
 import { getAppScrollBehavior } from "@/components/appearance-preferences";
 import { useState, useRef, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { queryKeys } from "@/lib/query/keys";
 import {
   Check,
   CheckCircle2,
@@ -201,7 +203,21 @@ export function HistoricalQuestionsClient({
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [localQuestions, setLocalQuestions] = useState(questions);
-  const [updating, setUpdating] = useState(false);
+  const [selectionUpdating, setSelectionUpdating] = useState(false);
+  const updateReviewStatusMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "bulkUpdateReviewStatus"),
+    mutationFn: async ({ ids, reviewStatus }: { ids: string[]; reviewStatus: ReviewActionStatus }) => {
+      const res = await fetch("/api/admin/questions", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, reviewStatus }),
+      });
+      return res.ok;
+    },
+    retry: false,
+    networkMode: "always",
+  });
+  const updating = selectionUpdating || updateReviewStatusMutation.isPending;
 
   useEffect(() => {
     setLocalQuestions(questions);
@@ -280,7 +296,7 @@ export function HistoricalQuestionsClient({
   }
 
   async function toggleAll() {
-    setUpdating(true);
+    setSelectionUpdating(true);
     try {
       const requestedFilter = filterKeyRef.current;
       const items = await matchingHistoricalQuestionItems(query);
@@ -290,7 +306,7 @@ export function HistoricalQuestionsClient({
     } catch {
       toast.error(t("connectionError"));
     } finally {
-      setUpdating(false);
+      setSelectionUpdating(false);
     }
   }
 
@@ -299,14 +315,9 @@ export function HistoricalQuestionsClient({
       toast.error(t("selectReviewable"));
       return;
     }
-    setUpdating(true);
     try {
-      const response = await fetch("/api/admin/questions", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, reviewStatus }),
-      });
-      if (!response.ok) {
+      const ok = await updateReviewStatusMutation.mutateAsync({ ids, reviewStatus });
+      if (!ok) {
         toast.error(t("updateFailed"));
         return;
       }
@@ -326,8 +337,6 @@ export function HistoricalQuestionsClient({
       router.refresh();
     } catch {
       toast.error(t("connectionError"));
-    } finally {
-      setUpdating(false);
     }
   }
 

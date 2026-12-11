@@ -1,8 +1,9 @@
 "use client";
 
 import { AssessmentEnglishTitleField } from "@/components/course/assessment-english-fields";
-import { useState, useMemo, useTransition } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import {
   Calendar,
   Clock,
@@ -42,6 +43,7 @@ import { formatDatetimeLocal } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
 import { saveQuizTemplateAction } from "@/app/actions/tutor-management";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import {
   useHideMobileBottomNav,
   useMobileTopNav,
@@ -118,7 +120,14 @@ export function TutorQuizForm({
   const t = useTranslations("tutor.quizForm");
   const pagination = useTranslations("tutor.pagination");
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const saveQuizTemplateMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.quizTemplates(courseId), "save"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: (data: Parameters<typeof saveQuizTemplateAction>[2]) =>
+      saveQuizTemplateAction(courseId, initialData?.id || null, data),
+  });
+  const isPending = saveQuizTemplateMutation.isPending;
   const [publishPending, setPublishPending] = useState(false);
   const [questionPage, setQuestionPage] = useState(0);
 
@@ -272,7 +281,7 @@ export function TutorQuizForm({
     setSelectedQIds((prev) => prev.filter((id) => !visibleIdsSet.has(id)));
   };
 
-  const handleSubmit = (publishImmediately: boolean = false) => {
+  const handleSubmit = async (publishImmediately: boolean = false) => {
     if (!title.trim()) {
       setCurrentTab("pengaturan");
       toast.error(t("titleRequired"));
@@ -354,24 +363,22 @@ export function TutorQuizForm({
     };
 
     setPublishPending(publishImmediately);
-    startTransition(async () => {
-      try {
-        const res = await saveQuizTemplateAction(courseId, initialData?.id || null, payload);
-        if (res.success) {
-          toast.success(
-            publishImmediately
-              ? t("published")
-              : isEdit
-              ? t("updated")
-              : t("savedDraft")
-          );
-          router.push(`/tutor/${courseId}/quizzes`);
-          router.refresh();
-        }
-      } catch {
-        toast.error(t("saveFailed"));
+    try {
+      const res = await saveQuizTemplateMutation.mutateAsync(payload);
+      if (res.success) {
+        toast.success(
+          publishImmediately
+            ? t("published")
+            : isEdit
+            ? t("updated")
+            : t("savedDraft")
+        );
+        router.push(`/tutor/${courseId}/quizzes`);
+        router.refresh();
       }
-    });
+    } catch {
+      toast.error(t("saveFailed"));
+    }
   };
 
   const headerTitle = isEdit

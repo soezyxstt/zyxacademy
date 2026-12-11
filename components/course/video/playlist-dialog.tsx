@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import {
   Dialog,
   DialogContent,
@@ -42,7 +44,21 @@ export function PlaylistDialog({
   const t = useTranslations("studentCourse");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [loading, setLoading] = useState(false);
+  const createPlaylistMutation = useMutation({
+    mutationKey: queryKeys.videos.mutation("create-playlist", courseId),
+    mutationFn: (input: { courseId: string; title: string; description: string | null }) =>
+      createVideoPlaylistAction(input.courseId, input.title, input.description),
+    retry: false,
+    networkMode: "always",
+  });
+  const updatePlaylistMutation = useMutation({
+    mutationKey: queryKeys.videos.mutation("update-playlist", courseId),
+    mutationFn: (input: { playlistId: string; title: string; description: string | null }) =>
+      updateVideoPlaylistAction(input.playlistId, input.title, input.description),
+    retry: false,
+    networkMode: "always",
+  });
+  const loading = createPlaylistMutation.isPending || updatePlaylistMutation.isPending;
 
   const isEditing = Boolean(playlist);
 
@@ -64,14 +80,13 @@ export function PlaylistDialog({
       return;
     }
 
-    setLoading(true);
     try {
       if (playlist) {
-        const res = await updateVideoPlaylistAction(
-          playlist.id,
-          cleanTitle,
-          description.trim() || null
-        );
+        const res = await updatePlaylistMutation.mutateAsync({
+          playlistId: playlist.id,
+          title: cleanTitle,
+          description: description.trim() || null,
+        });
         if (res.success) {
           toast.success(t("courseVideos.playlistUpdated"));
           onOpenChange(false);
@@ -80,11 +95,11 @@ export function PlaylistDialog({
           toast.error(t("courseVideos.playlistUpdateFailed"));
         }
       } else {
-        const res = await createVideoPlaylistAction(
+        const res = await createPlaylistMutation.mutateAsync({
           courseId,
-          cleanTitle,
-          description.trim() || null
-        );
+          title: cleanTitle,
+          description: description.trim() || null,
+        });
         if (res.success) {
           toast.success(t("courseVideos.playlistCreated"));
           onOpenChange(false);
@@ -95,8 +110,6 @@ export function PlaylistDialog({
       }
     } catch {
       toast.error(t("courseVideos.playlistProcessError"));
-    } finally {
-      setLoading(false);
     }
   }
 

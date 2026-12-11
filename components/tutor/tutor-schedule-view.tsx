@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { toast } from "@/components/ui/toast";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { ViewportSwitch } from "@/components/navigation";
@@ -33,6 +34,7 @@ import {
   getWeekScheduleDays,
 } from "@/lib/date-utils";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import type {
   OwnedBookingItem,
   OwnedSlotItem,
@@ -76,7 +78,56 @@ export function TutorScheduleView({
   const t = useTranslations("tutor.schedule");
   const { locale } = useAppLocale();
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const addSlotMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.schedule(currentUserId), "add-slot"],
+    mutationFn: addTutorSlotWithNotesAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const updateSlotMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.schedule(currentUserId), "update-slot"],
+    mutationFn: updateTutorSlotWithNotesAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteSlotMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.schedule(currentUserId), "delete-slot"],
+    mutationFn: deleteTutorSlotAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const moveSessionMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.schedule(currentUserId), "move-session"],
+    mutationFn: moveTutorSessionAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const decideTicketMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.schedule(currentUserId), "decide-ticket"],
+    mutationFn: decideTutorRescheduleTicketAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const replyTicketMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.schedule(currentUserId), "reply-ticket-message"],
+    mutationFn: replyTutorTicketMessageAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const copyAvailabilityMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.schedule(currentUserId), "copy-availability"],
+    mutationFn: copyTutorAvailabilityAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const isPending =
+    addSlotMutation.isPending ||
+    updateSlotMutation.isPending ||
+    deleteSlotMutation.isPending ||
+    moveSessionMutation.isPending ||
+    decideTicketMutation.isPending ||
+    replyTicketMutation.isPending ||
+    copyAvailabilityMutation.isPending;
   const [activeTab, setActiveTab] = useUrlTab("tab", "calendar");
   const [weekOffset, setWeekOffset] = useState(initialWeekOffset);
   const [searchQuery, setSearchQuery] = useState("");
@@ -237,111 +288,109 @@ export function TutorScheduleView({
     return true;
   });
 
-  const handleSaveSlot = () => {
+  const handleSaveSlot = async () => {
     if (!canSaveSlot) return;
-    startTransition(async () => {
-      if (editingSlotId) {
-        const res = await updateTutorSlotWithNotesAction({
-          slotId: editingSlotId,
-          dayOfWeek: derivedWeekday,
-          startTime: newSlotStart,
-          endTime: newSlotEnd,
-          mode: newSlotMode,
-          location: newSlotMode === "offline" ? newSlotLocation.trim() : undefined,
-          sessionDate: newSlotDate || undefined,
-          notes: newSlotNotes,
-          courseIds: newSlotCourseIds,
+    if (editingSlotId) {
+      const res = await updateSlotMutation.mutateAsync({
+        slotId: editingSlotId,
+        dayOfWeek: derivedWeekday,
+        startTime: newSlotStart,
+        endTime: newSlotEnd,
+        mode: newSlotMode,
+        location: newSlotMode === "offline" ? newSlotLocation.trim() : undefined,
+        sessionDate: newSlotDate || undefined,
+        notes: newSlotNotes,
+        courseIds: newSlotCourseIds,
+      });
+
+      if (res.success) {
+        const trimmedNote = newSlotNotes.trim();
+        setSlotNotes((current) => {
+          const next = { ...current };
+          if (trimmedNote) next[editingSlotId] = trimmedNote;
+          else delete next[editingSlotId];
+          return next;
         });
-
-        if (res.success) {
-          const trimmedNote = newSlotNotes.trim();
-          setSlotNotes((current) => {
-            const next = { ...current };
-            if (trimmedNote) next[editingSlotId] = trimmedNote;
-            else delete next[editingSlotId];
-            return next;
-          });
-          setSlotCourses((current) => {
-            const next = { ...current };
-            if (newSlotCourseIds.length > 0) next[editingSlotId] = [...newSlotCourseIds];
-            else delete next[editingSlotId];
-            return next;
-          });
-          setIsAddSlotOpen(false);
-          setEditingSlotId(null);
-          setNewSlotNotes("");
-          setNewSlotCourseIds([]);
-          toast.success(t("slotUpdated"));
-          router.refresh();
-        } else {
-          toast.error(res.error || t("slotUpdateFailed"));
-        }
-        return;
-      }
-
-      const weeksToCreate = Math.max(1, Math.min(4, repeatWeeks));
-      if (weeksToCreate === 1) {
-        const res = await addTutorSlotWithNotesAction({
-          dayOfWeek: derivedWeekday,
-          startTime: newSlotStart,
-          endTime: newSlotEnd,
-          mode: newSlotMode,
-          location: newSlotMode === "offline" ? newSlotLocation.trim() : undefined,
-          sessionDate: newSlotDate || undefined,
-          notes: newSlotNotes,
-          courseIds: newSlotCourseIds,
+        setSlotCourses((current) => {
+          const next = { ...current };
+          if (newSlotCourseIds.length > 0) next[editingSlotId] = [...newSlotCourseIds];
+          else delete next[editingSlotId];
+          return next;
         });
-
-        if (res.success) {
-          setIsAddSlotOpen(false);
-          setNewSlotNotes("");
-          setNewSlotCourseIds([]);
-          setRepeatWeeks(1);
-          toast.success(t("slotAdded"));
-          router.refresh();
-        } else {
-          toast.error(res.error || t("slotAddFailed"));
-        }
-        return;
+        setIsAddSlotOpen(false);
+        setEditingSlotId(null);
+        setNewSlotNotes("");
+        setNewSlotCourseIds([]);
+        toast.success(t("slotUpdated"));
+        router.refresh();
+      } else {
+        toast.error(res.error || t("slotUpdateFailed"));
       }
+      return;
+    }
 
-      let createdCount = 0;
-      let skippedCount = 0;
-      let lastError: string | undefined;
+    const weeksToCreate = Math.max(1, Math.min(4, repeatWeeks));
+    if (weeksToCreate === 1) {
+      const res = await addSlotMutation.mutateAsync({
+        dayOfWeek: derivedWeekday,
+        startTime: newSlotStart,
+        endTime: newSlotEnd,
+        mode: newSlotMode,
+        location: newSlotMode === "offline" ? newSlotLocation.trim() : undefined,
+        sessionDate: newSlotDate || undefined,
+        notes: newSlotNotes,
+        courseIds: newSlotCourseIds,
+      });
 
-      for (let weekIdx = 0; weekIdx < weeksToCreate; weekIdx += 1) {
-        const targetDate = weekIdx === 0 ? newSlotDate : addTutorialDays(newSlotDate, weekIdx * 7);
-        const res = await addTutorSlotWithNotesAction({
-          dayOfWeek: getIndonesianWeekdayFromDate(targetDate),
-          startTime: newSlotStart,
-          endTime: newSlotEnd,
-          mode: newSlotMode,
-          location: newSlotMode === "offline" ? newSlotLocation.trim() : undefined,
-          sessionDate: targetDate,
-          notes: newSlotNotes,
-          courseIds: newSlotCourseIds,
-        });
-        if (res.success) {
-          createdCount += 1;
-        } else {
-          skippedCount += 1;
-          lastError = res.error;
-        }
-      }
-
-      if (createdCount > 0) {
+      if (res.success) {
         setIsAddSlotOpen(false);
         setNewSlotNotes("");
         setNewSlotCourseIds([]);
         setRepeatWeeks(1);
-        const conflictSuffix =
-          skippedCount > 0 ? t("slotConflicts", { count: skippedCount }) : "";
-        toast.success(`${t("slotsAddedMultiple", { count: createdCount })}${conflictSuffix}`);
+        toast.success(t("slotAdded"));
         router.refresh();
       } else {
-        toast.error(lastError || t("slotAddFailed"));
+        toast.error(res.error || t("slotAddFailed"));
       }
-    });
+      return;
+    }
+
+    let createdCount = 0;
+    let skippedCount = 0;
+    let lastError: string | undefined;
+
+    for (let weekIdx = 0; weekIdx < weeksToCreate; weekIdx += 1) {
+      const targetDate = weekIdx === 0 ? newSlotDate : addTutorialDays(newSlotDate, weekIdx * 7);
+      const res = await addSlotMutation.mutateAsync({
+        dayOfWeek: getIndonesianWeekdayFromDate(targetDate),
+        startTime: newSlotStart,
+        endTime: newSlotEnd,
+        mode: newSlotMode,
+        location: newSlotMode === "offline" ? newSlotLocation.trim() : undefined,
+        sessionDate: targetDate,
+        notes: newSlotNotes,
+        courseIds: newSlotCourseIds,
+      });
+      if (res.success) {
+        createdCount += 1;
+      } else {
+        skippedCount += 1;
+        lastError = res.error;
+      }
+    }
+
+    if (createdCount > 0) {
+      setIsAddSlotOpen(false);
+      setNewSlotNotes("");
+      setNewSlotCourseIds([]);
+      setRepeatWeeks(1);
+      const conflictSuffix =
+        skippedCount > 0 ? t("slotConflicts", { count: skippedCount }) : "";
+      toast.success(`${t("slotsAddedMultiple", { count: createdCount })}${conflictSuffix}`);
+      router.refresh();
+    } else {
+      toast.error(lastError || t("slotAddFailed"));
+    }
   };
 
   const handleStartTimeChange = (val: string) => {
@@ -415,89 +464,81 @@ export function TutorScheduleView({
 
   const requestDeleteSlot = (slotId: string) => setSlotPendingDelete(slotId);
 
-  const handleDeleteSlot = (slotId: string) => {
-    startTransition(async () => {
-      const res = await deleteTutorSlotAction({ slotId });
-      if (res.success) {
-        setSlotNotes((current) => {
-          const next = { ...current };
-          delete next[slotId];
-          return next;
-        });
-        toast.success(t("slotDeleted"));
-        setSlotPendingDelete(null);
-        router.refresh();
-      } else {
-        toast.error(res.error || t("slotDeleteFailed"));
-      }
-    });
+  const handleDeleteSlot = async (slotId: string) => {
+    const res = await deleteSlotMutation.mutateAsync({ slotId });
+    if (res.success) {
+      setSlotNotes((current) => {
+        const next = { ...current };
+        delete next[slotId];
+        return next;
+      });
+      toast.success(t("slotDeleted"));
+      setSlotPendingDelete(null);
+      router.refresh();
+    } else {
+      toast.error(res.error || t("slotDeleteFailed"));
+    }
   };
 
-  const handleMoveSession = () => {
+  const handleMoveSession = async () => {
     if (!movingBooking || !targetMoveSlotId || !targetMoveDate) {
       toast.error(t("chooseSlotAndDate"));
       return;
     }
-    startTransition(async () => {
-      const res = await moveTutorSessionAction({
-        bookingId: movingBooking.id,
-        targetSlotId: targetMoveSlotId,
-        targetSessionDate: targetMoveDate,
-        reason: moveReasonInput,
-      });
-      if (res.success) {
-        setIsMoveSessionOpen(false);
-        setMovingBooking(null);
-        if (res.movedDirectly) {
-          toast.success(t("sessionMoved"));
-        } else {
-          toast.info(t("rescheduleSubmitted"));
-        }
-        router.refresh();
-      } else {
-        toast.error(res.error || t("sessionMoveFailed"));
-      }
+    const res = await moveSessionMutation.mutateAsync({
+      bookingId: movingBooking.id,
+      targetSlotId: targetMoveSlotId,
+      targetSessionDate: targetMoveDate,
+      reason: moveReasonInput,
     });
+    if (res.success) {
+      setIsMoveSessionOpen(false);
+      setMovingBooking(null);
+      if (res.movedDirectly) {
+        toast.success(t("sessionMoved"));
+      } else {
+        toast.info(t("rescheduleSubmitted"));
+      }
+      router.refresh();
+    } else {
+      toast.error(res.error || t("sessionMoveFailed"));
+    }
   };
 
-  const handleDecideTicket = () => {
+  const handleDecideTicket = async () => {
     if (!decidingTicket) return;
-    startTransition(async () => {
-      const res = await decideTutorRescheduleTicketAction({
-        ticketId: decidingTicket.id,
-        decision: ticketDecision,
-        decisionNotes: decisionNotesInput,
-      });
-      if (res.success) {
-        setIsDecideTicketOpen(false);
-        setDecidingTicket(null);
-        toast.success(
-          t("ticketDecisionSaved", {
-            decision: t(ticketDecision === "approved" ? "decisionApproved" : "decisionRejected"),
-          }),
-        );
-        router.refresh();
-      } else {
-        toast.error(res.error || t("ticketProcessFailed"));
-      }
+    const res = await decideTicketMutation.mutateAsync({
+      ticketId: decidingTicket.id,
+      decision: ticketDecision,
+      decisionNotes: decisionNotesInput,
     });
+    if (res.success) {
+      setIsDecideTicketOpen(false);
+      setDecidingTicket(null);
+      toast.success(
+        t("ticketDecisionSaved", {
+          decision: t(ticketDecision === "approved" ? "decisionApproved" : "decisionRejected"),
+        }),
+      );
+      router.refresh();
+    } else {
+      toast.error(res.error || t("ticketProcessFailed"));
+    }
   };
 
-  const handleReplyTicket = () => {
+  const handleReplyTicket = async () => {
     if (!openThreadId || replyText.trim().length === 0) return;
-    startTransition(async () => {
-      const res = await replyTutorTicketMessageAction({
-        ticketId: openThreadId,
-        message: replyText,
-      });
-      if (res.success) {
-        setReplyText("");
-        toast.success(t("replySent"));
-        router.refresh();
-      } else {
-        toast.error(res.error || t("replyFailed"));
-      }
+    const res = await replyTicketMutation.mutateAsync({
+      ticketId: openThreadId,
+      message: replyText,
     });
+    if (res.success) {
+      setReplyText("");
+      toast.success(t("replySent"));
+      router.refresh();
+    } else {
+      toast.error(res.error || t("replyFailed"));
+    }
   };
 
   const unbookedSlots = scheduleData.ownedSlots.filter((s) => s.sessionDate && !s.booking);
@@ -518,20 +559,18 @@ export function TutorScheduleView({
     ? scheduleData.ownedSlots.find((slot) => slot.id === slotPendingDelete) ?? null
     : null;
 
-  const handleCopyPreviousWeek = () => {
-    startTransition(async () => {
-      const result = await copyTutorAvailabilityAction(weekInfo.startOfWeekIso);
-      if (result.success) {
-        const conflictMessage =
-          result.conflicts.length > 0
-            ? t("slotConflicts", { count: result.conflicts.length })
-            : "";
-        toast.success(`${t("copiedSlots", { count: result.createdCount })}${conflictMessage}`);
-        router.refresh();
-      } else {
-        toast.error(result.error || t("copySlotFailed"));
-      }
-    });
+  const handleCopyPreviousWeek = async () => {
+    const result = await copyAvailabilityMutation.mutateAsync(weekInfo.startOfWeekIso);
+    if (result.success) {
+      const conflictMessage =
+        result.conflicts.length > 0
+          ? t("slotConflicts", { count: result.conflicts.length })
+          : "";
+      toast.success(`${t("copiedSlots", { count: result.createdCount })}${conflictMessage}`);
+      router.refresh();
+    } else {
+      toast.error(result.error || t("copySlotFailed"));
+    }
   };
 
   const openAddSlotDialog = () => {

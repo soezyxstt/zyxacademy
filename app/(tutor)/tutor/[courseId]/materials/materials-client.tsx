@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { Plus, Edit2, Trash2, BookOpen, FileText, MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -22,6 +23,7 @@ import { reconstructLegacyMaterialMarkdown } from "@/packages/academic/tutor-leg
 import { saveTutorMaterialAction, deleteTutorMaterialAction } from "@/app/actions/tutor-management";
 import { cleanSummary } from "@/lib/utils";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 
 interface MaterialChunk {
   chunkText: string;
@@ -53,7 +55,32 @@ interface Props {
 export function MaterialsClient({ courseId, initialMaterials, canManage }: Props) {
   const t = useTranslations("tutor.materials");
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const saveMaterialMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.materials(courseId), "save"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({
+      materialId,
+      title,
+      summary,
+      rawText,
+      expectedRevision,
+    }: {
+      materialId: string | null;
+      title: string;
+      summary: string;
+      rawText: string;
+      expectedRevision?: string;
+    }) => saveTutorMaterialAction(courseId, materialId, title, summary, rawText, expectedRevision),
+  });
+  const deleteMaterialMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.materials(courseId), "delete"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: ({ materialId, expectedRevision }: { materialId: string; expectedRevision?: string }) =>
+      deleteTutorMaterialAction(courseId, materialId, expectedRevision),
+  });
+  const isPending = saveMaterialMutation.isPending || deleteMaterialMutation.isPending;
 
   const [isOpen, setIsOpen] = useState(false);
   const [editingMaterial, setEditingMaterial] = useState<MaterialInstance | null>(null);
@@ -86,42 +113,40 @@ export function MaterialsClient({ courseId, initialMaterials, canManage }: Props
       return;
     }
 
-    startTransition(async () => {
-      try {
-        const res = await saveTutorMaterialAction(
-          courseId,
-          editingMaterial ? editingMaterial.id : null,
-          title,
-          summary,
-          rawText,
-          editingMaterial?.revision,
-        );
-        if (res.success) {
-          toast.success(editingMaterial ? t("updated") : t("added"));
-          setIsOpen(false);
-          router.refresh();
-        }
-      } catch {
-        toast.error(t("saveFailed"));
+    try {
+      const res = await saveMaterialMutation.mutateAsync({
+        materialId: editingMaterial ? editingMaterial.id : null,
+        title,
+        summary,
+        rawText,
+        expectedRevision: editingMaterial?.revision,
+      });
+      if (res.success) {
+        toast.success(editingMaterial ? t("updated") : t("added"));
+        setIsOpen(false);
+        router.refresh();
       }
-    });
+    } catch {
+      toast.error(t("saveFailed"));
+    }
   }
 
   async function handleDelete() {
     if (!deleteId) return;
 
-    startTransition(async () => {
-      try {
-        const res = await deleteTutorMaterialAction(courseId, deleteId, initialMaterials.find(material => material.id === deleteId)?.revision);
-        if (res.success) {
-          toast.success(t("deleted"));
-          setDeleteId(null);
-          router.refresh();
-        }
-      } catch {
-        toast.error(t("deleteFailed"));
+    try {
+      const res = await deleteMaterialMutation.mutateAsync({
+        materialId: deleteId,
+        expectedRevision: initialMaterials.find((material) => material.id === deleteId)?.revision,
+      });
+      if (res.success) {
+        toast.success(t("deleted"));
+        setDeleteId(null);
+        router.refresh();
       }
-    });
+    } catch {
+      toast.error(t("deleteFailed"));
+    }
   }
 
   return (

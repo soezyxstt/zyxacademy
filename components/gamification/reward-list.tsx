@@ -1,8 +1,10 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { ChevronDown, Inbox, Plus } from "lucide-react";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import { useRouter } from "next/navigation";
 import { cosmeticNameKeys } from "@/lib/gamification/labels";
 import { CatPractice } from "./cat-practice";
@@ -24,7 +26,9 @@ export function RewardList({ rewards, balance, appearance, onChangeReward, petHr
   const number = new Intl.NumberFormat(locale);
   const name = (item: GamificationReward) => cosmeticNameKeys[item.id] ? t(`gamificationUi.${cosmeticNameKeys[item.id]}`) : item.name;
   const [pendingId, setPendingId] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const submittingRef = useRef(false);
+  const changeMutation = useMutation({ mutationKey: queryKeys.gamification.mutation("change-reward"), mutationFn: (variables: { id: string; operation: "buy" | "equip"; slot: CosmeticSlot }) => (onChangeReward ?? changeReward)(variables.id, variables.operation, variables.slot), retry: false, networkMode: "always" });
+  const pending = changeMutation.isPending;
   const [error, setError] = useState(false);
   const [success, setSuccess] = useState(false);
   const [selected, setSelected] = useState<GamificationReward | null>(null);
@@ -36,8 +40,10 @@ export function RewardList({ rewards, balance, appearance, onChangeReward, petHr
   );
   const accessory = (item: GamificationReward) => item.slot === "pet_action" || item.slot === "pet_suit";
   const action = (item: GamificationReward) => item.id === "zyra-avatar-studio-cat" ? <span className="text-body-xs">{t("petStudio.free")}</span> : accessory(item) && item.owned ? <span className="text-body-xs">{t("achievementPage.owned")}</span> : <Button disabled={pending || item.equipped || (!item.owned && balance < item.priceLp)} variant={item.owned ? "outline" : "default"} onClick={() => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setError(false); setSuccess(false); setPendingId(item.id);
-    startTransition(async () => { try { const result = await (onChangeReward ?? changeReward)(item.id, item.owned ? "equip" : "buy", item.slot); if (!result.ok) setError(true); else { setSuccess(true); if (!onChangeReward) router.refresh(); } } catch { setError(true); } finally { setPendingId(null); } });
+    void (async () => { try { const result = await changeMutation.mutateAsync({ id: item.id, operation: item.owned ? "equip" : "buy", slot: item.slot }); if (!result.ok) setError(true); else { setSuccess(true); if (!onChangeReward) router.refresh(); } } catch { setError(true); } finally { submittingRef.current = false; setPendingId(null); } })();
   }}>
     {pending && pendingId === item.id ? t("achievementPage.wait") : item.equipped ? t("achievementPage.equipped") : item.owned ? t("achievementPage.equip") : t("achievementPage.buy")}
   </Button>;

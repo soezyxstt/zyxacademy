@@ -1,10 +1,14 @@
 "use client";
 
-import type { CodingProblemPublic } from "@/lib/coding/contracts";
+import { codingProblemPublicSchema, type CodingProblemPublic } from "@/lib/coding/contracts";
 import { adHocLiveCodingQuestion } from "@/lib/coding/live-config";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { useCallback, useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
 import { toast } from "@/components/ui/toast";
+import { requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Radio, Trophy, Users, AlertTriangle, Play, ChevronRight, CheckCircle2, StopCircle } from "lucide-react";
@@ -37,6 +41,48 @@ interface SessionData {
   questionCount: number;
 }
 
+const codingProblemsResponseSchema = z.object({
+  problems: z.array(codingProblemPublicSchema),
+});
+
+const quizTemplateSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  titleEn: z.string().nullable().optional(),
+  category: z.string(),
+  status: z.string(),
+  selectionRules: z
+    .record(z.string(), z.unknown())
+    .nullable()
+    .optional()
+    .transform((v) => v ?? undefined),
+});
+
+const quizTemplatesListSchema = z.array(quizTemplateSummarySchema);
+
+const liveSessionListItemSchema = z.object({
+  id: z.string(),
+  state: z.string(),
+  code: z.string(),
+  wsUrl: z.string().nullable().optional(),
+  hostToken: z.string().nullable().optional(),
+  questionCount: z.number().optional(),
+});
+
+const liveSessionsListSchema = z.array(liveSessionListItemSchema);
+
+const createLiveSessionResponseSchema = z.object({
+  sessionId: z.string(),
+  code: z.string(),
+  wsUrl: z.string().nullable(),
+  hostToken: z.string().nullable(),
+  questionCount: z.number(),
+});
+
+const liveControlResponseSchema = z.object({
+  ok: z.boolean(),
+});
+
 type Phase = "setup" | "session";
 
 export interface TutorLiveConsoleProps {
@@ -51,7 +97,15 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
   const [codingChoice, setCodingChoice] = useState("none");
   useEffect(() => {
     const controller = new AbortController();
-    void fetch(`/api/coding/problems?${new URLSearchParams({ courseId, locale })}`, { signal: controller.signal }).then(async (response) => { if (response.ok) setCodingProblems((await response.json()).problems); }).catch(() => {});
+    void requestJson(
+      `/api/coding/problems?${new URLSearchParams({ courseId, locale })}`,
+      codingProblemsResponseSchema,
+      { signal: controller.signal },
+    )
+      .then((data) => {
+        if (!controller.signal.aborted) setCodingProblems(data.problems);
+      })
+      .catch(() => {});
     return () => controller.abort();
   }, [courseId, locale]);
   const [phase, setPhase] = useState<Phase>("setup");
@@ -60,9 +114,36 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
   const [session, setSession] = useState<SessionData | null>(null);
-  const [controlling, setControlling] = useState(false);
+  const createSessionMutation = useMutation({
+    mutationKey: [...queryKeys.live.sessions(courseId), "create"],
+    mutationFn: async (payload: { templateId?: string; codingQuestions?: ReturnType<typeof adHocLiveCodingQuestion>[] }) =>
+      requestJson("/api/live/sessions", createLiveSessionResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          courseId,
+          locale,
+          ...(payload.templateId ? { templateId: payload.templateId } : {}),
+          ...(payload.codingQuestions ? { codingQuestions: payload.codingQuestions } : {}),
+        }),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const controlMutation = useMutation({
+    mutationKey: [...queryKeys.live.sessions(courseId), "control"],
+    mutationFn: async (payload: { sessionId: string; action: "start" | "next" | "reveal" | "end" }) =>
+      requestJson(`/api/live/${payload.sessionId}/control`, liveControlResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: payload.action }),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const creating = createSessionMutation.isPending;
+  const controlling = controlMutation.isPending;
 
   const wsUrl =
     session && session.wsUrl && session.hostToken
@@ -76,42 +157,25 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
       setLoading(true);
       setLoadError(null);
       try {
-        const [templatesRes, sessionsRes] = await Promise.all([
-          fetch(`/api/quiz/templates?courseId=${courseId}`, { signal }),
-          fetch(`/api/live/sessions?${new URLSearchParams({ courseId, locale })}`, { signal }),
-        ]);
-
-        if (!templatesRes.ok) {
-          throw new Error(t("templateLoadFailed"));
-        }
-        if (!sessionsRes.ok) {
-          throw new Error(t("sessionLoadFailed"));
-        }
-
         const [templatesData, sessionsData] = await Promise.all([
-          templatesRes.json(),
-          sessionsRes.json(),
+          requestJson(`/api/quiz/templates?courseId=${encodeURIComponent(courseId)}`, quizTemplatesListSchema, { signal }),
+          requestJson(`/api/live/sessions?${new URLSearchParams({ courseId, locale })}`, liveSessionsListSchema, { signal }),
         ]);
 
-        if (Array.isArray(templatesData)) {
-          const valid = templatesData.filter((t: Template) => {
-            if (t.status !== "published") return false;
-            if (t.category === "simulation") return false;
-            const rules = t.selectionRules;
-            if (rules && typeof rules === "object" && (rules as Record<string, unknown>).assessmentType === "tryout") {
-              return false;
-            }
-            return true;
-          });
-          setTemplates(valid);
-        }
+        const valid = templatesData.filter((t) => {
+          if (t.status !== "published") return false;
+          if (t.category === "simulation") return false;
+          const rules = t.selectionRules;
+          if (rules && typeof rules === "object" && rules.assessmentType === "tryout") {
+            return false;
+          }
+          return true;
+        });
+        setTemplates(valid);
 
         // Recover active lobby or in-progress session if present
-        if (Array.isArray(sessionsData) && sessionsData.length > 0) {
-          const active = sessionsData.find(
-            (s: { id: string; state: string; code: string; wsUrl?: string | null; hostToken?: string | null; questionCount?: number }) =>
-              s.state !== "ended" && s.hostToken,
-          );
+        if (sessionsData.length > 0) {
+          const active = sessionsData.find((s) => s.state !== "ended" && s.hostToken);
 
           if (active) {
             setSession({
@@ -142,56 +206,36 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
     return () => ac.abort();
   }, [loadInitialData]);
 
-  const createSession = useCallback(async () => {
+  const createSession = async () => {
     if (!selectedTemplateId && codingChoice === "none") {
       toast.error(t("selectTemplateFirst"));
       return;
     }
-    setCreating(true);
     try {
-      const res = await fetch("/api/live/sessions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ courseId, locale, ...(codingChoice === "none" ? { templateId: selectedTemplateId } : {}), ...(codingChoice !== "none" ? { codingQuestions: [adHocLiveCodingQuestion({ problemId: JSON.parse(codingChoice)[0], version: JSON.parse(codingChoice)[1] })] } : {}) }),
-      });
-      if (!res.ok) {
-        throw new Error(t("createFailed"));
-      }
-      const data: SessionData = await res.json();
+      const data = await createSessionMutation.mutateAsync(
+        codingChoice === "none"
+          ? { templateId: selectedTemplateId }
+          : { codingQuestions: [adHocLiveCodingQuestion({ problemId: JSON.parse(codingChoice)[0], version: JSON.parse(codingChoice)[1] })] },
+      );
       setSession(data);
       setPhase("session");
       toast.success(t("sessionCreated"));
     } catch {
       toast.error(t("createFailed"));
-    } finally {
-      setCreating(false);
     }
-  }, [courseId, selectedTemplateId, codingChoice, locale, t]);
+  };
 
-  const control = useCallback(
-    async (action: "start" | "next" | "reveal" | "end") => {
-      if (!session) return;
-      if (action === "end") void hapticHeavy();
-      else if (action === "next") void hapticLight();
-      else void hapticMedium();
-      setControlling(true);
-      try {
-        const res = await fetch(`/api/live/${session.sessionId}/control`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action }),
-        });
-        if (!res.ok) {
-          throw new Error(t("controlFailed"));
-        }
-      } catch {
-        toast.error(t("controlFailed"));
-      } finally {
-        setControlling(false);
-      }
-    },
-    [session, t],
-  );
+  const control = async (action: "start" | "next" | "reveal" | "end") => {
+    if (!session) return;
+    if (action === "end") void hapticHeavy();
+    else if (action === "next") void hapticLight();
+    else void hapticMedium();
+    try {
+      await controlMutation.mutateAsync({ sessionId: session.sessionId, action });
+    } catch {
+      toast.error(t("controlFailed"));
+    }
+  };
 
   if (!process.env.NEXT_PUBLIC_REALTIME_URL) {
     return (
