@@ -255,10 +255,14 @@ function fixtureDefinition(entry: CaseInputs) {
   };
 }
 
+const patternOf = (path: string) =>
+  path.replace(/^app\/\(student\)/, "").replace(/\/page\.tsx$/, "").replace(/\/\([^/]+\)/g, "") || "/";
+
 const resultFor = (platform: Platform, source: string, current: CaseInputs, assertions: number) => {
   const summary = summaries[platform];
   if (!summary) return { status: "not_recorded" };
-  const item = summary.data.routes?.find((row: any) => row.source === source)?.cases?.find((row: any) => row.id === current.id);
+  const pattern = patternOf(source);
+  const item = summary.data.routes?.find((row: any) => row.source === source || patternOf(row.source) === pattern)?.cases?.find((row: any) => row.id === current.id);
   const provenance = { summary: summary.path, sourceHead: summary.provenance.sourceHead ?? summary.data.sourceHead ?? null,
     checkoutSha: summary.provenance.checkoutSha ?? null,
     workflowRun: summary.data.workflowRun ?? summary.provenance.workflowRun ?? null, artifact: summary.provenance.artifact ?? null,
@@ -271,7 +275,7 @@ const resultFor = (platform: Platform, source: string, current: CaseInputs, asse
   const statusAtRun = item.result ?? "not_run";
   const status = changedFields.length ? "historical_changed" : statusAtRun;
   const capture = summary.captureIndex?.captures.find((entry: any) =>
-    entry.route === source && entry.caseId === current.id && entry.theme === item.theme &&
+    (entry.route === source || patternOf(entry.route) === pattern) && entry.caseId === current.id && entry.theme === item.theme &&
     entry.fixturePath === item.path && entry.status === "passed" && item.result === "passed" &&
     item.artifacts?.some((member: string) => `smoke/${member}` === entry.artifactMember));
   return { status, status_at_run: statusAtRun, assertions_verified: status === "passed" ? assertions : 0,
@@ -298,7 +302,7 @@ function countDeviceCases(cases: DeviceCase[], platform: Platform) {
 const docs = "docs/native-readiness.md";
 const rows = manifest.routes.map(route => {
   const source = route.source;
-  const pattern = source.replace(/^app\/\(student\)/, "").replace(/\/page\.tsx$/, "");
+  const pattern = patternOf(source);
   const area = (Object.entries(studentPatterns).find(([, values]) => values.includes(pattern))?.[0]) as StudentArea | undefined;
   if (!area || !operations[pattern]) throw new Error(`Missing route mapping: ${source}`);
   const info = areaInfo[area];
