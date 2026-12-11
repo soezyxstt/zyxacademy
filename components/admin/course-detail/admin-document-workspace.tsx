@@ -836,7 +836,7 @@ export function AdminDocumentWorkspace({
             </div>
           ) : (
             /* Wide Editor Layout for Artikel / Diktat */
-            <div className="mx-auto max-w-5xl space-y-(--related-gap) py-(--related-gap)">
+            <div className="space-y-(--related-gap) py-(--related-gap)">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-heading text-body-base font-bold text-foreground">

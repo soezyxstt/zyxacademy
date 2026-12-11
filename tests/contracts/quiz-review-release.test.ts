@@ -101,7 +101,7 @@ describe("quiz review release", () => {
   });
 
   test("binds the release decision and snapshot to the owner, template, and final status", () => {
-    const page = readFileSync("app/(student)/courses/[id]/quiz/[quizId]/page.tsx", "utf8");
+    const page = readFileSync("app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx", "utf8");
     const attempts = page.slice(page.indexOf("const previousAttempts ="), page.indexOf("const parsedRules ="));
     expect(attempts).toContain("eq(studentQuizAttempts.studentId, studentId)");
     expect(attempts).toContain("eq(studentQuizAttempts.templateId, quizId)");

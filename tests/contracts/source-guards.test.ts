@@ -25,16 +25,16 @@ describe("source guards: admin authentication", () => {
   });
 
   test("courses page maintains assertAdmin guard", () => {
-    expect(source("app/(admin)/admin/(academic)/courses/page.tsx")).toContain("await assertAdmin()");
+    expect(source("app/(admin)/admin/(academic)/courses/(index)/page.tsx")).toContain("await assertAdmin()");
   });
 
   test("all direct course management pages require admin", () => {
     const courseRoot = "app/(admin)/admin/(academic)/courses/[slug]";
     for (const path of [
-      "page.tsx",
+      "(index)/page.tsx",
       "bab/page.tsx",
-      "documents/page.tsx",
-      "quizzes/page.tsx",
+      "documents/(index)/page.tsx",
+      "quizzes/(index)/page.tsx",
       "questions/page.tsx",
       "flashcards/page.tsx",
       "results/page.tsx",
@@ -46,7 +46,7 @@ describe("source guards: admin authentication", () => {
 
   test("course root renders overview tab and bundle review routes redirect into entity workspace", () => {
     const courseRoot = "app/(admin)/admin/(academic)/courses/[slug]";
-    const page = source(`${courseRoot}/page.tsx`);
+    const page = source(`${courseRoot}/(index)/page.tsx`);
     expect(page).toContain("<CourseOverviewTab");
     expect(page).not.toContain("<ChaptersTab");
     expect(page).not.toContain("CourseDetailClient");
@@ -302,7 +302,7 @@ describe("source guards: public demo boundaries", () => {
   });
 
   test("public demo routes stay noindex", () => {
-    expect(source("app/(marketing)/demo/page.tsx")).toContain("noIndex: true");
+    expect(source("app/(marketing)/demo/(index)/page.tsx")).toContain("noIndex: true");
     expect(source("app/(marketing)/demo/[view]/page.tsx")).toContain("noIndex: true");
     expect(source("lib/site.ts")).toMatch(/noIndex[\s\S]*index: false[\s\S]*follow: false/);
   });

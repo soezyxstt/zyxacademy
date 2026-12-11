@@ -40,7 +40,6 @@ export async function LegalDocumentPage({
         <SectionContainer
           tight
           className="overflow-hidden border-b border-border bg-background"
-          contentClassName="max-w-6xl"
         >
           <div className="grid gap-(--reading-section-gap) lg:grid-cols-12 lg:gap-section-sm">
             <aside className="lg:col-span-3">

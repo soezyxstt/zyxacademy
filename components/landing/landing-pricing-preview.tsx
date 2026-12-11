@@ -34,7 +34,7 @@ export async function LandingPricingPreview({
         </p>
       </div>
 
-      <div className="mx-auto mt-8 max-w-6xl text-left">
+      <div className="mt-8 text-left">
         {dehydratedState ? (
           <HydrationBoundary state={dehydratedState}>
             <PlanPreviewGrid perPerson showConsultationLink />

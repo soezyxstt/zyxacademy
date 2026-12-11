@@ -295,7 +295,7 @@ describe("native Student assessment against PostgreSQL and legacy quiz/tryout ha
   });
 
   test("web quiz resume restores stable and legacy choices, text and essay attachments without exposing answer keys", async () => {
-    const { default: quizPage } = await import("@/app/(student)/courses/[id]/quiz/[quizId]/page");
+    const { default: quizPage } = await import("@/app/(student)/courses/[id]/quiz/[quizId]/(index)/page");
     const templateId = "web-resume-quiz";
     const attemptId = "web-resume-attempt";
     const db = database.testDb;

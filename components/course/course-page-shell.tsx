@@ -33,7 +33,7 @@ export function CoursePageShell({
   children,
   className,
   fullWidth = false,
-  maxWidth = "7xl",
+  maxWidth = "full",
 }: CoursePageShellProps) {
   if (fullWidth) {
     return (

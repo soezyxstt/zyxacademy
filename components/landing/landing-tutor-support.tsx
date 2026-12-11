@@ -27,7 +27,7 @@ export async function LandingTutorSupport() {
         </p>
       </div>
 
-      <div className="mx-auto mt-8 grid max-w-6xl divide-y divide-border border-y border-border md:grid-cols-3 md:divide-x md:divide-y-0">
+      <div className="mt-8 grid divide-y divide-border border-y border-border md:grid-cols-3 md:divide-x md:divide-y-0">
         {supportOptions.map((option) => {
           const Icon = option.icon;
           return (

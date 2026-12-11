@@ -5,7 +5,7 @@ export default function BlogArticleLoading() {
   return (
     <article role="status" className="min-h-screen bg-background pb-20">
       <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
-      <div className="mx-auto max-w-7xl px-(--page-gutter) py-6 md:py-8" aria-hidden="true">
+      <div className="w-full px-(--page-gutter) py-6 md:py-8" aria-hidden="true">
         <div className="grid grid-cols-1 items-start gap-(--reading-section-gap) lg:grid-cols-12 lg:gap-section-sm">
           <div className="space-y-(--section-gap) lg:col-span-9">
             <div className="min-w-0 space-y-(--section-gap)">

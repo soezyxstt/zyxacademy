@@ -262,7 +262,7 @@ export function CourseAttemptReviewSkeleton({ announce = true }: AnnounceProp) {
 export function CourseSolutionReaderSkeleton({ announce = true, embedded = false }: AnnounceProp & { embedded?: boolean }) {
   return (
     <CourseSkeletonRegion testId="course-solution-reader-skeleton" announce={announce}>
-      <div className={embedded ? "w-full space-y-(--section-gap)" : "mx-auto w-full max-w-7xl space-y-(--section-gap) px-4 py-(--section-gap) md:px-(--page-gutter)"}>
+      <div className={embedded ? "w-full space-y-(--section-gap)" : "w-full space-y-(--section-gap) px-4 py-(--section-gap) md:px-(--page-gutter)"}>
         {!embedded ? (
           <div className="flex items-center justify-between border-b border-border/50 pb-2 gap-2">
             <div className="min-w-0 flex-1 space-y-1.5">

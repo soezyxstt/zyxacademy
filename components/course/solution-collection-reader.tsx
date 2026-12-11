@@ -386,7 +386,7 @@ function ReaderContent({ collection, courseHref, backHref, initialRevealed, rend
     }
     setSheetOpen(false);
   };
-  return <div className={embedded ? "w-full space-y-(--section-gap)" : "mx-auto w-full max-w-7xl space-y-(--section-gap) px-4 py-(--section-gap) md:px-(--page-gutter)"}>
+  return <div className={embedded ? "w-full space-y-(--section-gap)" : "w-full space-y-(--section-gap) px-4 py-(--section-gap) md:px-(--page-gutter)"}>
     {active ? <Button variant="outline" className="sr-only text-body-sm focus:not-sr-only" onClick={() => headingRef.current?.focus()}>{t("skipToQuestion")}</Button> : null}
     {!embedded ? <PageHeader title={collection.title} backHref={backHref ?? courseHref} backLabel={t("back")} /> : null}
     <div className="flex items-center justify-between gap-2 border-b border-border pb-2 text-body-sm text-muted-foreground">

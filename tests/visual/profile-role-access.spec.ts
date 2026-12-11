@@ -68,7 +68,7 @@ test.beforeAll(async () => {
   "@/lib/gamification/social", "@/lib/gamification/queries", "@/lib/student/course-catalog", "@/lib/gamification/profile-aggregate"]);
  const result = await build({ stdin: { contents: `
   import React from 'react'; import {createRoot} from 'react-dom/client';
-  import Profile from '@/app/(student)/profile/page'; import Edit from '@/app/(student)/profile/edit/page';
+  import Profile from '@/app/(student)/profile/(index)/page'; import Edit from '@/app/(student)/profile/edit/page';
   import {GamificationDashboardSummary} from '@/components/gamification/dashboard-summary';
   import RouteTemplate from '@/app/template'; import {PageTransition} from '@/components/ui/page-transition';
   import {usePathname,useRouter} from 'next/navigation';

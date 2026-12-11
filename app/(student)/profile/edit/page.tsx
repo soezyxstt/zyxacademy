@@ -28,7 +28,7 @@ export default async function ProfileEditPage() {
 
   const editorData = await getProfileEditorData(session.user);
   return (
-    <ApplicationPage maxWidth="7xl" spacing="space-y-(--compact-gap)">
+    <ApplicationPage spacing="space-y-(--compact-gap)">
       <PageHeader
         title={<TranslatedText namespace="student" messageKey="profile.editTitle" />}
       />

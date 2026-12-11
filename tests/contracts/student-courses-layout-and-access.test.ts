@@ -6,7 +6,7 @@ const source = (path: string) => readFileSync(path, "utf8");
 
 describe("student courses layout, whatsapp contact, and material access contracts", () => {
   test("courses index uses consistent ApplicationPage and PageHeader with WhatsApp contact", () => {
-    const coursesPage = source("app/(student)/courses/page.tsx");
+    const coursesPage = source("app/(student)/courses/(index)/page.tsx");
 
     // Standard shell components
     expect(coursesPage).toContain("<StudentCourseCatalogView");
@@ -52,7 +52,7 @@ describe("student courses layout, whatsapp contact, and material access contract
   });
 
   test("course materials lock premium content while keeping free pdfs accessible", () => {
-    const materialPage = source("app/(student)/courses/[id]/material/page.tsx");
+    const materialPage = source("app/(student)/courses/[id]/material/(index)/page.tsx");
     const materialDetail = source("app/(student)/courses/[id]/material/[materialId]/page.tsx");
 
     // Free PDF condition
@@ -83,9 +83,9 @@ describe("student courses layout, whatsapp contact, and material access contract
 
   test("no em dashes or en dashes in student modified surfaces", () => {
     const files = [
-      "app/(student)/courses/page.tsx",
-      "app/(student)/courses/[id]/page.tsx",
-      "app/(student)/courses/[id]/material/page.tsx",
+      "app/(student)/courses/(index)/page.tsx",
+      "app/(student)/courses/[id]/(index)/page.tsx",
+      "app/(student)/courses/[id]/material/(index)/page.tsx",
       "app/(student)/courses/[id]/material/[materialId]/page.tsx",
       "app/(student)/courses/[id]/flashcard/page.tsx",
       "app/(student)/courses/[id]/tryout/[tryoutId]/page.tsx",

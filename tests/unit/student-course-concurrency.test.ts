@@ -188,8 +188,8 @@ function findElement(node: any, predicate: (n: any) => boolean): any {
 
 // Import actual production implementations
 const { default: CourseLayout } = await import("@/app/(student)/courses/[id]/layout");
-const { default: CourseOverviewPage } = await import("@/app/(student)/courses/[id]/page");
-const { default: CourseMaterialListPage } = await import("@/app/(student)/courses/[id]/material/page");
+const { default: CourseOverviewPage } = await import("@/app/(student)/courses/[id]/(index)/page");
+const { default: CourseMaterialListPage } = await import("@/app/(student)/courses/[id]/material/(index)/page");
 
 describe("student course navigation concurrency and streaming invariants", () => {
   beforeEach(() => {

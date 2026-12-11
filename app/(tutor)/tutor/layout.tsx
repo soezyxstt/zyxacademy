@@ -1,14 +1,8 @@
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
-import { hasAnyPeran } from "@/lib/auth/request-cache";
+import type { ReactNode } from "react";
 
-export default async function TutorLayout({ children }: { children: React.ReactNode }) {
-
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user) redirect("/");
-
-  if (!(await hasAnyPeran(session.user.id, ["tutor"], { allowAdmin: true }))) redirect("/");
-
+// The parent (tutor) layout already requires the tutor role with
+// allowAdmin false, which is stricter than an allowAdmin true check here,
+// so this segment needs no second session or role lookup.
+export default function TutorLayout({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }

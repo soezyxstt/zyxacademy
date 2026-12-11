@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { routeCandidate } from "../../scripts/check-i18n-coverage.ts";
 import { countCopy, regressions, scanCopy, scanShell } from "../../scripts/check-i18n-source.ts";
 
-const path = "app/(student)/courses/page.tsx";
+const path = "app/(student)/courses/(index)/page.tsx";
 const copy = (code: string, filename = path) => scanCopy(filename, code).map(({ sink, text }) => [sink, text]);
 
 test("finds fixed select labels, submit text, and accessible names at their presentation site", () => {
@@ -185,8 +185,8 @@ test("gates added occurrences while tolerating line shifts and a stale baseline"
 });
 
 test("counts actual Next route modules and skips private folders and test fixtures", () => {
-  expect(routeCandidate("app/(student)/courses/[id]/page.tsx")).toEqual({
-    path: "app/(student)/courses/[id]/page.tsx",
+  expect(routeCandidate("app/(student)/courses/[id]/(index)/page.tsx")).toEqual({
+    path: "app/(student)/courses/[id]/(index)/page.tsx",
     url: "/courses/[id]",
     area: "student-web",
     kind: "page",

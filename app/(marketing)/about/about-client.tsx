@@ -80,7 +80,7 @@ export function AboutClient() {
 
       <Reveal>
         <SectionContainer className="relative z-10 border-b border-border bg-background py-16 md:py-24">
-          <div className="mx-auto max-w-5xl space-y-(--reading-section-gap)">
+          <div className="space-y-(--reading-section-gap)">
             <div className="max-w-3xl space-y-3">
               <SectionHeading as="h2" tier="primary" className="text-foreground">
                 {t("about.founderSectionTitle")}
@@ -123,7 +123,7 @@ export function AboutClient() {
 
       <Reveal>
         <SectionContainer className="relative z-10 bg-background py-16 md:py-24">
-          <div className="mx-auto max-w-5xl space-y-(--reading-section-gap)">
+          <div className="space-y-(--reading-section-gap)">
             <div className="max-w-3xl space-y-3">
               <SectionHeading as="h2" tier="primary" className="text-foreground">
                 {t("about.peopleTitle")}
