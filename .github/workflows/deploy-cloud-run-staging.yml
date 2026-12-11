@@ -464,7 +464,7 @@ jobs:
           tagged_image="${image_repo}:${tag_suffix}"
           revision_suffix="r${GITHUB_RUN_ID}a${GITHUB_RUN_ATTEMPT}"
           revision="${CLOUD_RUN_SERVICE}-${revision_suffix}"
-          traffic_tag="c-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          traffic_tag="c-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
 
           gcloud --quiet --project "$GCP_PROJECT" auth configure-docker "$registry"
           docker tag "zyx-staging-marketing:$GITHUB_SHA" "$tagged_image"
