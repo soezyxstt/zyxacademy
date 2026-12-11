@@ -1,7 +1,7 @@
 import { environmentManager, QueryClient } from "@tanstack/react-query";
 import { setOfflineAccount } from "@/lib/offline/cache-scope";
 import { retryQuery } from "./http";
-import { queryAccountId } from "./keys";
+import { isSessionScopedKey, queryAccountId } from "./keys";
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -40,17 +40,17 @@ export function syncQueryAccount(client: QueryClient, userId: string | null): vo
   if (accounts.has(client) && accounts.get(client) === userId) return;
   accounts.set(client, userId);
   if (typeof window !== "undefined" && (userId !== null || navigator.onLine !== false)) setOfflineAccount(userId);
+  const shouldClearKey = (key: readonly unknown[]) => {
+    const owner = queryAccountId(key);
+    return (owner !== undefined && owner !== userId) || isSessionScopedKey(key);
+  };
   const filters = {
-    predicate: (query: { queryKey: readonly unknown[] }) => {
-      const owner = queryAccountId(query.queryKey);
-      return owner !== undefined && owner !== userId;
-    },
+    predicate: (query: { queryKey: readonly unknown[] }) => shouldClearKey(query.queryKey),
   };
   void client.cancelQueries(filters);
   client.removeQueries(filters);
   for (const mutation of client.getMutationCache().getAll()) {
-    const owner = queryAccountId(mutation.options.mutationKey ?? []);
-    if (owner !== undefined && owner !== userId) client.getMutationCache().remove(mutation);
+    if (shouldClearKey(mutation.options.mutationKey ?? [])) client.getMutationCache().remove(mutation);
   }
   if (typeof window !== "undefined" && (userId !== null || navigator.onLine !== false)) {
     void import("@/lib/offline/reading-cache")

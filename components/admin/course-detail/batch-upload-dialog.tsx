@@ -2,6 +2,7 @@
 
 import { formatBytes } from "@/lib/media";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
 import { useTranslations } from "@/lib/i18n/client";
@@ -54,6 +55,7 @@ import {
   X,
 } from "lucide-react";
 import { batchStandardizeDocumentsAction } from "@/app/(admin)/admin/(academic)/courses/actions";
+import { queryKeys } from "@/lib/query/keys";
 import {
   LEVEL1_CATEGORIES,
   getSubcategoriesForLevel1,
@@ -254,7 +256,16 @@ export function BatchUploadDialog({
   const [categoryDragOver, setCategoryDragOver] = useState<MaterialLevel1Category | null>(null);
   const [chapterDragOver, setChapterDragOver] = useState<string | null>(null);
   const [uploadRunning, setUploadRunning] = useState(false);
-  const [isBatchFormattingAi, setIsBatchFormattingAi] = useState(false);
+  const {
+    mutateAsync: batchStandardizeDocuments,
+    isPending: isBatchFormattingAi,
+  } = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "batchStandardizeDocuments"),
+    mutationFn: (input: Parameters<typeof batchStandardizeDocumentsAction>[0]) =>
+      batchStandardizeDocumentsAction(input),
+    retry: false,
+    networkMode: "always",
+  });
   const [commitError, setCommitError] = useState<string | null>(null);
   const [summary, setSummary] = useState<UploadSummary | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -308,7 +319,6 @@ export function BatchUploadDialog({
     setCategoryDragOver(null);
     setChapterDragOver(null);
     setUploadRunning(false);
-    setIsBatchFormattingAi(false);
     setCommitError(null);
     setSummary(null);
     draggingIdsRef.current = [];
@@ -384,7 +394,6 @@ export function BatchUploadDialog({
 
   const handleBatchFormatAi = useCallback(async () => {
     if (docs.length === 0) return;
-    setIsBatchFormattingAi(true);
 
     try {
       const filesToFormat = docs.map((d) => ({
@@ -392,7 +401,7 @@ export function BatchUploadDialog({
         filename: d.originalName,
       }));
 
-      const results = await batchStandardizeDocumentsAction({
+      const results = await batchStandardizeDocuments({
         files: filesToFormat,
         courseId,
         courseTitle,
@@ -444,10 +453,8 @@ export function BatchUploadDialog({
     } catch (err) {
       console.error("Batch AI format failed:", err);
       toast.error(t("documents.batch.aiFormatFailed"));
-    } finally {
-      setIsBatchFormattingAi(false);
     }
-  }, [docs, courseId, courseTitle, sortedChapters, t]);
+  }, [batchStandardizeDocuments, docs, courseId, courseTitle, sortedChapters, t]);
 
 
   const runHashAndDedup = useCallback(

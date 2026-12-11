@@ -2,8 +2,13 @@
 
 import { PublicLinksSkeleton } from "@/components/admin/content-loading-skeletons";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { useTranslations } from "@/lib/i18n/client";
+import { useQueryAccountId } from "@/hooks/use-query-account";
+import { ApiError, ApiResponseError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import {
   ArrowDown,
   ArrowUp,
@@ -51,23 +56,46 @@ import {
   isValidHttpUrl,
   linkColor,
 } from "@/lib/links";
-import type { LinkTranslations } from "@/lib/link-translations";
+const linkRowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  url: z.string(),
+  description: z.string().nullable().optional(),
+  translations: z
+    .object({
+      en: z
+        .object({
+          title: z.string().nullable().optional(),
+          description: z.string().nullable().optional(),
+        })
+        .optional(),
+    })
+    .nullable()
+    .optional(),
+  icon: z.string().nullable().optional(),
+  category: z.string().nullable().optional(),
+  color: z.string().nullable().optional(),
+  sortOrder: z.number(),
+  isActive: z.boolean(),
+  createdById: z.string().nullable().optional(),
+  createdAt: z.union([z.string(), z.number()]).nullable().optional(),
+  updatedAt: z.union([z.string(), z.number()]).nullable().optional(),
+});
 
-export type LinkRow = {
-  id: string;
-  title: string;
-  url: string;
-  description: string | null;
-  translations?: LinkTranslations | null;
-  icon: string | null;
-  category: string | null;
-  color: string | null;
-  sortOrder: number;
-  isActive: boolean;
-  createdById: string | null;
-  createdAt: string;
-  updatedAt: string;
-};
+const linksListResponseSchema = z.object({
+  success: z.literal(true),
+  links: z.array(linkRowSchema),
+});
+
+const linkMutationResponseSchema = z.object({
+  success: z.boolean(),
+  link: linkRowSchema.optional(),
+  message: z.string().optional(),
+});
+
+type LinksListResponse = z.infer<typeof linksListResponseSchema>;
+
+export type LinkRow = z.infer<typeof linkRowSchema>;
 
 type LinkForm = {
   title: string;
@@ -99,44 +127,211 @@ function displayUrl(url: string): string {
 
 export function LinksManager() {
   const t = useTranslations("admin.linksManager");
-  const [links, setLinks] = useState<LinkRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const accountId = useQueryAccountId();
+  const queryClient = useQueryClient();
+  const linksQueryKey = queryKeys.admin.links(accountId);
   const [filterCategory, setFilterCategory] = useState<string | null>(null);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<LinkRow | null>(null);
   const [form, setForm] = useState<LinkForm>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [movingId, setMovingId] = useState<string | null>(null);
 
-  const fetchLinks = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/admin/links");
-      const data = await res.json();
-      if (data.success && Array.isArray(data.links)) {
-        setLinks(data.links);
+  const linksQuery = useQuery({
+    queryKey: linksQueryKey,
+    queryFn: ({ signal }) => requestJson("/api/admin/links", linksListResponseSchema, { signal }),
+  });
+
+  const links = useMemo(() => linksQuery.data?.links ?? [], [linksQuery.data]);
+  const loading = linksQuery.isPending || (linksQuery.isError && linksQuery.isFetching);
+  const error = linksQuery.isError
+    ? linksQuery.error instanceof ApiError || linksQuery.error instanceof ApiResponseError
+      ? t("loadFailed")
+      : t("networkLoadFailed")
+    : null;
+
+  const hasPendingOrderMutation = () =>
+    queryClient.isMutating({
+      predicate: (mutation) => mutation.options.scope?.id === "admin-links-order",
+    }) > 0;
+
+  const saveLinkMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("links", "save", accountId),
+    mutationFn: async (variables: {
+      editingId: string | null;
+      payload: {
+        title: string;
+        url: string;
+        description: string | undefined;
+        translations: { en: { title: string | undefined; description: string | undefined } } | null;
+        category: string | undefined;
+        icon: string;
+        color: string;
+        isActive: boolean;
+      };
+    }) =>
+      requestJson(
+        variables.editingId ? `/api/admin/links/${variables.editingId}` : "/api/admin/links",
+        linkMutationResponseSchema,
+        {
+          method: variables.editingId ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(variables.payload),
+        }
+      ),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const [movingIds, setMovingIds] = useState<Set<string>>(() => new Set());
+
+  const toggleLinkMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("links", "toggle-active", accountId),
+    scope: { id: "admin-links-order" },
+    mutationFn: async (variables: { link: LinkRow; next: boolean }) =>
+      requestJson(`/api/admin/links/${variables.link.id}`, linkMutationResponseSchema, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: variables.next }),
+      }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: linksQueryKey });
+      queryClient.setQueryData<LinksListResponse>(linksQueryKey, (prev) =>
+        prev
+          ? {
+              ...prev,
+              links: prev.links.map((l) =>
+                l.id === variables.link.id ? { ...l, isActive: variables.next } : l
+              ),
+            }
+          : prev
+      );
+    },
+    onSuccess: (data, variables) => {
+      if (data.success) {
+        if (data.link) {
+          const updatedLink = data.link;
+          queryClient.setQueryData<LinksListResponse>(linksQueryKey, (prev) =>
+            prev
+              ? {
+                  ...prev,
+                  links: prev.links.map((l) => (l.id === updatedLink.id ? updatedLink : l)),
+                }
+              : prev
+          );
+        }
+        toast.success(variables.next ? t("activated") : t("deactivated"));
       } else {
-        setError(t("loadFailed"));
-        setLinks([]);
+        queryClient.setQueryData<LinksListResponse>(linksQueryKey, (prev) =>
+          prev
+            ? {
+                ...prev,
+                links: prev.links.map((l) =>
+                  l.id === variables.link.id ? { ...l, isActive: !variables.next } : l
+                ),
+              }
+            : prev
+        );
+        toast.error(t("statusFailed"));
       }
-    } catch {
-      setError(t("networkLoadFailed"));
-      setLinks([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+    },
+    onError: (err, variables) => {
+      queryClient.setQueryData<LinksListResponse>(linksQueryKey, (prev) =>
+        prev
+          ? {
+              ...prev,
+              links: prev.links.map((l) =>
+                l.id === variables.link.id ? { ...l, isActive: !variables.next } : l
+              ),
+            }
+          : prev
+      );
+      toast.error(
+        err instanceof ApiError || err instanceof ApiResponseError
+          ? t("statusFailed")
+          : t("networkFailed")
+      );
+    },
+    onSettled: () => {
+      if (!hasPendingOrderMutation()) {
+        void queryClient.invalidateQueries({ queryKey: linksQueryKey });
+      }
+    },
+    retry: false,
+    networkMode: "always",
+  });
 
-  useEffect(() => {
-    fetchLinks();
-  }, [fetchLinks]);
+  const moveLinkMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("links", "move", accountId),
+    scope: { id: "admin-links-order" },
+    mutationFn: async (variables: { link: LinkRow; dir: "up" | "down" }) =>
+      requestJson(`/api/admin/links/${variables.link.id}`, linkMutationResponseSchema, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ move: variables.dir }),
+      }),
+    onMutate: async (variables) => {
+      setMovingIds((prev) => {
+        const next = new Set(prev);
+        next.add(variables.link.id);
+        return next;
+      });
+      await queryClient.cancelQueries({ queryKey: linksQueryKey });
+      queryClient.setQueryData<LinksListResponse>(linksQueryKey, (prev) => {
+        if (!prev) return prev;
+        const index = prev.links.findIndex((l) => l.id === variables.link.id);
+        const targetIndex = variables.dir === "up" ? index - 1 : index + 1;
+        if (index < 0 || targetIndex < 0 || targetIndex >= prev.links.length) return prev;
+        const target = prev.links[targetIndex];
+        const nextLinks = [...prev.links];
+        nextLinks[index] = target;
+        nextLinks[targetIndex] = prev.links[index];
+        return { ...prev, links: nextLinks };
+      });
+    },
+    onSuccess: (data) => {
+      if (!data.success) {
+        toast.error(t("reorderFailed"));
+        void queryClient.invalidateQueries({ queryKey: linksQueryKey });
+      }
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError || err instanceof ApiResponseError
+          ? t("reorderFailed")
+          : t("networkFailed")
+      );
+      void queryClient.invalidateQueries({ queryKey: linksQueryKey });
+    },
+    onSettled: (_data, _error, variables) => {
+      setMovingIds((prev) => {
+        if (!prev.has(variables.link.id)) return prev;
+        const next = new Set(prev);
+        next.delete(variables.link.id);
+        return next;
+      });
+      if (!hasPendingOrderMutation()) {
+        void queryClient.invalidateQueries({ queryKey: linksQueryKey });
+      }
+    },
+    retry: false,
+    networkMode: "always",
+  });
+
+  const deleteLinkMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("links", "delete", accountId),
+    mutationFn: async (variables: { id: string }) =>
+      requestJson(`/api/admin/links/${variables.id}`, linkMutationResponseSchema, {
+        method: "DELETE",
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const saving = saveLinkMutation.isPending;
+  const deletingId = deleteLinkMutation.isPending ? (deleteLinkMutation.variables?.id ?? null) : null;
 
   const categories = useMemo(() => {
     const set = new Set<string>();
@@ -184,8 +379,8 @@ export function LinksManager() {
       title: link.title,
       url: link.url,
       description: link.description ?? "",
-      englishTitle: link.translations?.en.title ?? "",
-      englishDescription: link.translations?.en.description ?? "",
+      englishTitle: link.translations?.en?.title ?? "",
+      englishDescription: link.translations?.en?.description ?? "",
       category: link.category ?? "",
       icon: link.icon || DEFAULT_ICON,
       color: link.color || "neutral",
@@ -204,7 +399,6 @@ export function LinksManager() {
       setFormError(t("urlInvalid"));
       return;
     }
-    setSaving(true);
     setFormError(null);
     try {
       const en = {
@@ -221,106 +415,56 @@ export function LinksManager() {
         color: form.color,
         isActive: form.isActive,
       };
-      const res = await fetch(
-        editing ? `/api/admin/links/${editing.id}` : "/api/admin/links",
-        {
-          method: editing ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }
-      );
-      const data = await res.json();
+      const data = await saveLinkMutation.mutateAsync({ editingId: editing?.id ?? null, payload });
       if (data.success) {
         toast.success(editing ? t("updated") : t("created"));
         setDialogOpen(false);
-        await fetchLinks();
+        await queryClient.invalidateQueries({ queryKey: linksQueryKey });
       } else {
         setFormError(t("saveFailed"));
       }
-    } catch {
-      setFormError(t("networkSaveFailed"));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const toggleActive = async (link: LinkRow) => {
-    const next = !link.isActive;
-    setLinks((prev) =>
-      prev.map((l) => (l.id === link.id ? { ...l, isActive: next } : l))
-    );
-    try {
-      const res = await fetch(`/api/admin/links/${link.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: next }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(next ? t("activated") : t("deactivated"));
-      } else {
-        setLinks((prev) =>
-          prev.map((l) => (l.id === link.id ? { ...l, isActive: !next } : l))
-        );
-        toast.error(t("statusFailed"));
-      }
-    } catch {
-      setLinks((prev) =>
-        prev.map((l) => (l.id === link.id ? { ...l, isActive: !next } : l))
+    } catch (err) {
+      setFormError(
+        err instanceof ApiError || err instanceof ApiResponseError
+          ? t("saveFailed")
+          : t("networkSaveFailed")
       );
-      toast.error(t("networkFailed"));
     }
   };
 
-  const moveLink = async (link: LinkRow, dir: "up" | "down") => {
+  const toggleActive = (link: LinkRow) => {
+    const next = !link.isActive;
+    toggleLinkMutation.mutate({ link, next });
+  };
+
+  const moveLink = (link: LinkRow, dir: "up" | "down") => {
     const index = links.findIndex((l) => l.id === link.id);
     const targetIndex = dir === "up" ? index - 1 : index + 1;
     if (index < 0 || targetIndex < 0 || targetIndex >= links.length) return;
-    const target = links[targetIndex];
-    setLinks((prev) => {
-      const next = [...prev];
-      next[index] = target;
-      next[targetIndex] = link;
-      return next;
-    });
-    setMovingId(link.id);
-    try {
-      const res = await fetch(`/api/admin/links/${link.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ move: dir }),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        toast.error(t("reorderFailed"));
-        await fetchLinks();
-      }
-    } catch {
-      toast.error(t("networkFailed"));
-      await fetchLinks();
-    } finally {
-      setMovingId(null);
-    }
+    moveLinkMutation.mutate({ link, dir });
   };
 
   const executeDelete = async () => {
     if (!confirmDeleteId) return;
     const id = confirmDeleteId;
-    setDeletingId(id);
     setConfirmDeleteId(null);
     try {
-      const res = await fetch(`/api/admin/links/${id}`, { method: "DELETE" });
-      const data = await res.json();
+      const data = await deleteLinkMutation.mutateAsync({ id });
       if (data.success) {
         toast.success(t("deleted"));
-        setLinks((prev) => prev.filter((l) => l.id !== id));
+        queryClient.setQueryData<LinksListResponse>(linksQueryKey, (prev) =>
+          prev ? { ...prev, links: prev.links.filter((l) => l.id !== id) } : prev
+        );
+        void queryClient.invalidateQueries({ queryKey: linksQueryKey });
       } else {
         toast.error(t("deleteFailed"));
       }
-    } catch {
-      toast.error(t("networkFailed"));
-    } finally {
-      setDeletingId(null);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError || err instanceof ApiResponseError
+          ? t("deleteFailed")
+          : t("networkFailed")
+      );
     }
   };
 
@@ -329,7 +473,7 @@ export function LinksManager() {
       {filteredLinks.map((link) => {
         const color = linkColor(link.color);
         const index = links.findIndex((l) => l.id === link.id);
-        const moving = movingId === link.id;
+        const moving = movingIds.has(link.id);
         return (
           <article
             key={link.id}
@@ -484,7 +628,7 @@ export function LinksManager() {
       {loading ? (
         <PublicLinksSkeleton />
       ) : error ? (
-        <AdminErrorState message={error} onRetry={fetchLinks} />
+        <AdminErrorState message={error} onRetry={() => void linksQuery.refetch()} />
       ) : links.length === 0 ? (
         <AdminEmptyState
           icon={LinkIcon}

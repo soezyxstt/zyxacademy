@@ -4,7 +4,7 @@ import { QueryClient, MutationObserver, QueryObserver } from "@tanstack/react-qu
 import { ApiError, ApiResponseError, requestJson, retryQuery } from "@/lib/query/http";
 import { createQueryClient, isQueryAccountCurrent, subscribeQueryAccount, syncQueryAccount } from "@/lib/query/client";
 import { invalidateLearningQueries } from "@/lib/query/invalidation";
-import { queryAccountId, queryKeys } from "@/lib/query/keys";
+import { isSessionScopedKey, queryAccountId, queryKeys } from "@/lib/query/keys";
 import { todayCompletionMutation } from "@/lib/student/today-mutation";
 import { studentTodayQuery, type TodayData } from "@/lib/student/today-query";
 
@@ -147,4 +147,46 @@ test("one failed optimistic completion does not undo another successful item", a
   expect<unknown>(cache.getQueryData(key)?.items.map(item => item.done)).toEqual([false, true]);
   expect(cache.getQueryState(key)?.isInvalidated).toBe(true);
   expect(cache.isMutating({ mutationKey: queryKeys.student.completeToday("a"), exact: true })).toBe(0);
+});
+
+test("account switches and logout clear session-scoped queries and mutations while preserving public data", async () => {
+  const cache = client();
+  const sessionQueryKey = queryKeys.student.profile();
+  const sessionMutationKey = queryKeys.admin.mutation("courses", "save");
+  const publicQueryKey = queryKeys.public.pricing();
+
+  expect(isSessionScopedKey(sessionQueryKey)).toBe(true);
+  expect(isSessionScopedKey(sessionMutationKey)).toBe(true);
+  expect(isSessionScopedKey(publicQueryKey)).toBe(false);
+  expect(isSessionScopedKey(queryKeys.student.today("a"))).toBe(false);
+
+  syncQueryAccount(cache, "a");
+  cache.setQueryData(publicQueryKey, { public: true });
+  cache.setQueryData(sessionQueryKey, { name: "User A" });
+  await new MutationObserver(cache, {
+    mutationKey: sessionMutationKey,
+    mutationFn: async () => ({ saved: "a" }),
+  }).mutate();
+
+  expect<unknown>(cache.getQueryData(sessionQueryKey)).toEqual({ name: "User A" });
+  expect(cache.getMutationCache().findAll({ mutationKey: sessionMutationKey, exact: true })).toHaveLength(1);
+
+  syncQueryAccount(cache, "b");
+  expect(cache.getQueryData(sessionQueryKey)).toBeUndefined();
+  expect(cache.getMutationCache().findAll({ mutationKey: sessionMutationKey, exact: true })).toHaveLength(0);
+  expect<unknown>(cache.getQueryData(publicQueryKey)).toEqual({ public: true });
+
+  cache.setQueryData(sessionQueryKey, { name: "User B" });
+  await new MutationObserver(cache, {
+    mutationKey: sessionMutationKey,
+    mutationFn: async () => ({ saved: "b" }),
+  }).mutate();
+
+  expect<unknown>(cache.getQueryData(sessionQueryKey)).toEqual({ name: "User B" });
+  expect(cache.getMutationCache().findAll({ mutationKey: sessionMutationKey, exact: true })).toHaveLength(1);
+
+  syncQueryAccount(cache, null);
+  expect(cache.getQueryData(sessionQueryKey)).toBeUndefined();
+  expect(cache.getMutationCache().findAll({ mutationKey: sessionMutationKey, exact: true })).toHaveLength(0);
+  expect<unknown>(cache.getQueryData(publicQueryKey)).toEqual({ public: true });
 });

@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 
 import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import {
   readActiveCourseVideoId,
   saveActiveCourseVideoId,
@@ -134,7 +136,19 @@ export function CourseVideosClient({
   // Delete confirmations
   const [playlistToDelete, setPlaylistToDelete] = useState<VideoPlaylistItem | null>(null);
   const [videoToDelete, setVideoToDelete] = useState<VideoItem | null>(null);
-  const [deleteLoading, setDeleteLoading] = useState(false);
+  const deletePlaylistMutation = useMutation({
+    mutationKey: queryKeys.videos.mutation("delete-playlist", courseId),
+    mutationFn: (playlistId: string) => deleteVideoPlaylistAction(playlistId),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteVideoMutation = useMutation({
+    mutationKey: queryKeys.videos.mutation("delete-video", courseId),
+    mutationFn: (videoId: string) => deleteCourseVideoAction(videoId),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteLoading = deletePlaylistMutation.isPending || deleteVideoMutation.isPending;
 
   // Player modal state
   const [playingVideo, setPlayingVideo] = useState<VideoItem | null>(null);
@@ -237,9 +251,8 @@ export function CourseVideosClient({
 
   const handleConfirmDeletePlaylist = async () => {
     if (!playlistToDelete) return;
-    setDeleteLoading(true);
     try {
-      const res = await deleteVideoPlaylistAction(playlistToDelete.id);
+      const res = await deletePlaylistMutation.mutateAsync(playlistToDelete.id);
       if (res.success) {
         toast.success(t("courseVideos.playlistDeleted"));
         setPlaylistToDelete(null);
@@ -249,8 +262,6 @@ export function CourseVideosClient({
       }
     } catch {
       toast.error(t("courseVideos.deletePlaylistError"));
-    } finally {
-      setDeleteLoading(false);
     }
   };
 
@@ -268,9 +279,8 @@ export function CourseVideosClient({
 
   const handleConfirmDeleteVideo = async () => {
     if (!videoToDelete) return;
-    setDeleteLoading(true);
     try {
-      const res = await deleteCourseVideoAction(videoToDelete.id);
+      const res = await deleteVideoMutation.mutateAsync(videoToDelete.id);
       if (res.success) {
         toast.success(t("courseVideos.videoDeleted"));
         setVideoToDelete(null);
@@ -280,8 +290,6 @@ export function CourseVideosClient({
       }
     } catch {
       toast.error(t("courseVideos.deleteVideoError"));
-    } finally {
-      setDeleteLoading(false);
     }
   };
 

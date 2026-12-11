@@ -4,6 +4,8 @@ import { LiveCodingExercise } from "@/components/coding/live-coding-exercise";
 import { MarkdownRenderer } from "@/components/course/markdown-renderer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { useLocale } from "next-intl";
 import { useTranslations } from "@/lib/i18n/client";
 import { toast } from "@/components/ui/toast";
@@ -54,8 +56,23 @@ export default function LiveStudentPage() {
   const [liveSessionId, setLiveSessionId] = useState("");
   const [phase, setPhase] = useState<ViewPhase>("join");
   const [code, setCode] = useState("");
-  const [joining, setJoining] = useState(false);
   const joiningRef = useRef(false);
+  const joinMutation = useMutation({
+    mutationKey: [...queryKeys.live.sessions(courseId), "join"],
+    mutationFn: async (payload: { code: string; courseId: string; locale: string }) => {
+      const res = await fetch("/api/live/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as JoinResponse;
+    },
+    retry: false,
+    networkMode: "always",
+  });
+  const joining = joinMutation.isPending;
+  const joinAsync = joinMutation.mutateAsync;
   const [wsFullUrl, setWsFullUrl] = useState<string | null>(null);
 
   // Student join tokens expire after 60s; re-mint a fresh signed URL on every
@@ -63,18 +80,12 @@ export default function LiveStudentPage() {
   const refreshConnectionUrl = useCallback(async () => {
     try {
       if (experience.mode === "demo") return null;
-      const res = await fetch("/api/live/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: code.trim().toUpperCase(), courseId, locale: connectionLocale.current }),
-      });
-      if (!res.ok) return null;
-      const data: JoinResponse = await res.json();
-      return `${data.wsUrl}?token=${data.token}`;
+      const data = await joinAsync({ code: code.trim().toUpperCase(), courseId, locale: connectionLocale.current });
+      return data ? `${data.wsUrl}?token=${data.token}` : null;
     } catch {
       throw new Error(t("connectionFailed"));
     }
-  }, [code, courseId, t, experience.mode]);
+  }, [code, courseId, t, experience.mode, joinAsync]);
 
   const { state, sendAnswer } = useLiveQuizSocket(
     phase === "live" ? wsFullUrl : null,
@@ -90,15 +101,9 @@ export default function LiveStudentPage() {
     }
     if (experience.mode === "demo") { toast.error(t("joinFailed")); return; }
     joiningRef.current = true;
-    setJoining(true);
     try {
-      const res = await fetch("/api/live/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: trimmedCode, courseId, locale }),
-      });
-      if (!res.ok) throw new Error(t("joinFailed"));
-      const data: JoinResponse = await res.json();
+      const data = await joinAsync({ code: trimmedCode, courseId, locale });
+      if (!data) throw new Error(t("joinFailed"));
       const wsEndpoint = `${data.wsUrl}?token=${data.token}`;
       setLiveSessionId(data.sessionId);
       setWsFullUrl(wsEndpoint);
@@ -107,9 +112,8 @@ export default function LiveStudentPage() {
       toast.error(t("joinFailed"));
     } finally {
       joiningRef.current = false;
-      setJoining(false);
     }
-  }, [code, courseId, locale, t, experience.mode, joining]);
+  }, [code, courseId, locale, t, experience.mode, joining, joinAsync]);
 
   if (!process.env.NEXT_PUBLIC_REALTIME_URL) {
     return (

@@ -2,7 +2,9 @@
 
 import { formatBytes } from "@/lib/media";
 import { useState, useMemo, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { queryKeys } from "@/lib/query/keys";
 import {
   Dialog,
   DialogContent,
@@ -78,8 +80,35 @@ export function AdminUploadDocumentDialog({
   const router = useRouter();
   const locale = useLocale();
   const t = useTranslations("adminAcademic");
-  const [loading, setLoading] = useState(false);
+  // Covers the uploadAdminPdfFile phase that runs before saveCourseMaterial.
+  const [uploading, setUploading] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
+
+  const saveCourseMaterialMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("materials", "saveCourseMaterial"),
+    mutationFn: (input: {
+      courseId: string;
+      title: string;
+      type: MaterialLevel1Category;
+      chapterIds: string[];
+      fileKey: string;
+      subcategory: CourseMaterialSubcategory;
+      year: number | null;
+    }) =>
+      saveCourseMaterial(
+        input.courseId,
+        input.title,
+        input.type,
+        input.chapterIds,
+        input.fileKey,
+        input.subcategory,
+        input.year,
+      ),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const loading = uploading || saveCourseMaterialMutation.isPending;
 
   // Intent and Role State
   const [intent, setIntent] = useState<IntentType>("materi");
@@ -351,7 +380,7 @@ export function AdminUploadDocumentDialog({
       return;
     }
 
-    setLoading(true);
+    setUploading(true);
     try {
       const cleanTopicForFilename = effectiveTitle.replace(/^Bab\s*\d+\s*[:\.-]?\s*/i, "");
 
@@ -369,15 +398,15 @@ export function AdminUploadDocumentDialog({
         filename: standardFilename,
       });
 
-      const res = await saveCourseMaterial(
+      const res = await saveCourseMaterialMutation.mutateAsync({
         courseId,
-        effectiveTitle,
+        title: effectiveTitle,
         type,
-        targetChapterIds,
-        uploadData.key,
+        chapterIds: targetChapterIds,
+        fileKey: uploadData.key,
         subcategory,
-        parsedYear
-      );
+        year: parsedYear,
+      });
 
       if (res.success) {
         toast.success(t("documents.upload.saved"));
@@ -391,7 +420,7 @@ export function AdminUploadDocumentDialog({
       console.error(err);
       toast.error(t("documents.upload.uploadError"));
     } finally {
-      setLoading(false);
+      setUploading(false);
     }
   };
 

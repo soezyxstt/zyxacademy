@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { buildOrigin } from "./build-origin.mjs";
 
@@ -74,12 +74,14 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 // derive the same internal initURL for proxy.ts redirects and locale rewrites,
 // while origin-gateway supplies canonical Host and X-Forwarded-* headers.
 const launcher = ".next/standalone/server.js";
+if (!existsSync(launcher)) {
+  throw new Error("Next.js standalone launcher is missing.");
+}
 const source = readFileSync(launcher, "utf8");
 const marker = "process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(nextConfig)";
 if (source.split(marker).length !== 2) {
   throw new Error("Next.js standalone launcher changed. Review the Cloud Run Host boundary.");
 }
-writeFileSync(launcher, source.replace(marker, [
-  "nextConfig.images.maximumDiskCacheSize = 64 * 1024 * 1024",
-  marker,
-].join("\n")));
+if (!source.includes("maximumDiskCacheSize")) {
+  throw new Error("Next.js standalone launcher config is missing images.maximumDiskCacheSize.");
+}

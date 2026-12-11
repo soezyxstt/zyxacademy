@@ -16,22 +16,40 @@ export type StudentSocialAdapter = {
   list: (direction: "followers" | "following", cursor?: string) => Promise<{ entries: FollowEntry[]; nextCursor: string | null }>;
 };
 const listeners = new Set<() => void>();
-async function changed(action: () => Promise<unknown>) {
-  const result = await action();
+function notifyChanged() {
   listeners.forEach(listener => listener());
-  return result;
 }
-const live: StudentSocialAdapter = {
+const liveSocialAdapter: StudentSocialAdapter = {
   profileHref: id => `/students/${encodeURIComponent(id)}`,
-  profile: getPublicStudentProfileAction, search: searchVisibleStudentsAction,
-  follow: id => changed(() => followStudentAction(id)),
-  unfollow: id => changed(() => unfollowStudentAction(id)),
-  removeFollower: id => changed(() => removeFollowerAction(id)),
-  subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  profile: getPublicStudentProfileAction,
+  search: searchVisibleStudentsAction,
+  follow: async id => {
+    const result = await followStudentAction(id);
+    notifyChanged();
+    return result;
+  },
+  unfollow: async id => {
+    const result = await unfollowStudentAction(id);
+    notifyChanged();
+    return result;
+  },
+  removeFollower: async id => {
+    const result = await removeFollowerAction(id);
+    notifyChanged();
+    return result;
+  },
+  subscribe: listener => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
   list: getStudentFollowListAction,
 };
-const Context = createContext<StudentSocialAdapter>(live);
-export function StudentSocialProvider({ value, children }: { value: StudentSocialAdapter; children: ReactNode }) {
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+const Context = createContext<StudentSocialAdapter>(liveSocialAdapter);
+export function StudentSocialProvider({ value, children }: { value?: StudentSocialAdapter; children: ReactNode }) {
+  return <Context.Provider value={value ?? liveSocialAdapter}>{children}</Context.Provider>;
 }
-export function useStudentSocial() { return useContext(Context); }
+export function useStudentSocial() {
+  return useContext(Context);
+}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { CalendarSync, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -26,6 +28,20 @@ export function GoogleCalendarControl({ central = false, className }: { central?
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [callbackFailed, setCallbackFailed] = useState(false);
+  const connectMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("connect-google-calendar"),
+    mutationFn: (payload: { callbackPath: string; options?: Parameters<typeof connectGoogleCalendar>[1] }) =>
+      connectGoogleCalendar(payload.callbackPath, payload.options),
+    retry: false,
+    networkMode: "always",
+  });
+  const syncMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("request-google-calendar-sync"),
+    mutationFn: (centralFlag: boolean) => requestGoogleCalendarSync(centralFlag),
+    retry: false,
+    networkMode: "always",
+  });
+  const requestSyncAsync = syncMutation.mutateAsync;
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
@@ -68,11 +84,11 @@ export function GoogleCalendarControl({ central = false, className }: { central?
     url.searchParams.delete("calendarSync");
     window.history.replaceState(null, "", url);
     if (callback === "error") { setCallbackFailed(true); return; }
-    void requestGoogleCalendarSync(false).then(async result => {
+    void requestSyncAsync(false).then(async result => {
       if (!result.ok) setCallbackFailed(true);
       setStatus(await getGoogleCalendarStatus(false));
     }).catch(() => setCallbackFailed(true));
-  }, [central]);
+  }, [central, requestSyncAsync]);
   async function submit() {
     setBusy(true); setFailed(false); setCallbackFailed(false);
     let keepBusyForBrowser = false;
@@ -81,7 +97,7 @@ export function GoogleCalendarControl({ central = false, className }: { central?
         setStatus(await getGoogleCalendarStatus(central));
       } else if (!central && (!status.connected || status.error === "reconnect")) {
         const nativeScheme = isNativeSystemBrowserSupported() ? getNativeAuthScheme() : null;
-        const result = await connectGoogleCalendar(window.location.pathname, { nativeScheme, locale });
+        const result = await connectMutation.mutateAsync({ callbackPath: window.location.pathname, options: { nativeScheme, locale } });
         if (!result.url) throw new Error("Connection failed");
         if (result.nativeBrowser) {
           const handoffUrl = new URL(result.url, window.location.origin);
@@ -101,7 +117,7 @@ export function GoogleCalendarControl({ central = false, className }: { central?
         }
         window.location.assign(result.url);
       } else {
-        const result = await requestGoogleCalendarSync(central);
+        const result = await syncMutation.mutateAsync(central);
         if (!result.ok) throw new Error("Sync failed");
         setStatus(await getGoogleCalendarStatus(central));
       }

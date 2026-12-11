@@ -30,7 +30,7 @@ Every feature change must check the affected workflow against MCP tools, scopes,
 ## Before changing code
 
 1. Read `db/schema.ts` and `lib/env.ts` before changing database, environment, or server behavior.
-2. For Next.js APIs, routing, or framework behavior, read the relevant guide in `node_modules/next/dist/docs/` first. This project uses Next.js 16.3 and its APIs may differ from older examples.
+2. For Next.js APIs, routing, or framework behavior, read the relevant guide in `node_modules/next/dist/docs/` first. This project uses Next.js 16.5 and its APIs may differ from older examples.
 3. Search for an existing route, server action, helper, component, feature flag, and test before creating a new one.
 4. Read the relevant document in `docs/` before changing a documented contract.
 5. Foundational capabilities are always-on by default. If a new capability or material change could be always-on or flag-gated, ask before implementing it. A flag needs a key, rationale, default, scope, rollback path, owner, and removal condition. Check `lib/feature-flags.ts` for existing operational gates and obtain approval before adding or removing a flag.

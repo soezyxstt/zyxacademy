@@ -1,9 +1,11 @@
 "use client";
 
 import type { StudyTranslations } from "@/lib/study/presentation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,9 +80,47 @@ export function ChaptersTab({
   const t = useTranslations("adminAcademic");
   const router = useRouter();
   const [chapters, setChapters] = useState<Chapter[]>(initialChapters);
-  const [loading, setLoading] = useState(false);
-  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
-  const [reordering, setReordering] = useState(false);
+  const reorderingRef = useRef(false);
+
+  const saveChapterMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("chapters", "saveChapter"),
+    mutationFn: (input: {
+      id: string | null;
+      courseId: string;
+      title: string;
+      orderIndex: number;
+      description: string | null;
+      translations?: StudyTranslations<"title" | "description"> | null;
+    }) => saveChapter(input.id, input.courseId, input.title, input.orderIndex, input.description, input.translations),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const deleteChapterMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("chapters", "deleteChapter"),
+    mutationFn: (id: string) => deleteChapter(id),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const reorderChaptersMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("chapters", "reorderChapters"),
+    scope: { id: "admin-chapters-reorder" },
+    mutationFn: (input: { courseId: string; chapterIds: string[]; movedId: string }) =>
+      reorderChapters(input.courseId, input.chapterIds),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const addingChapter =
+    saveChapterMutation.isPending && saveChapterMutation.variables?.id === null;
+  const loading =
+    deleteChapterMutation.isPending ||
+    (saveChapterMutation.isPending && saveChapterMutation.variables?.id !== null);
+  const reordering = reorderChaptersMutation.isPending;
+  const actionLoadingId = reorderChaptersMutation.isPending
+    ? reorderChaptersMutation.variables?.movedId ?? null
+    : null;
 
   useEffect(() => {
     setChapters(initialChapters);
@@ -89,7 +129,6 @@ export function ChaptersTab({
   // New Chapter Form
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
-  const [addingChapter, setAddingChapter] = useState(false);
 
   // Edit Chapter Modal
   const [editingChapter, setEditingChapter] = useState<Chapter | null>(null);
@@ -109,9 +148,13 @@ export function ChaptersTab({
       return;
     }
 
-    setAddingChapter(true);
-    const res = await saveChapter(null, courseId, newTitle.trim(), 0, newDescription.trim() || null);
-    setAddingChapter(false);
+    const res = await saveChapterMutation.mutateAsync({
+      id: null,
+      courseId,
+      title: newTitle.trim(),
+      orderIndex: 0,
+      description: newDescription.trim() || null,
+    });
 
     if (res.success) {
       toast.success(t("courseDetail.chapters.success.create"));
@@ -139,16 +182,14 @@ export function ChaptersTab({
     }
 
     const en = { title: editEnglishTitle.trim() || undefined, description: editEnglishDescription.trim() || undefined };
-    setLoading(true);
-    const res = await saveChapter(
-      editingChapter.id,
+    const res = await saveChapterMutation.mutateAsync({
+      id: editingChapter.id,
       courseId,
-      editTitle.trim(),
-      editOrder,
-      editDescription.trim() || null,
-      en.title || en.description ? { en } : null,
-    );
-    setLoading(false);
+      title: editTitle.trim(),
+      orderIndex: editOrder,
+      description: editDescription.trim() || null,
+      translations: en.title || en.description ? { en } : null,
+    });
 
     if (res.success) {
       toast.success(t("courseDetail.chapters.success.update"));
@@ -161,9 +202,7 @@ export function ChaptersTab({
 
   const handleDeleteChapter = async () => {
     if (!deletingChapter) return;
-    setLoading(true);
-    const res = await deleteChapter(deletingChapter.id);
-    setLoading(false);
+    const res = await deleteChapterMutation.mutateAsync(deletingChapter.id);
     setDeletingChapter(null);
 
     if (res.success) {
@@ -175,21 +214,24 @@ export function ChaptersTab({
   };
 
   const handleMove = async (index: number, direction: "up" | "down") => {
-    if (reordering) return;
+    if (reordering || reorderingRef.current) return;
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= chapters.length) return;
 
+    reorderingRef.current = true;
     const previousChapters = chapters;
     const newOrder = [...chapters];
     const [moved] = newOrder.splice(index, 1);
     newOrder.splice(targetIndex, 0, moved);
 
     setChapters(newOrder);
-    setReordering(true);
-    setActionLoadingId(moved.id);
 
     try {
-      const reorderRes = await reorderChapters(courseId, newOrder.map((c) => c.id));
+      const reorderRes = await reorderChaptersMutation.mutateAsync({
+        courseId,
+        chapterIds: newOrder.map((c) => c.id),
+        movedId: moved.id,
+      });
 
       if (reorderRes.success) {
         toast.success(t("courseDetail.chapters.success.reorder"));
@@ -202,8 +244,7 @@ export function ChaptersTab({
       toast.error(t("courseDetail.chapters.errors.reorder"));
       setChapters(previousChapters);
     } finally {
-      setActionLoadingId(null);
-      setReordering(false);
+      reorderingRef.current = false;
     }
   };
 

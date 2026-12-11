@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
 import { useTranslations } from "@/lib/i18n/client";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,12 @@ import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
+import { requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
+
+const deleteQuestionResponseSchema = z.object({
+  success: z.boolean(),
+});
 
 type Chapter = {
   id: string;
@@ -88,7 +96,16 @@ export function QuestionsTab({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [deletingQuestion, setDeletingQuestion] = useState<QuestionItem | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const deleteQuestionMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "deleteQuestion"),
+    mutationFn: async (questionId: string) =>
+      requestJson(`/api/admin/questions/${questionId}`, deleteQuestionResponseSchema, {
+        method: "DELETE",
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const isDeleting = deleteQuestionMutation.isPending;
 
   // Counts for each origin category
   const zyxCount = useMemo(
@@ -153,22 +170,13 @@ export function QuestionsTab({
 
   const handleDeleteConfirm = async () => {
     if (!deletingQuestion) return;
-    setIsDeleting(true);
     try {
-      const res = await fetch(`/api/admin/questions/${deletingQuestion.id}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || t("courseDetail.questions.errors.delete"));
-      }
+      await deleteQuestionMutation.mutateAsync(deletingQuestion.id);
       setQuestions((prev) => prev.filter((q) => q.id !== deletingQuestion.id));
       toast.success(t("courseDetail.questions.success.delete"));
       setDeletingQuestion(null);
     } catch {
       toast.error(t("courseDetail.questions.errors.delete"));
-    } finally {
-      setIsDeleting(false);
     }
   };
 

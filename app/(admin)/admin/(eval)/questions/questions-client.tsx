@@ -5,8 +5,12 @@ import { publicQuizOptionTexts } from "@/lib/asesmen/question-options";
 import type { QuestionEnglish } from "@/lib/asesmen/english";
 import { getAppScrollBehavior } from "@/components/appearance-preferences";
 import { useState, useRef, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { z } from "zod";
+import { ApiError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { CheckSquare, Square, ChevronDown, Plus, Edit2, Trash2, Upload, ChevronLeft, ChevronRight, FileQuestion, Loader2 } from "lucide-react";
@@ -100,6 +104,55 @@ interface Props {
   authoringCourses: AuthoringCourse[];
 }
 
+type QuestionPayload = {
+  courseId: string;
+  chapterId: string | null;
+  ideaLinks: IdeaLink[];
+  prompt: string;
+  questionType: QuestionType;
+  options: string[];
+  correctIndices: number[];
+  acceptableAnswers: string[];
+  explanation: string;
+  english: QuestionEnglish | null | undefined;
+  difficulty: Difficulty;
+  cognitiveLevel: CognitiveLevel;
+  reasoningPattern: string;
+  tags: string[];
+  reviewStatus: ReviewStatus;
+};
+
+type BulkMarkdownPayload = {
+  courseId: string;
+  chapterId: string | null;
+  ideaLinks: IdeaLink[];
+  rawMarkdown: string;
+  reviewStatus: ReviewStatus;
+};
+
+const bulkUpdateQuestionsResponseSchema = z.object({
+  updated: z.number(),
+});
+
+const createQuestionResponseSchema = z.object({
+  id: z.string(),
+  courseId: z.string().nullable().optional(),
+});
+
+const bulkImportMarkdownResponseSchema = z.object({
+  success: z.boolean().optional(),
+  count: z.number().optional(),
+  message: z.string().optional(),
+});
+
+const updateQuestionResponseSchema = z.object({
+  success: z.boolean(),
+});
+
+const deleteQuestionResponseSchema = z.object({
+  success: z.boolean(),
+});
+
 const statusTone: Record<ReviewStatus, "muted" | "info" | "success" | "warning" | "error"> = {
   generated: "muted",
   reviewed: "info",
@@ -133,13 +186,69 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
 
   const canonicalCourseForLegacy = (legacyCourseId: string) => authoringCourses.find((course) => course.legacyCourseId === legacyCourseId)?.id ?? legacyCourseId;
 
+  const bulkUpdateQuestionsMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "bulkUpdateReviewStatus"),
+    mutationFn: async ({ ids, reviewStatus }: { ids: string[]; reviewStatus: ReviewStatus }) =>
+      requestJson("/api/admin/questions", bulkUpdateQuestionsResponseSchema, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, reviewStatus }),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const createQuestionMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "createQuestion"),
+    mutationFn: async (payload: QuestionPayload) =>
+      requestJson("/api/admin/questions", createQuestionResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const bulkImportMarkdownMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "bulkImportMarkdown"),
+    mutationFn: async (payload: BulkMarkdownPayload) =>
+      requestJson("/api/admin/questions/bulk-markdown", bulkImportMarkdownResponseSchema, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateQuestionMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "updateQuestion"),
+    mutationFn: async ({ id, payload }: { id: string; payload: QuestionPayload }) =>
+      requestJson(`/api/admin/questions/${id}`, updateQuestionResponseSchema, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteQuestionMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("questions", "deleteQuestion"),
+    mutationFn: (id: string) =>
+      requestJson(`/api/admin/questions/${id}`, deleteQuestionResponseSchema, {
+        method: "DELETE",
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+
   // Bulk Upload State
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkCourseId, setBulkCourseId] = useState(authoringCourses[0]?.id || "");
   const [bulkChapterId, setBulkChapterId] = useState("");
   const [bulkIdeaLinks, setBulkIdeaLinks] = useState<IdeaLink[]>([]);
   const [bulkMarkdown, setBulkMarkdown] = useState("");
-  const [bulkSubmitting, setBulkSubmitting] = useState(false);
+  const bulkSubmitting = bulkImportMarkdownMutation.isPending;
 
   const coordinator = useRef(createQuestionQueryCoordinator(query));
   const [draft, setDraft] = useState(query);
@@ -179,7 +288,8 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const setFilterOrigin = (value: QuestionQuery["origin"]) => navigate({ origin: value });
   const setFilterQuestionType = (value: QuestionQuery["type"]) => navigate({ type: value });
   const setFilterDifficulty = (value: QuestionQuery["difficulty"]) => navigate({ difficulty: value });
-  const [updating, setUpdating] = useState(false);
+  const [selectionUpdating, setSelectionUpdating] = useState(false);
+  const updating = selectionUpdating || bulkUpdateQuestionsMutation.isPending;
   const [localQuestions, setLocalQuestions] = useState(() => questions.filter((question) => question.origin !== "historical_reference"));
 
   // Dialog & Form state
@@ -205,7 +315,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const [createCognitiveLevel, setCreateCognitiveLevel] = useState<CognitiveLevel>("understand");
   const [createReasoningPattern, setCreateReasoningPattern] = useState("manual_authoring");
   const [createTagsStr, setCreateTagsStr] = useState("");
-  const [submittingCreate, setSubmittingCreate] = useState(false);
+  const submittingCreate = createQuestionMutation.isPending;
 
   // Edit Form State
   const [editPrompt, setEditPrompt] = useState("");
@@ -222,8 +332,8 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   const [editCognitiveLevel, setEditCognitiveLevel] = useState<CognitiveLevel>("understand");
   const [editReasoningPattern, setEditReasoningPattern] = useState("manual_authoring");
   const [editTagsStr, setEditTagsStr] = useState("");
-  const [submittingEdit, setSubmittingEdit] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const submittingEdit = updateQuestionMutation.isPending;
+  const isDeleting = deleteQuestionMutation.isPending;
 
   useEffect(() => { setLocalQuestions(questions); }, [questions]);
   const pageSize = Number(query.pageSize);
@@ -266,7 +376,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
   }
 
   async function toggleAll() {
-    setUpdating(true);
+    setSelectionUpdating(true);
     try {
       const requestedFilter = filterKeyRef.current;
       const ids = await matchingActiveQuestionIds(query);
@@ -276,7 +386,7 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     } catch {
       toast.error(t("connectionError"));
     } finally {
-      setUpdating(false);
+      setSelectionUpdating(false);
     }
   }
 
@@ -300,18 +410,8 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     }
     const ids = [...selected];
     const selectedIds = new Set(ids);
-    setUpdating(true);
     try {
-      const res = await fetch("/api/admin/questions", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, reviewStatus: status }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(t("updateFailed"));
-        return;
-      }
+      const data = await bulkUpdateQuestionsMutation.mutateAsync({ ids, reviewStatus: status });
       toast.success(t("updatedCount", { count: data.updated, status: t(status) }));
       setLocalQuestions((prev) =>
         prev.map((q) => (selectedIds.has(q.id) ? { ...q, reviewStatus: status } : q)),
@@ -319,8 +419,9 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       setSelected(new Set());
       setAllMatchingIds(null);
       router.refresh();
+    } catch {
+      toast.error(t("updateFailed"));
     } finally {
-      setUpdating(false);
       setBulkConfirmStatus(null);
     }
   }
@@ -372,38 +473,27 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     }
 
     try {
-      setSubmittingCreate(true);
       const tags = createTagsStr.split(",").map((t) => t.trim()).filter(Boolean);
       const acceptableAnswers = createAcceptableAnswers.split(",").map((a) => a.trim()).filter(Boolean);
       const english = assessmentEnglishForSave(createEnglish, createQuestionType === "multiple_choice" || createQuestionType === "multiple_choices" ? createOptions.length : 0);
 
-      const res = await fetch("/api/admin/questions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          courseId: createCourseId,
-          chapterId: createChapterId || null,
-          ideaLinks: createIdeaLinks,
-          prompt: createPrompt,
-          questionType: createQuestionType,
-          options: createQuestionType === "short_answer" || createQuestionType === "essay" ? [] : createOptions,
-          correctIndices: createQuestionType === "short_answer" || createQuestionType === "essay" ? [] : createCorrectIndices,
-          acceptableAnswers,
-          explanation: createExplanation,
-          english,
-          difficulty: createDifficulty,
-          cognitiveLevel: createCognitiveLevel,
-          reasoningPattern: createReasoningPattern,
-          tags,
-          reviewStatus,
-        }),
+      const newQ = await createQuestionMutation.mutateAsync({
+        courseId: createCourseId,
+        chapterId: createChapterId || null,
+        ideaLinks: createIdeaLinks,
+        prompt: createPrompt,
+        questionType: createQuestionType,
+        options: createQuestionType === "short_answer" || createQuestionType === "essay" ? [] : createOptions,
+        correctIndices: createQuestionType === "short_answer" || createQuestionType === "essay" ? [] : createCorrectIndices,
+        acceptableAnswers,
+        explanation: createExplanation,
+        english,
+        difficulty: createDifficulty,
+        cognitiveLevel: createCognitiveLevel,
+        reasoningPattern: createReasoningPattern,
+        tags,
+        reviewStatus,
       });
-
-      if (!res.ok) {
-        throw new Error(t("createFailed"));
-      }
-
-      const newQ = await res.json();
       toast.success(reviewStatus === "published" ? t("manualPublished") : t("manualDraftSaved"));
 
       const createdQuestion: Question = {
@@ -446,8 +536,6 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       setCreateTagsStr("");
     } catch {
       toast.error(t("createFailed"));
-    } finally {
-      setSubmittingCreate(false);
     }
   };
 
@@ -459,37 +547,23 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     const reviewStatus = reviewStatusFromSubmit(e);
 
     try {
-      setBulkSubmitting(true);
-      const res = await fetch("/api/admin/questions/bulk-markdown", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          courseId: bulkCourseId,
-          chapterId: bulkChapterId || null,
-          ideaLinks: bulkIdeaLinks,
-          rawMarkdown: bulkMarkdown,
-          reviewStatus,
-        }),
+      const data = await bulkImportMarkdownMutation.mutateAsync({
+        courseId: bulkCourseId,
+        chapterId: bulkChapterId || null,
+        ideaLinks: bulkIdeaLinks,
+        rawMarkdown: bulkMarkdown,
+        reviewStatus,
       });
 
-      const data = await res.json();
-      if (res.ok) {
-        toast.success(data.message || t("importSucceeded"));
-        setBulkOpen(false);
-        setBulkMarkdown("");
-        setBulkChapterId("");
-        setBulkIdeaLinks([]);
-        // Reload page data to get the new questions in list
-        router.refresh();
-      } else {
-        toast.error(t("importFailed"));
-      }
-    } catch {
-      toast.error(t("connectionError"));
-    } finally {
-      setBulkSubmitting(false);
+      toast.success(data.message || t("importSucceeded"));
+      setBulkOpen(false);
+      setBulkMarkdown("");
+      setBulkChapterId("");
+      setBulkIdeaLinks([]);
+      // Reload page data to get the new questions in list
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? t("importFailed") : t("connectionError"));
     }
   };
 
@@ -522,15 +596,13 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
     }
 
     try {
-      setSubmittingEdit(true);
       const tags = editTagsStr.split(",").map((t) => t.trim()).filter(Boolean);
       const acceptableAnswers = editAcceptableAnswers.split(",").map((a) => a.trim()).filter(Boolean);
       const english = assessmentEnglishForEdit(editEnglish, editingQuestion.english, editQuestionType === "multiple_choice" || editQuestionType === "multiple_choices" ? editOptions.length : 0);
 
-      const res = await fetch(`/api/admin/questions/${editingQuestion.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await updateQuestionMutation.mutateAsync({
+        id: editingQuestion.id,
+        payload: {
           courseId: editCourseId,
           chapterId: editChapterId || null,
           ideaLinks: editIdeaLinks,
@@ -546,12 +618,8 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
           reasoningPattern: editReasoningPattern,
           tags,
           reviewStatus,
-        }),
+        },
       });
-
-      if (!res.ok) {
-        throw new Error(t("saveFailed"));
-      }
 
       toast.success(reviewStatus === "published" ? t("updatedPublished") : t("draftChangesSaved"));
 
@@ -583,19 +651,14 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       router.refresh();
     } catch {
       toast.error(t("saveFailed"));
-    } finally {
-      setSubmittingEdit(false);
     }
   };
 
   const handleDeleteConfirm = async () => {
     if (!deletingQuestion) return;
-    setIsDeleting(true);
     try {
-      const res = await fetch(`/api/admin/questions/${deletingQuestion.id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
+      const data = await deleteQuestionMutation.mutateAsync(deletingQuestion.id);
+      if (data.success) {
         toast.success(t("questionDeleted"));
         setLocalQuestions((prev) => prev.filter((item) => item.id !== deletingQuestion.id));
         setDeleteOpen(false);
@@ -604,10 +667,8 @@ export function QuestionBankClient({ query, total, questions, courses, courseMap
       } else {
         toast.error(t("deleteFailed"));
       }
-    } catch {
-      toast.error(t("genericError"));
-    } finally {
-      setIsDeleting(false);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? t("deleteFailed") : t("genericError"));
     }
   };
 

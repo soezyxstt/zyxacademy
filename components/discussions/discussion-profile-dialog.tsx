@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { UserRound } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { AchievementBoard, profileBadgeFamilies } from "@/components/gamification/achievement-board";
@@ -14,6 +15,7 @@ import type { BadgeFamily, RankKey } from "@/lib/gamification/contracts";
 import type { DiscussionAuthorProfile } from "@/lib/discussions/contracts";
 import { useStudentSocial } from "@/components/gamification/social-provider";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import type { DiscussionPerson } from "./view-model";
 
 const RANKS: RankKey[] = ["rakyat", "kades", "camat", "bupati", "gubernur", "presiden"];
@@ -41,7 +43,9 @@ export function DiscussionProfileDialog({
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const [followMessage, setFollowMessage] = useState("");
-  const [pending, startTransition] = useTransition();
+  const followMutation = useMutation({ mutationKey: queryKeys.social.mutation("follow"), mutationFn: (id: string) => social.follow(id), retry: false, networkMode: "always" });
+  const unfollowMutation = useMutation({ mutationKey: queryKeys.social.mutation("unfollow"), mutationFn: (id: string) => social.unfollow(id), retry: false, networkMode: "always" });
+  const pending = followMutation.isPending || unfollowMutation.isPending;
 
   useEffect(() => {
     if (!open || !author?.id || author.role === "zyra") return;
@@ -81,10 +85,10 @@ export function DiscussionProfileDialog({
     if (!publicId) return;
     const following = data.profile.isFollowing;
     setFollowMessage("");
-    startTransition(async () => {
+    void (async () => {
       try {
-        if (following) await social.unfollow(publicId);
-        else await social.follow(publicId);
+        if (following) await unfollowMutation.mutateAsync(publicId);
+        else await followMutation.mutateAsync(publicId);
         setData((current) =>
           current?.kind === "student" && current.profile.publicId === publicId
             ? {
@@ -100,7 +104,7 @@ export function DiscussionProfileDialog({
       } catch {
         setFollowMessage(t("followError"));
       }
-    });
+    })();
   };
 
   const familyLabels = Object.fromEntries(

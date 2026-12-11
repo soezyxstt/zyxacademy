@@ -2,7 +2,9 @@
 
 import { VoucherListSkeleton } from "@/components/admin/content-loading-skeletons";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { useTranslations } from "next-intl";
 import {
   AlertCircle,
@@ -56,8 +58,29 @@ export function VoucherManagementTab({
   const [loadedAt, setLoadedAt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [isPending, startTransition] = useTransition();
   const fetchSequenceRef = useRef(0);
+
+  const createVoucherMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("pricing", "createDiscountVoucher"),
+    mutationFn: (input: Parameters<typeof createDiscountVoucher>[0]) => createDiscountVoucher(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const toggleVoucherMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("pricing", "toggleDiscountVoucherStatus"),
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
+      toggleDiscountVoucherStatus(id, isActive),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteVoucherMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("pricing", "deleteDiscountVoucher"),
+    mutationFn: (id: string) => deleteDiscountVoucher(id),
+    retry: false,
+    networkMode: "always",
+  });
+  const isPending = createVoucherMutation.isPending || toggleVoucherMutation.isPending;
+  const isDeleting = deleteVoucherMutation.isPending;
 
   // Create form state
   const [code, setCode] = useState("");
@@ -70,7 +93,6 @@ export function VoucherManagementTab({
 
   // Delete dialog state
   const [deleteTarget, setDeleteTarget] = useState<DiscountVoucherItem | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // Mutation error state
   const [actionError, setActionError] = useState<string | null>(null);
@@ -103,14 +125,14 @@ export function VoucherManagementTab({
     fetchVouchers();
   }, [fetchVouchers]);
 
-  const handleCreateVoucher = (e: React.FormEvent) => {
+  const handleCreateVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     setFormSuccess(null);
     setActionError(null);
 
-    startTransition(async () => {
-      const res = await createDiscountVoucher({
+    try {
+      const res = await createVoucherMutation.mutateAsync({
         code,
         discountPercent: Number(discountPercent),
         maxQuota: Number(maxQuota),
@@ -131,32 +153,38 @@ export function VoucherManagementTab({
       } else {
         setFormError(t("voucher.createError"));
       }
-    });
+    } catch {
+      setFormError(t("voucher.createError"));
+    }
   };
 
-  const handleToggleStatus = (voucher: DiscountVoucherItem) => {
+  const handleToggleStatus = async (voucher: DiscountVoucherItem) => {
     setActionError(null);
     setFormSuccess(null);
 
-    startTransition(async () => {
-      const res = await toggleDiscountVoucherStatus(voucher.id, !voucher.isActive);
+    try {
+      const res = await toggleVoucherMutation.mutateAsync({
+        id: voucher.id,
+        isActive: !voucher.isActive,
+      });
       if (res.success) {
         fetchVouchers();
         onVouchersUpdated?.();
       } else {
         setActionError(t("voucher.statusError"));
       }
-    });
+    } catch {
+      setActionError(t("voucher.statusError"));
+    }
   };
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
     setDeleteError(null);
     setActionError(null);
-    setIsDeleting(true);
 
     try {
-      const res = await deleteDiscountVoucher(deleteTarget.id);
+      const res = await deleteVoucherMutation.mutateAsync(deleteTarget.id);
 
       if (res.success) {
         setDeleteTarget(null);
@@ -169,8 +197,6 @@ export function VoucherManagementTab({
     } catch {
       setDeleteError(t("voucher.deleteError"));
       setActionError(t("voucher.deleteError"));
-    } finally {
-      setIsDeleting(false);
     }
   };
 

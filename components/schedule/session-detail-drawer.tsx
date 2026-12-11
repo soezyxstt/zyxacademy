@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import { useTranslations } from "@/lib/i18n/client";
 import {
   CheckCircle2,
@@ -211,6 +213,33 @@ export function SessionDetailDrawer({
     setTicketOpen(false);
   }, [booking]);
 
+  const addResourceMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("add-session-resource", effectiveCurrentUserId || undefined),
+    mutationFn: addSessionResourceAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteResourceMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("delete-session-resource", effectiveCurrentUserId || undefined),
+    mutationFn: deleteSessionResourceAction,
+    retry: false,
+    networkMode: "always",
+  });
+  const updatePreSessionContextMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("update-pre-session-context", effectiveCurrentUserId || undefined),
+    mutationFn: (payload: { bookingId: string; topic: string; studentNote: string }) =>
+      updatePreSessionContextAction(payload.bookingId, payload.topic, payload.studentNote),
+    retry: false,
+    networkMode: "always",
+  });
+  const completeSessionMutation = useMutation({
+    mutationKey: queryKeys.schedule.mutation("complete-tutor-session", effectiveCurrentUserId || undefined),
+    mutationFn: (payload: { bookingId: string; summary: string }) =>
+      completeTutorSessionAction(payload.bookingId, payload.summary),
+    retry: false,
+    networkMode: "always",
+  });
+
   if (!booking) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -241,7 +270,7 @@ export function SessionDetailDrawer({
     const payload = await response.json().catch(() => null);
     if (!response.ok || !payload?.url) throw new Error(t("session.errors.upload"));
 
-    const result = await addSessionResourceAction({
+    const result = await addResourceMutation.mutateAsync({
       bookingId: booking.id,
       phase,
       kind: "file",
@@ -296,7 +325,7 @@ export function SessionDetailDrawer({
 
     setBusyAction(`link-${phase}-${kind}`);
     try {
-      const result = await (localOperations ? localOperations.addResource(booking, { phase, kind, label: kind === "recording" ? t("session.recording") : value, url: value }) : addSessionResourceAction({
+      const result = await (localOperations ? localOperations.addResource(booking, { phase, kind, label: kind === "recording" ? t("session.recording") : value, url: value }) : addResourceMutation.mutateAsync({
         bookingId: booking.id,
         phase,
         kind,
@@ -325,7 +354,7 @@ export function SessionDetailDrawer({
     if (!localOperations && (!isStudent || resource.phase !== "pre" || resource.createdById !== effectiveCurrentUserId)) return;
     setBusyAction(`delete-${resource.id}`);
     try {
-      const result = localOperations ? (await localOperations.deleteResource(booking, resource), { success: true as const }) : await deleteSessionResourceAction(resource.id);
+      const result = localOperations ? (await localOperations.deleteResource(booking, resource), { success: true as const }) : await deleteResourceMutation.mutateAsync(resource.id);
       if (!result.success) {
         toast.error(result.error || t("session.errors.deleteResource"));
         return;
@@ -344,7 +373,7 @@ export function SessionDetailDrawer({
   const handleSavePreContext = async () => {
     setBusyAction("pre-context");
     try {
-      const result = localOperations ? (await localOperations.update(booking, { topic, preSessionNotes: studentNote }), { success: true as const }) : await updatePreSessionContextAction(booking.id, topic, studentNote);
+      const result = localOperations ? (await localOperations.update(booking, { topic, preSessionNotes: studentNote }), { success: true as const }) : await updatePreSessionContextMutation.mutateAsync({ bookingId: booking.id, topic, studentNote });
       if (!result.success) {
         toast.error(result.error || t("session.errors.saveContext"));
         return;
@@ -362,7 +391,7 @@ export function SessionDetailDrawer({
   const handleCompleteSession = async () => {
     setBusyAction("complete");
     try {
-      const result = localOperations ? (await localOperations.update(booking, { postSessionNotes: summary, status: "completed" }), { success: true as const }) : await completeTutorSessionAction(booking.id, summary);
+      const result = localOperations ? (await localOperations.update(booking, { postSessionNotes: summary, status: "completed" }), { success: true as const }) : await completeSessionMutation.mutateAsync({ bookingId: booking.id, summary });
       if (!result.success) {
         toast.error(result.error || t("session.errors.saveSummary"));
         return;
@@ -383,7 +412,7 @@ export function SessionDetailDrawer({
       if (pending.kind === "file" && pending.file) {
         await uploadAndStoreFile(pending.file, "pre");
       } else if (pending.kind === "link" && pending.url) {
-        const result = await addSessionResourceAction({
+        const result = await addResourceMutation.mutateAsync({
           bookingId: booking.id,
           phase: "pre",
           kind: "link",

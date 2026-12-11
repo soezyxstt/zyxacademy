@@ -2,7 +2,7 @@
 
 Status: `ACTIVE`
 
-Updated: 2026-11-18
+Updated: 2026-12-11
 
 This document defines the current source standard for client server data in Zyx Academy and records the remaining migration work. The PR verification record tracks CI, browser checks, authenticated staging flows and deployment acceptance separately.
 
@@ -138,7 +138,7 @@ Repeated browser reads should use an authenticated GET backed by the existing se
 
 ## Migration coverage and remaining work
 
-The current migration covers shared Query infrastructure; Today and sidebar reads; study paths; intervention reads/dismissal; quiz player/submission/review/analytics boundaries; article progress and material progress/status/summary logic; flashcard review and local session logic; discussion counts; Zyra allowance and proposals; pricing; admin ops, diagnostics, flags, usage, product catalog and leaderboard reads.
+The current migration covers shared Query infrastructure (including session-scoped key cleanup in `syncQueryAccount` on confirmed account transitions); `useMutation` adoption across admin, tutor, student, discussion and auth surfaces; Today and sidebar reads; study paths; intervention reads/dismissal; quiz player/submission/review/analytics boundaries; article progress and material progress/status/summary logic; flashcard review and local session logic; discussion counts; Zyra allowance and proposals; pricing; admin ops, diagnostics, flags, usage, product catalog and leaderboard reads; and newly migrated `useQuery` + `requestJson` reads for `account-sessions`, `quiet-hours-settings`, `short-links`, `links-manager`, `meet`, `jobs`, `media-library`, `storage-browser`, `schedule`, `coding-workspace` and `notification-bell` (both unread count and history).
 
 The product catalog panel currently appears in the admin loading visual fixture; this does not establish broad live catalog use. Article bodies and flashcard queues retain their server/local owners. The following inventory comes from repository client fetches, imported Server Action reads and their consumers. It is an ownership map, not proof that all runtime data paths have been exercised.
 
@@ -161,16 +161,15 @@ Material reading is already extracted into typed keepalive mutations. The old `M
 
 | Domain | Remaining sources | Suggested boundary |
 |---|---|---|
-| Notifications | `components/notifications/notification-bell.tsx` | Account-scoped unread/history queries; validated bodies and invalidation after read actions and foreground FCM events. Preserve toast delivery. |
-| Coding problem/history | `components/coding/article-coding.tsx`, `components/coding/live-coding-exercise.tsx`, `components/coding/coding-workspace.tsx` | Shared problem/version reads; history keyed by actor, course, problem and surface; poll only pending submissions. Keep runtime and editor state local. |
-| Weekly schedules | `app/(student)/dashboard/schedule/schedule-client.tsx` | Replace the component's week cache with actor/course/week queries and booking invalidation. `getScheduleData` is still a Server Action read. |
+| Notifications | Foreground FCM push listeners | Unread count and history reads in `components/notifications/notification-bell.tsx` now use `useQuery` + `requestJson` with Zod validation and invalidation on read actions and lifecycle events. Remaining work is wiring foreground FCM push arrivals directly into Query invalidation while preserving toast delivery. |
+| Coding problem/history | `components/coding/article-coding.tsx`, `components/coding/live-coding-exercise.tsx` | `coding-workspace.tsx` reads are migrated. Remaining work is shared problem/version reads and history keyed by actor, course, problem and surface, polling only pending submissions while keeping runtime and editor state local. |
 | Search and learning lookups | `components/command-menu-dialog.tsx`, `components/course/term-popover.tsx`, `components/course/tutor-drawer.tsx` | Cache authorized search documents/results, concept popovers and appearance separately from search text, local Fuse indexing and dialog state. |
 | Discussion pages | `components/discussions/discussion-client.tsx` | Count badges and eligible first-page student thread lists use Query. Channel catalog and metadata, filtered or paginated lists, thread details, reports and AI status continue to use their existing workspace endpoint or action and polling paths. Further migration must preserve cursors, signed observations, read-through state and revision checks. |
 | Tutor history/live setup | `components/course/tutor-drawer-view.tsx`, `components/tutor/tutor-live-console.tsx` | Query session/history lists, course context, quiz templates, coding problems and resumable live-session lists independently from streams and live controls. |
 | Admin navigation/directories | `components/admin-sidebar.tsx`, `components/admin/users-dashboard.tsx`, `components/admin/groups-dashboard.tsx` | Typed GETs for current Server Action reads; actor, filter, page and selected-detail keys with existing mutation guards. |
-| Admin browsing and management | Links manager, media library, storage browser, form builder/presets, admin form/Meet pages and short-links page | Folder, form, record and filter keys; keep local drafts, selection, upload transport and explicit save operations. |
-| Admin quiz insights/jobs | `app/(admin)/admin/(eval)/quiz-insights/`, `jobs/jobs-client.tsx`, quiz-form question-bank reads | Paged keys, cancellation and foreground status polling. Job reads currently use a three-second interval; quiz-form selection loads question pages of 500. |
-| Other action reads | Voucher lists, notification history, tutor activity filters, group rename status, quiz preview/grading details, tutor slot notes, social profile/follower/search adapters | Migrate each read projection and transport with its owner. Existing action TypeScript types do not supply the shared runtime response validation/cache policy. |
+| Admin browsing and management | Form builder/presets and admin form pages | `links-manager`, `media-library`, `storage-browser`, `meet` and `short-links` reads are migrated. Remaining work uses form, record and filter keys while keeping local drafts, selection, upload transport and explicit save operations. |
+| Admin quiz insights | `app/(admin)/admin/(eval)/quiz-insights/`, quiz-form question-bank reads | `jobs/jobs-client.tsx` reads are migrated. Remaining work covers paged keys, cancellation and foreground status polling; quiz-form selection loads question pages of 500. |
+| Other action reads | Voucher lists, tutor activity filters, group rename status, quiz preview/grading details, tutor slot notes, social profile/follower/search adapters | Migrate each read projection and transport with its owner. Existing action TypeScript types do not supply the shared runtime response validation/cache policy. |
 
 These are follow-up opportunities, not completed migrations or requirements to rewrite each feature in this PR. Choose work by repeated reads, stale-data risk, user impact and validation cost. Preserve domain-specific concurrency rules while extracting the read layer.
 

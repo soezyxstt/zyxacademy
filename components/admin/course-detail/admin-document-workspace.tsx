@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
@@ -61,6 +62,7 @@ import type { CourseMaterial } from "@/lib/student-course-fixtures";
 import type { PublicArticleReadModel } from "@/lib/articles/structured-read-model";
 import type { readCourseDocumentTranslation } from "@/lib/academic/course-text-document";
 import type { AdminMaterialSource } from "@/lib/admin/course-material-preview";
+import { queryKeys } from "@/lib/query/keys";
 import { cn } from "@/lib/utils";
 
 type Chapter = {
@@ -103,13 +105,9 @@ export function AdminDocumentWorkspace({
   const [status, setStatus] = useState<"draft" | "published">(
     material.status === "draft" ? "draft" : "published"
   );
-  const [statusUpdating, setStatusUpdating] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [saving, setSaving] = useState(false);
   const translationTrigger = useRef<HTMLButtonElement>(null);
   const [translationOpen, setTranslationOpen] = useState(false);
-  const [translationPending, setTranslationPending] = useState(false);
   const [englishTitle, setEnglishTitle] = useState("");
   const [englishBody, setEnglishBody] = useState("");
 
@@ -143,8 +141,60 @@ export function AdminDocumentWorkspace({
     return matched ? matched.id : rawId;
   });
 
-  const [formattingPdfAi, setFormattingPdfAi] = useState(false);
-  const [formattingArticleAi, setFormattingArticleAi] = useState(false);
+  const updateStatusMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "updateDocumentStatus"),
+    mutationFn: (input: Parameters<typeof updateDocumentStatusAction>[0]) =>
+      updateDocumentStatusAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "deleteCourseMaterial"),
+    mutationFn: (id: string) => deleteCourseMaterial(id),
+    retry: false,
+    networkMode: "always",
+  });
+  const translationMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "updateDocumentTranslation"),
+    mutationFn: (input: Parameters<typeof updateDocumentTranslationAction>[0]) =>
+      updateDocumentTranslationAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const savePdfMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "updateCourseMaterial"),
+    mutationFn: (input: { id: string; data: Parameters<typeof updateCourseMaterial>[1] }) =>
+      updateCourseMaterial(input.id, input.data),
+    retry: false,
+    networkMode: "always",
+  });
+  const saveArticleMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "updateArticleContent"),
+    mutationFn: (input: Parameters<typeof updateArticleContentAction>[0]) =>
+      updateArticleContentAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const formatPdfMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "standardizePdfDocumentTitle"),
+    mutationFn: (input: Parameters<typeof standardizeDocumentTitleAction>[0]) =>
+      standardizeDocumentTitleAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const formatArticleMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "standardizeArticleDocumentTitle"),
+    mutationFn: (input: Parameters<typeof standardizeDocumentTitleAction>[0]) =>
+      standardizeDocumentTitleAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const statusUpdating = updateStatusMutation.isPending;
+  const deleting = deleteMutation.isPending;
+  const saving = savePdfMutation.isPending || saveArticleMutation.isPending;
+  const translationPending = translationMutation.isPending;
+  const formattingPdfAi = formatPdfMutation.isPending;
+  const formattingArticleAi = formatArticleMutation.isPending;
 
   // TOC sidebar and mobile sheet states for preview mode
   const [isTocOpen, setIsTocOpen] = useState(true);
@@ -178,9 +228,8 @@ export function AdminDocumentWorkspace({
   // Toggle Publish / Draft
   const handleToggleStatus = async () => {
     const nextStatus = status === "published" ? "draft" : "published";
-    setStatusUpdating(true);
     try {
-      const res = await updateDocumentStatusAction({
+      const res = await updateStatusMutation.mutateAsync({
         materialId: material.id || materialId,
         source,
         status: nextStatus,
@@ -198,16 +247,13 @@ export function AdminDocumentWorkspace({
       }
     } catch {
       toast.error(t("documents.errors.network"));
-    } finally {
-      setStatusUpdating(false);
     }
   };
 
   // Delete Document
   const handleDelete = async () => {
-    setDeleting(true);
     try {
-      const res = await deleteCourseMaterial(materialId);
+      const res = await deleteMutation.mutateAsync(materialId);
       if (res.success) {
         toast.success(t("documents.success.delete"));
         router.push(documentsHref);
@@ -218,7 +264,6 @@ export function AdminDocumentWorkspace({
     } catch {
       toast.error(t("documents.errors.network"));
     } finally {
-      setDeleting(false);
       setDeleteConfirmOpen(false);
     }
   };
@@ -237,9 +282,8 @@ export function AdminDocumentWorkspace({
       contentMarkdown: translationEdit.canTranslateBody ? englishBody.trim() || undefined : undefined,
     };
 
-    setTranslationPending(true);
     try {
-      const result = await updateDocumentTranslationAction({
+      const result = await translationMutation.mutateAsync({
         courseSlug, id: material.id, source, expectedRevision: translationEdit.revision,
         translations: en.title || en.contentMarkdown ? { en } : null,
       });
@@ -252,8 +296,6 @@ export function AdminDocumentWorkspace({
       router.refresh();
     } catch {
       toast.error(t("documents.errors.network"));
-    } finally {
-      setTranslationPending(false);
     }
   };
 
@@ -276,14 +318,16 @@ export function AdminDocumentWorkspace({
       return;
     }
 
-    setSaving(true);
     try {
-      const res = await updateCourseMaterial(materialId, {
-        title: cleanTitle,
-        type: pdfType,
-        subcategory: pdfSubcategory,
-        year: parsedYear,
-        chapterIds: Array.from(selectedChapters),
+      const res = await savePdfMutation.mutateAsync({
+        id: materialId,
+        data: {
+          title: cleanTitle,
+          type: pdfType,
+          subcategory: pdfSubcategory,
+          year: parsedYear,
+          chapterIds: Array.from(selectedChapters),
+        },
       });
 
       if (res.success) {
@@ -295,8 +339,6 @@ export function AdminDocumentWorkspace({
       }
     } catch {
       toast.error(t("documents.errors.save"));
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -309,9 +351,8 @@ export function AdminDocumentWorkspace({
       return;
     }
 
-    setSaving(true);
     try {
-      const res = await updateArticleContentAction({
+      const res = await saveArticleMutation.mutateAsync({
         id: material.id || materialId,
         source,
         title: cleanTitle,
@@ -328,14 +369,11 @@ export function AdminDocumentWorkspace({
       }
     } catch {
       toast.error(t("documents.errors.save"));
-    } finally {
-      setSaving(false);
     }
   };
 
   const handleFormatPdfTitle = async () => {
     if (!pdfTitle.trim()) return;
-    setFormattingPdfAi(true);
     try {
       let fileName = pdfTitle;
       if (material.url) {
@@ -349,7 +387,7 @@ export function AdminDocumentWorkspace({
         }
       }
 
-      const result = await standardizeDocumentTitleAction({
+      const result = await formatPdfMutation.mutateAsync({
         filename: fileName,
         courseId: courseSlug,
         chapters,
@@ -382,16 +420,13 @@ export function AdminDocumentWorkspace({
       console.error("AI format failed, fallback to local:", err);
       setPdfTitle(standardizeDocumentTitle(pdfTitle));
       toast.error(t("documents.errors.formatAi"));
-    } finally {
-      setFormattingPdfAi(false);
     }
   };
 
   const handleFormatArticleTitle = async () => {
     if (!articleTitle.trim()) return;
-    setFormattingArticleAi(true);
     try {
-      const result = await standardizeDocumentTitleAction({
+      const result = await formatArticleMutation.mutateAsync({
         filename: articleTitle,
         courseId: courseSlug,
         chapters,
@@ -412,8 +447,6 @@ export function AdminDocumentWorkspace({
       console.error("AI format failed, fallback to local:", err);
       setArticleTitle(standardizeDocumentTitle(articleTitle));
       toast.error(t("documents.errors.formatAi"));
-    } finally {
-      setFormattingArticleAi(false);
     }
   };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { setUsernameCredential } from "@/app/(student)/settings/username-credential-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -10,27 +11,43 @@ import { toast } from "@/components/ui/toast";
 import { authClient } from "@/lib/auth-client";
 import { CREDENTIAL_ACCOUNT_HEADER, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH, USERNAME_PATTERN } from "@/lib/auth/username-credential-policy";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 
 export function UsernameCredentials({ accountId, initialUsername, verified }: { accountId: string; initialUsername?: string | null; verified: boolean }) {
   const t = useTranslations("auth.credentials");
   const [username, setUsername] = useState(initialUsername);
   const [open, setOpen] = useState(false);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const title = username ? t("changePassword") : t("setUp");
+  const changePasswordMutation = useMutation({
+    mutationKey: queryKeys.auth.mutation("change-password", accountId),
+    mutationFn: (input: { currentPassword: string; newPassword: string }) =>
+      authClient.changePassword({
+        currentPassword: input.currentPassword,
+        newPassword: input.newPassword,
+        fetchOptions: { headers: { [CREDENTIAL_ACCOUNT_HEADER]: accountId } },
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const setUsernameMutation = useMutation({
+    mutationKey: queryKeys.auth.mutation("set-username", accountId),
+    mutationFn: (formData: FormData) => setUsernameCredential(accountId, formData),
+    retry: false,
+    networkMode: "always",
+  });
+  const pending = changePasswordMutation.isPending || setUsernameMutation.isPending;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const form = new FormData(event.currentTarget);
-    setPending(true);
     setError(null);
     try {
       if (username) {
-        const { error } = await authClient.changePassword({
+        const { error } = await changePasswordMutation.mutateAsync({
           currentPassword: String(form.get("currentPassword") ?? ""),
           newPassword: String(form.get("password") ?? ""),
-          fetchOptions: { headers: { [CREDENTIAL_ACCOUNT_HEADER]: accountId } },
         });
         if (error) {
           const key = {
@@ -42,7 +59,7 @@ export function UsernameCredentials({ accountId, initialUsername, verified }: { 
         }
         toast.success(t("passwordChanged"));
       } else {
-        const result = await setUsernameCredential(accountId, form);
+        const result = await setUsernameMutation.mutateAsync(form);
         if (result.status !== "saved" && result.status !== "alreadySet") {
           setError(result.status);
           return;
@@ -54,8 +71,6 @@ export function UsernameCredentials({ accountId, initialUsername, verified }: { 
       setOpen(false);
     } catch {
       setError("saveFailed");
-    } finally {
-      setPending(false);
     }
   }
 

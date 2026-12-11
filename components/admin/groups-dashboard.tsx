@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import {
   Users,
   Plus,
@@ -149,8 +151,74 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
   const [detailGroup, setDetailGroup] = useState<NonNullable<Awaited<ReturnType<typeof getAdminGroupDetail>>> | null>(null);
   const detailRequest = useRef(0);
   const [pendingDeleteGroup, setPendingDeleteGroup] = useState<GroupItem | null>(null);
-  const [isDeletingGroup, setIsDeletingGroup] = useState(false);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
+
+  const createGroupMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("groups", "createStudyGroup"),
+    mutationFn: (data: Parameters<typeof createStudyGroup>[0]) => createStudyGroup(data),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateGroupMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("groups", "updateStudyGroup"),
+    mutationFn: ({ groupId, data }: { groupId: string; data: Parameters<typeof updateStudyGroup>[1] }) =>
+      updateStudyGroup(groupId, data),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteGroupMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("groups", "deleteStudyGroup"),
+    mutationFn: (groupId: string) => deleteStudyGroup(groupId),
+    retry: false,
+    networkMode: "always",
+  });
+  const isDeletingGroup = deleteGroupMutation.isPending;
+  const [addingMemberIds, setAddingMemberIds] = useState<Set<string>>(() => new Set());
+  const addGroupMemberMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("groups", "addGroupMember"),
+    mutationFn: ({ groupId, userId }: { groupId: string; userId: string }) =>
+      addGroupMember(groupId, userId, "member"),
+    onMutate: ({ userId }) => {
+      setAddingMemberIds((prev) => {
+        const next = new Set(prev);
+        next.add(userId);
+        return next;
+      });
+    },
+    onSettled: (_data, _error, { userId }) => {
+      setAddingMemberIds((prev) => {
+        if (!prev.has(userId)) return prev;
+        const next = new Set(prev);
+        next.delete(userId);
+        return next;
+      });
+    },
+    retry: false,
+    networkMode: "always",
+  });
+  const [removingMemberIds, setRemovingMemberIds] = useState<Set<string>>(() => new Set());
+  const removeGroupMemberMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("groups", "removeGroupMember"),
+    mutationFn: ({ groupId, userId }: { groupId: string; userId: string }) =>
+      removeGroupMember(groupId, userId),
+    onMutate: ({ userId }) => {
+      setRemovingMemberIds((prev) => {
+        const next = new Set(prev);
+        next.add(userId);
+        return next;
+      });
+    },
+    onSettled: (_data, _error, { userId }) => {
+      setRemovingMemberIds((prev) => {
+        if (!prev.has(userId)) return prev;
+        const next = new Set(prev);
+        next.delete(userId);
+        return next;
+      });
+    },
+    retry: false,
+    networkMode: "always",
+  });
 
   // Form State for Create
   const [formName, setFormName] = useState("");
@@ -163,14 +231,13 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
   const [formEndDate, setFormEndDate] = useState("");
   const [formCourseIds, setFormCourseIds] = useState<string[]>([]);
   const [formNotes, setFormNotes] = useState("");
-  const [formLoading, setFormLoading] = useState(false);
+  const formLoading = createGroupMutation.isPending || updateGroupMutation.isPending;
 
   // Add Member search inside Detail Modal
   const [memberSearchQuery, setMemberSearchQuery] = useState("");
   const [searchedUsers, setSearchedUsers] = useState<any[]>([]);
   const [memberSearchFailed, setMemberSearchFailed] = useState(false);
   const cancelMemberSearch = useRef<(() => void) | null>(null);
-  const [addingMemberId, setAddingMemberId] = useState<string | null>(null);
 
   const [groups, setGroups] = useState(initialGroups);
   const [stats, setStats] = useState(initialStats);
@@ -245,14 +312,13 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
       return;
     }
 
-    setFormLoading(true);
     const quota =
       formPackageType === "custom"
         ? formCustomQuota
         : PACKAGE_PRESETS[formPackageType]?.quota || 15;
 
     try {
-      const res = await createStudyGroup({
+      const res = await createGroupMutation.mutateAsync({
         name: formName.trim(),
         packageType: formPackageType,
         totalQuotaSessions: quota,
@@ -275,8 +341,6 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
       }
     } catch {
       toast.error(translate("groupsUI.systemError"));
-    } finally {
-      setFormLoading(false);
     }
   };
 
@@ -300,24 +364,26 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
     e.preventDefault();
     if (!editingGroup) return;
 
-    setFormLoading(true);
     const quota =
       formPackageType === "custom"
         ? formCustomQuota
         : PACKAGE_PRESETS[formPackageType]?.quota || 15;
 
     try {
-      const res = await updateStudyGroup(editingGroup.id, {
-        name: formName.trim(),
-        packageType: formPackageType,
-        totalQuotaSessions: quota,
-        weeklyQuotaSessions: formWeeklyQuota,
-        academicYear: formAcademicYear,
-        semester: formSemester,
-        startDate: formStartDate || null,
-        endDate: formEndDate || null,
-        courseIds: formCourseIds,
-        notes: formNotes,
+      const res = await updateGroupMutation.mutateAsync({
+        groupId: editingGroup.id,
+        data: {
+          name: formName.trim(),
+          packageType: formPackageType,
+          totalQuotaSessions: quota,
+          weeklyQuotaSessions: formWeeklyQuota,
+          academicYear: formAcademicYear,
+          semester: formSemester,
+          startDate: formStartDate || null,
+          endDate: formEndDate || null,
+          courseIds: formCourseIds,
+          notes: formNotes,
+        },
       });
 
       if (res.success) {
@@ -329,17 +395,14 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
       }
     } catch {
       toast.error(translate("groupsUI.systemError"));
-    } finally {
-      setFormLoading(false);
     }
   };
 
   const handleDeleteConfirm = async () => {
     if (!pendingDeleteGroup) return;
 
-    setIsDeletingGroup(true);
     try {
-      const res = await deleteStudyGroup(pendingDeleteGroup.id);
+      const res = await deleteGroupMutation.mutateAsync(pendingDeleteGroup.id);
       if (res.success) {
         toast.success(translate("groupsUI.deleted"));
         setPendingDeleteGroup(null);
@@ -352,8 +415,6 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
       }
     } catch {
       toast.error(translate("groupsUI.systemError"));
-    } finally {
-      setIsDeletingGroup(false);
     }
   };
 
@@ -378,9 +439,8 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
     if (!detailGroup) return;
     const groupId = detailGroup.id;
 
-    setAddingMemberId(userObj.id);
     try {
-      const res = await addGroupMember(groupId, userObj.id, "member");
+      const res = await addGroupMemberMutation.mutateAsync({ groupId, userId: userObj.id });
       if (res.success) {
         toast.success(translate("groupsUI.addedMember", { name: userObj.name }));
         refreshGroups();
@@ -407,17 +467,15 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
       }
     } catch {
       toast.error(translate("groupsUI.systemError"));
-    } finally {
-      setAddingMemberId(null);
     }
   };
 
   const handleRemoveMemberFromGroup = async (userId: string, userName: string) => {
-    if (!detailGroup) return;
+    if (!detailGroup || removingMemberIds.has(userId)) return;
     const groupId = detailGroup.id;
 
     try {
-      const res = await removeGroupMember(groupId, userId);
+      const res = await removeGroupMemberMutation.mutateAsync({ groupId, userId });
       if (res.success) {
         toast.success(translate("groupsUI.removedMember", { name: userName }));
         refreshGroups();
@@ -1360,6 +1418,8 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                           <Button
                             variant="ghost"
                             size="xs"
+                            disabled={removingMemberIds.has(m.userId)}
+                            isLoading={removingMemberIds.has(m.userId)}
                             onClick={() => handleRemoveMemberFromGroup(m.userId, m.user.name)}
                             className="h-7 w-7 p-0 text-red-500 hover:text-red-600 hover:bg-red-500/10 rounded"
                             title={translate("groupsUI.removeFromGroup")}
@@ -1406,12 +1466,12 @@ export function GroupsDashboard({ initialGroups, coursesList, initialTotal, init
                             ) : (
                               <Button
                                 size="xs"
-                                disabled={addingMemberId === u.id}
+                                disabled={addingMemberIds.has(u.id)}
                                 onClick={() => handleAddMemberToGroup(u)}
                                 className="h-8 gap-1 rounded bg-brand-primary text-primary-foreground"
                               >
                                 <UserPlus className="size-3" />
-                                {addingMemberId === u.id ? translate("groupsUI.adding") : translate("groupsUI.add")}
+                                {addingMemberIds.has(u.id) ? translate("groupsUI.adding") : translate("groupsUI.add")}
                               </Button>
                             )}
                           </div>

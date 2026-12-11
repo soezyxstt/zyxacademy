@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useId, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import {
   ChevronDown,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
   Minus,
 } from "lucide-react";
 import { toast } from "@/components/ui/toast";
+import { queryKeys } from "@/lib/query/keys";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
 import { MathText } from "@/components/course/math-text";
 import { useMobilePageActions } from "@/components/navigation/mobile-chrome-context";
@@ -57,7 +59,19 @@ export function AnalyticsClient({ courseId, analytics, updatedAt }: Props) {
   const t = useTranslations("tutor.analytics");
   const routeT = useTranslations("tutor.routeTitles");
   const { locale } = useAppLocale();
-  const [isPending, startTransition] = useTransition();
+  const refreshMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.analytics(courseId), "refresh"],
+    mutationFn: async () => {
+      const response = await fetch(`/api/tutor/analytics/refresh?courseId=${encodeURIComponent(courseId)}`, {
+        method: "POST",
+      });
+      if (!response.ok) throw new Error("Refresh failed");
+    },
+    retry: false,
+    networkMode: "always",
+  });
+  const isPending = refreshMutation.isPending;
+  const refreshAsync = refreshMutation.mutateAsync;
   const [drillConcept, setDrillConcept] = useState<WeakConcept | null>(null);
   const [drillMounted, setDrillMounted] = useState(false);
   const conceptLabelPrefix = useId();
@@ -66,18 +80,15 @@ export function AnalyticsClient({ courseId, analytics, updatedAt }: Props) {
   const refreshFailed = t("refreshFailed");
 
   const handleRefresh = useCallback(() => {
-    startTransition(async () => {
+    void (async () => {
       try {
-        const response = await fetch(`/api/tutor/analytics/refresh?courseId=${encodeURIComponent(courseId)}`, {
-          method: "POST",
-        });
-        if (!response.ok) throw new Error("Refresh failed");
-        startTransition(() => { router.refresh(); });
+        await refreshAsync();
+        router.refresh();
       } catch {
         toast.error(refreshFailed);
       }
-    });
-  }, [courseId, refreshFailed, router]);
+    })();
+  }, [refreshAsync, refreshFailed, router]);
 
   const refreshAction = useMemo(() => (
     <TooltipProvider>

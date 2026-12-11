@@ -12,7 +12,7 @@ This guide covers local setup, core commands, CI scope, environment variables, f
 bun install
 cp .env.neon.example .env.local   # fill in local/dev secrets
 bun run db:migrate                # apply drizzle-postgres/ migrations
-bun run dev                       # http://localhost:3000 (Next.js 16.3 Turbopack)
+bun run dev                       # http://localhost:3000 (Next.js 16.5 Turbopack)
 ```
 
 Before running the full test suite locally, generate the authoring skills bundle once:
@@ -25,7 +25,7 @@ bun run build:authoring-skills
 
 | Command | Purpose |
 | --- | --- |
-| `bun run dev` | Start Next.js 16.3 dev server (Turbopack) |
+| `bun run dev` | Start Next.js 16.5 dev server (Turbopack) |
 | `bun run build` | Build authoring skills, prepare V4 verification fingerprint, and run `next build` |
 | `bun run start` | Start production server |
 | `bun run lint` | Run oxlint |

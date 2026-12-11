@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { PencilLine, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import {
   getGroupRenameStatus,
   renameStudentGroup,
@@ -19,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 
 export type RenameableStudentGroup = {
   id: string;
@@ -51,8 +53,14 @@ export function StudentGroupRenamePanel({
   const [draftName, setDraftName] = useState("");
   const [status, setStatus] = useState<RenameStatus>(null);
   const [statusLoading, startStatusTransition] = useTransition();
-  const [saving, startSaveTransition] = useTransition();
   const statusRequest = useRef(0);
+  const renameGroupMutation = useMutation({
+    mutationKey: [...queryKeys.student.groups(), "rename"],
+    mutationFn: (input: { groupId: string; name: string }) => renameStudentGroup(input.groupId, input.name),
+    retry: false,
+    networkMode: "always",
+  });
+  const saving = renameGroupMutation.isPending;
 
   if (groups.length === 0) return null;
 
@@ -83,36 +91,34 @@ export function StudentGroupRenamePanel({
     });
   };
 
-  const submitRename = () => {
+  const submitRename = async () => {
     if (!selected) return;
     const selectedGroupId = selected.id;
 
-    startSaveTransition(async () => {
-      const result = await renameStudentGroup(selectedGroupId, draftName);
-      if (!result.success) {
-        const cooldown =
-          "nextRenameAt" in result && result.nextRenameAt
-            ? ` ${t("groups.cooldownUntil", { date: formatDateTime(result.nextRenameAt, locale) })}`
-            : "";
-        toast.error(`${t("groups.renameFailed")}${cooldown}`);
-        if (
-          selected?.id === selectedGroupId &&
-          "nextRenameAt" in result &&
-          result.nextRenameAt
-        ) {
-          setStatus({ canRename: false, nextRenameAt: result.nextRenameAt });
-        }
-        return;
+    const result = await renameGroupMutation.mutateAsync({ groupId: selectedGroupId, name: draftName });
+    if (!result.success) {
+      const cooldown =
+        "nextRenameAt" in result && result.nextRenameAt
+          ? ` ${t("groups.cooldownUntil", { date: formatDateTime(result.nextRenameAt, locale) })}`
+          : "";
+      toast.error(`${t("groups.renameFailed")}${cooldown}`);
+      if (
+        selected?.id === selectedGroupId &&
+        "nextRenameAt" in result &&
+        result.nextRenameAt
+      ) {
+        setStatus({ canRename: false, nextRenameAt: result.nextRenameAt });
       }
+      return;
+    }
 
-      if (result.changed) {
-        toast.success(t("groups.renameSuccess"));
-      }
-      if (selected?.id === selectedGroupId) {
-        closeRename();
-      }
-      router.refresh();
-    });
+    if (result.changed) {
+      toast.success(t("groups.renameSuccess"));
+    }
+    if (selected?.id === selectedGroupId) {
+      closeRename();
+    }
+    router.refresh();
   };
 
   return (

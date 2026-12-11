@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "@/lib/i18n/client";
 import { toast } from "@/components/ui/toast";
 import { ViewportSwitch } from "@/components/navigation/viewport-switch";
@@ -9,6 +10,7 @@ import {
   gradeQuizAttemptAction,
   getQuizAttemptDetailsAction,
 } from "@/app/actions/tutor-quiz-grading";
+import { queryKeys } from "@/lib/query/keys";
 import { useQuizGradingDraft } from "@/features/grading/model/use-grading-drafts";
 import type { AttemptDetails, PendingAttemptItem } from "@/features/grading/model/types";
 import { QuizGradingDesktop } from "@/features/grading/ui/desktop/quiz-grading-desktop";
@@ -33,7 +35,13 @@ export function TutorQuizGradingClient({
 }: Props) {
   const router = useRouter();
   const tr = useTranslations("tutor.grading");
-  const [isPending, startTransition] = useTransition();
+  const gradeQuizAttemptMutation = useMutation({
+    mutationKey: [...queryKeys.tutor.grading(courseId), "grade-quiz-attempt"],
+    retry: false,
+    networkMode: "always",
+    mutationFn: (input: Parameters<typeof gradeQuizAttemptAction>[0]) => gradeQuizAttemptAction(input),
+  });
+  const { mutateAsync: gradeQuizAttempt, isPending } = gradeQuizAttemptMutation;
 
   const [searchQuery, setSearchQuery] = useState("");
   const [activeAttempt, setActiveAttempt] = useState<AttemptDetails | null>(null);
@@ -79,7 +87,7 @@ export function TutorQuizGradingClient({
   }, []);
 
   const handleSave = useCallback(
-    (finalize: boolean) => {
+    async (finalize: boolean) => {
       if (!activeAttempt) return;
 
       const freeResponseQuestions = activeAttempt.questions.filter((q) => q.isFreeResponse);
@@ -122,32 +130,30 @@ export function TutorQuizGradingClient({
         return;
       }
 
-      startTransition(async () => {
-        try {
-          const res = await gradeQuizAttemptAction({
-            courseId,
-            attemptId: activeAttempt.attemptId,
-            items: itemsToSubmit,
-          });
+      try {
+        const res = await gradeQuizAttempt({
+          courseId,
+          attemptId: activeAttempt.attemptId,
+          items: itemsToSubmit,
+        });
 
-          if (res.success) {
-            if (res.gradingStatus === "graded") {
-              toast.success(tr("finalized"));
-            } else {
-              toast.success(tr("draftSaved"));
-            }
-            clearDraft();
-            setActiveAttempt(null);
-            router.refresh();
+        if (res.success) {
+          if (res.gradingStatus === "graded") {
+            toast.success(tr("finalized"));
           } else {
-            toast.error(tr("saveQuizGradeFailed"));
+            toast.success(tr("draftSaved"));
           }
-        } catch {
+          clearDraft();
+          setActiveAttempt(null);
+          router.refresh();
+        } else {
           toast.error(tr("saveQuizGradeFailed"));
         }
-      });
+      } catch {
+        toast.error(tr("saveQuizGradeFailed"));
+      }
     },
-    [activeAttempt, clearDraft, courseId, gradeInputs, router, tr]
+    [activeAttempt, clearDraft, courseId, gradeInputs, gradeQuizAttempt, router, tr]
   );
 
   return (

@@ -1,11 +1,11 @@
 "use client";
 
 import { useTranslations } from "@/lib/i18n/client";
-import { useState, useTransition } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { savePricingDiscounts } from "@/app/(admin)/admin/pricing/actions";
 import { pricingDiscountsSchema, type PricingDiscounts } from "@/lib/pricing-discounts";
-import { pricingDiscountsQuery } from "@/lib/query/pricing";
+import { queryKeys } from "@/lib/query/keys";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,13 +16,32 @@ export function PricingDiscountSettings({ initialSettings, save = savePricingDis
 }) {
   const t = useTranslations("adminOps");
   const [values, setValues] = useState(initialSettings);
-  const [busy, startTransition] = useTransition();
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
   const queryClient = useQueryClient();
 
+  const saveMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("pricing", "savePricingDiscounts"),
+    mutationFn: async (input: PricingDiscounts) => {
+      const result = await save(input);
+      if (!result.success || !result.data) throw new Error();
+      return result.data;
+    },
+    retry: false,
+    networkMode: "always",
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.public.pricing(), pricingDiscountsSchema.parse(data));
+      setMessage(t("discountSettings.saved"));
+    },
+    onError: () => {
+      setFailed(true);
+      setMessage(t("discountSettings.failed"));
+    },
+  });
+  const busy = saveMutation.isPending;
+
   return (
-    <form className="space-y-(--related-gap)" onSubmit={async (event) => {
+    <form className="space-y-(--related-gap)" onSubmit={(event) => {
       event.preventDefault();
       setMessage("");
       setFailed(false);
@@ -31,17 +50,7 @@ export function PricingDiscountSettings({ initialSettings, save = savePricingDis
         setMessage(t("discountSettings.invalid"));
         return;
       }
-      startTransition(async () => {
-        try {
-          const result = await save(values);
-          if (!result.success || !result.data) throw new Error();
-          queryClient.setQueryData(pricingDiscountsQuery().queryKey, pricingDiscountsSchema.parse(result.data));
-          setMessage(t("discountSettings.saved"));
-        } catch {
-          setFailed(true);
-          setMessage(t("discountSettings.failed"));
-        }
-      });
+      saveMutation.mutate(values);
     }}>
       <p className="text-body-xs text-muted-foreground">{t("discountSettings.scheduleHelp")}</p>
       <div className="divide-y divide-border/60 border-y border-border/60">

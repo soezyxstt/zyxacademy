@@ -9,7 +9,10 @@ function adapter() {
   let failure = false;
   const action = (kind: string) => async (id: string) => { if (failure) throw new Error("Unavailable"); calls.push(`${kind}:${id}`); };
   const dependencies: Record<string, unknown> = {
-    react: { createContext: (value: unknown) => ({ value }), useContext: (context: { value: unknown }) => context.value },
+    react: {
+      createContext: (value: unknown) => ({ value }),
+      useContext: (context: { value: unknown }) => context.value,
+    },
     "@/lib/gamification/social-actions": {
       followStudentAction: action("follow"), unfollowStudentAction: action("unfollow"), removeFollowerAction: action("remove"),
       getPublicStudentProfileAction: action("profile"), getStudentFollowListAction: action("list"), searchVisibleStudentsAction: action("search"),

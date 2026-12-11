@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useAppReducedMotion } from "@/components/appearance-preferences";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { changeReward } from "@/app/(student)/achievements/actions";
-import type { GamificationReward } from "@/lib/gamification/contracts";
+import { queryKeys } from "@/lib/query/keys";
+import type { CosmeticSlot, GamificationReward } from "@/lib/gamification/contracts";
 import { cosmeticNameKeys } from "@/lib/gamification/labels";
 import { DEFAULT_PET_ID, petForAction, petSupportsAction } from "@/lib/gamification/pet-studio";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
@@ -33,7 +35,8 @@ export function StudentPetStudio({ rewards, balance, onChangeReward }: { rewards
   const reducedMotion = useAppReducedMotion();
   const format = new Intl.NumberFormat(locale);
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const changeMutation = useMutation({ mutationKey: queryKeys.gamification.mutation("change-reward"), mutationFn: (variables: { id: string; operation: "buy" | "equip" | "remove"; slot: CosmeticSlot }) => (onChangeReward ?? changeReward)(variables.id, variables.operation, variables.slot), retry: false, networkMode: "always" });
+  const pending = changeMutation.isPending;
   const [playing, setPlaying] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState(false);
@@ -44,13 +47,13 @@ export function StudentPetStudio({ rewards, balance, onChangeReward }: { rewards
   const name = (id: string) => t(`gamificationUi.${cosmeticNameKeys[id]}`);
   function change(item: GamificationReward, operation: "equip" | "buy" | "remove") {
     setError(false);
-    start(async () => {
+    void (async () => {
       try {
-        const result = await (onChangeReward ?? changeReward)(item.id, operation, item.slot);
+        const result = await changeMutation.mutateAsync({ id: item.id, operation, slot: item.slot });
         if (!result.ok) throw new Error();
         if (!onChangeReward) router.refresh();
       } catch { setError(true); }
-    });
+    })();
   }
   const collection = rewards.some(item => item.id === DEFAULT_PET_ID) ? rewards : [freeZyra, ...rewards];
   return <div className="flex min-w-0 flex-wrap gap-(--section-gap)">

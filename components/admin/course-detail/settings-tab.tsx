@@ -2,8 +2,10 @@
 
 import type { StudyTranslations } from "@/lib/study/presentation";
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "@/lib/i18n/client";
+import { queryKeys } from "@/lib/query/keys";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,9 +67,39 @@ type Props = {
 export function SettingsTab({ course }: Props) {
   const t = useTranslations("adminAcademic");
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+
+  const saveCourseMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "saveCourse"),
+    mutationFn: (input: {
+      id: string;
+      title: string;
+      category: string;
+      description: string | null;
+      isNew: boolean;
+      pricing: CoursePricing;
+      translations: StudyTranslations<"title" | "description"> | null;
+    }) => saveCourse(input.id, input.title, input.category, input.description, input.isNew, input.pricing, input.translations),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const deleteCourseMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "deleteCourse"),
+    mutationFn: (id: string) => deleteCourse(id),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const setDemoCourseMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("courses", "setDemoCourse"),
+    mutationFn: (input: { courseId: string; enabled: boolean }) => setDemoCourse(input.courseId, input.enabled),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const loading = saveCourseMutation.isPending || deleteCourseMutation.isPending;
+  const demoLoading = setDemoCourseMutation.isPending;
 
   // Form State
   const [title, setTitle] = useState(course.title);
@@ -91,17 +123,15 @@ export function SettingsTab({ course }: Props) {
     let parsedPricing: CoursePricing;
     try { parsedPricing = pricingFromFields(pricing); } catch { toast.error(t("courses.pricing.invalidDates")); return; }
     const en = { title: englishTitle.trim() || undefined, description: englishDescription.trim() || undefined };
-    setLoading(true);
-    const res = await saveCourse(
-      course.id,
-      title.trim(),
+    const res = await saveCourseMutation.mutateAsync({
+      id: course.id,
+      title: title.trim(),
       category,
-      description.trim() || null,
-      false,
-      parsedPricing,
-      en.title || en.description ? { en } : null,
-    );
-    setLoading(false);
+      description: description.trim() || null,
+      isNew: false,
+      pricing: parsedPricing,
+      translations: en.title || en.description ? { en } : null,
+    });
 
     if (res.success) {
       toast.success(t("courseDetail.settings.success.saved"));
@@ -112,9 +142,7 @@ export function SettingsTab({ course }: Props) {
   };
 
   const handleDeleteConfirm = async () => {
-    setLoading(true);
-    const res = await deleteCourse(course.id);
-    setLoading(false);
+    const res = await deleteCourseMutation.mutateAsync(course.id);
     setDeleteModalOpen(false);
 
     if (res.success) {
@@ -126,9 +154,7 @@ export function SettingsTab({ course }: Props) {
   };
 
   const handleDemoToggle = async () => {
-    setDemoLoading(true);
-    const res = await setDemoCourse(course.id, !course.isDemo);
-    setDemoLoading(false);
+    const res = await setDemoCourseMutation.mutateAsync({ courseId: course.id, enabled: !course.isDemo });
 
     if (res.success) {
       toast.success(course.isDemo ? t("courseDetail.settings.success.removedFromDemo") : t("courseDetail.settings.success.selectedForDemo"));

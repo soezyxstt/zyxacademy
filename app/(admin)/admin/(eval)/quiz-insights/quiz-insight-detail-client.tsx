@@ -3,7 +3,11 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { z } from "zod";
+import { ApiError, ApiResponseError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import Link from "next/link";
 import {
   BrainCircuit,
@@ -118,6 +122,139 @@ export interface QuizDetailResponse {
   } | null;
 }
 
+const quizDetailResponseSchema = z.object({
+  template: z.object({
+    id: z.string(),
+    title: z.string(),
+    category: z.string(),
+    courseId: z.string(),
+    courseName: z.string(),
+    timeLimitSeconds: z.number().nullable(),
+    status: z.string(),
+    createdAt: z.string(),
+  }),
+  summary: z.object({
+    totalStarted: z.number(),
+    totalCompleted: z.number(),
+    completionRate: z.number(),
+    avgScore: z.number(),
+    minScore: z.number(),
+    maxScore: z.number(),
+    medianScore: z.number(),
+    avgDurationSeconds: z.number(),
+    scoreRanges: z.object({
+      range0_20: z.number(),
+      range21_40: z.number(),
+      range41_60: z.number(),
+      range61_80: z.number(),
+      range81_100: z.number(),
+    }),
+  }),
+  questionAnalysis: z.array(
+    z.object({
+      questionId: z.string(),
+      prompt: z.string(),
+      options: z.array(
+        z.union([
+          z.string(),
+          z.object({ text: z.string().nullable().optional() }).transform((o) => o.text ?? ""),
+        ]),
+      ),
+      correctIndices: z.array(z.number()),
+      tags: z.array(z.string()),
+      difficulty: z.string(),
+      explanation: z.string().nullable().optional().transform((v) => v ?? undefined),
+      distractorMap: z.array(z.any()).optional(),
+      totalAnswers: z.number(),
+      correctCount: z.number(),
+      accuracyRate: z.number(),
+      optionCounts: z.record(z.string(), z.number()),
+    }),
+  ),
+  conceptAnalysis: z.array(
+    z.object({
+      tag: z.string(),
+      totalAnswered: z.number(),
+      correctCount: z.number(),
+      accuracyRate: z.number(),
+    }),
+  ),
+  latestAiInsight: z
+    .object({
+      id: z.string(),
+      sampleSize: z.number(),
+      summary: z.string().nullable().optional().transform((v) => v ?? ""),
+      insights: z
+        .object({
+          summaryOverview: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+          misconceptions: z
+            .array(
+              z.object({
+                concept: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                description: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                frequency: z
+                  .string()
+                  .transform((v): "high" | "medium" | "low" => {
+                    const normalized = v.trim().toLowerCase();
+                    if (normalized === "high" || normalized === "medium" || normalized === "low") {
+                      return normalized;
+                    }
+                    return "medium";
+                  })
+                  .catch("medium"),
+                targetedQuestions: z.array(z.string()).optional().catch(undefined),
+              }),
+            )
+            .catch([]),
+          teachingRecommendations: z
+            .array(
+              z.object({
+                topic: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                actionItem: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                rationale: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+              }),
+            )
+            .catch([]),
+          hardestQuestionsAnalysis: z
+            .array(
+              z.object({
+                questionId: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                promptSnippet: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                accuracyRate: z.coerce.number().catch(0),
+                diagnosis: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                distractorTrap: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+              }),
+            )
+            .catch([]),
+          easiestQuestionsAnalysis: z
+            .array(
+              z.object({
+                questionId: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                promptSnippet: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                accuracyRate: z.coerce.number().catch(0),
+                reason: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+              }),
+            )
+            .catch([]),
+          actionableNextSteps: z.array(z.string()).catch([]),
+        })
+        .catch({
+          summaryOverview: "",
+          misconceptions: [],
+          teachingRecommendations: [],
+          hardestQuestionsAnalysis: [],
+          easiestQuestionsAnalysis: [],
+          actionableNextSteps: [],
+        }),
+      createdAt: z.string(),
+    })
+    .nullable(),
+});
+
+const analyzeQuizInsightResponseSchema = z.object({
+  success: z.boolean(),
+});
+
 export interface QuizInsightDetailClientProps {
   quizId: string;
   lockedCourse?: {
@@ -138,7 +275,19 @@ export function QuizInsightDetailClient({
   const tx = useTranslations("adminEval.quizInsightDetail");
   const [data, setData] = useState<QuizDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [analyzingAi, setAnalyzingAi] = useState(false);
+  const analyzeQuizInsightMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("quiz-insights", "analyze"),
+    mutationFn: () =>
+      requestJson(
+        `/api/admin/quiz-insights/${encodeURIComponent(quizId)}/analyze`,
+        analyzeQuizInsightResponseSchema,
+        { method: "POST" },
+      ),
+    retry: false,
+    networkMode: "always",
+  });
+  const analyzingAi = analyzeQuizInsightMutation.isPending;
+  const { mutateAsync: analyzeQuizInsight } = analyzeQuizInsightMutation;
   const [activeTab, setActiveTab] = useUrlTab("tab", "ai-insights");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const detailSeqRef = useRef(0);
@@ -148,19 +297,20 @@ export function QuizInsightDetailClient({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/admin/quiz-insights/${encodeURIComponent(quizId)}`);
+      const json = await requestJson(
+        `/api/admin/quiz-insights/${encodeURIComponent(quizId)}`,
+        quizDetailResponseSchema,
+      );
       if (seq !== detailSeqRef.current) return;
-      if (res.ok) {
-        const json = await res.json();
-        if (seq !== detailSeqRef.current) return;
-        setData(json);
-      } else {
-        setErrorMsg(tx("loadFailed"));
-      }
+      setData(json);
     } catch (err) {
       if (seq !== detailSeqRef.current) return;
-      console.error(err);
-      setErrorMsg(tx("connectionError"));
+      if (err instanceof ApiError || err instanceof ApiResponseError) {
+        setErrorMsg(tx("loadFailed"));
+      } else {
+        console.error(err);
+        setErrorMsg(tx("connectionError"));
+      }
     } finally {
       if (seq === detailSeqRef.current) setLoading(false);
     }
@@ -171,24 +321,23 @@ export function QuizInsightDetailClient({
   }, [fetchDetail]);
 
   const handleRunAiAnalysis = useCallback(async () => {
-    setAnalyzingAi(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/admin/quiz-insights/${encodeURIComponent(quizId)}/analyze`, {
-        method: "POST",
-      });
-      if (res.ok) {
+      const res = await analyzeQuizInsight();
+      if (res.success) {
         await fetchDetail();
       } else {
         setErrorMsg(tx("analysisFailed"));
       }
     } catch (err) {
-      console.error(err);
-      setErrorMsg(tx("analysisError"));
-    } finally {
-      setAnalyzingAi(false);
+      if (err instanceof ApiError || err instanceof ApiResponseError) {
+        setErrorMsg(tx("analysisFailed"));
+      } else {
+        console.error(err);
+        setErrorMsg(tx("analysisError"));
+      }
     }
-  }, [fetchDetail, quizId, tx]);
+  }, [analyzeQuizInsight, fetchDetail, tx]);
 
   const hasData = data?.template.id === quizId;
   const analysisDisabled = analyzingAi || !data?.summary.totalCompleted;

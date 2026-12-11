@@ -1,6 +1,10 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
 import { customFormMessage } from "@/lib/forms/response-policy";
+import { ApiError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 
 import { getAppScrollBehavior } from "@/components/appearance-preferences";
 import { FormListSkeleton } from "@/components/admin/content-loading-skeletons";
@@ -75,7 +79,46 @@ import { FormPresetsDialogs, PresetSettingsLoader } from "@/components/forms/for
 import { PublicFormViewer } from "@/components/forms/public-form-viewer";
 import { QuestionCard, type ExtendedQuestionInput } from "@/components/forms/question-card";
 import { FormTranslationFields } from "@/components/forms/form-translation-fields";
-import { formTranslationDraft, presentPublicForm, remapFormQuestionTranslations, type FormTranslations } from "@/lib/forms/translations";
+import { formTranslationDraft, formTranslationsSchema, presentPublicForm, remapFormQuestionTranslations, type FormTranslations } from "@/lib/forms/translations";
+
+const formCategorySchema = z.enum(["survey", "quiz", "feedback", "registration"]);
+
+const storedNativeFormSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  description: z.string().nullable().optional().transform((v) => v ?? undefined),
+  category: formCategorySchema,
+  questions: z.array(z.any()).default([]),
+  translations: formTranslationsSchema,
+  settings: z.record(z.string(), z.any()).nullable().optional(),
+  googleResponderUri: z.string().nullable().optional().transform((v) => v ?? undefined),
+  totalResponses: z.number().default(0),
+  createdAt: z.string(),
+  updatedAt: z.string().nullable().optional().transform((v) => v ?? undefined),
+});
+
+const formsListResponseSchema = z.object({
+  success: z.boolean(),
+  forms: z.array(storedNativeFormSchema).optional(),
+});
+
+const formMutationResponseSchema = z.object({
+  success: z.boolean(),
+  form: storedNativeFormSchema.optional(),
+  code: z.string().optional(),
+});
+
+const deleteFormResponseSchema = z.object({
+  success: z.boolean(),
+  message: z.string().optional(),
+});
+
+const uploadFormImageResponseSchema = z.object({
+  success: z.boolean(),
+  url: z.string().optional(),
+  error: z.string().optional(),
+});
 
 interface StoredNativeForm {
   id: string;
@@ -178,7 +221,6 @@ export default function AdminFormsBuilder({
   const originalQuestions = useRef<string>(undefined);
   const originalSettings = useRef<StoredNativeForm["settings"]>(undefined);
 
-  const [submitting, setSubmitting] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<"survey" | "quiz" | "feedback" | "registration">("survey");
@@ -242,7 +284,39 @@ export default function AdminFormsBuilder({
   const [hasLoadedForms, setHasLoadedForms] = useState(false);
   const [loadingForms, setLoadingForms] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const createFormMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("custom-forms", "create"),
+    mutationFn: async (body: Record<string, unknown>) =>
+      requestJson("/api/admin/custom-forms", formMutationResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateFormMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("custom-forms", "update"),
+    mutationFn: async (input: { formId: string; body: Record<string, unknown> }) =>
+      requestJson(`/api/admin/custom-forms/${input.formId}`, formMutationResponseSchema, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input.body),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteFormMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("custom-forms", "delete"),
+    mutationFn: async (formId: string) =>
+      requestJson(`/api/admin/custom-forms/${formId}`, deleteFormResponseSchema, {
+        method: "DELETE",
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+  const submitting = createFormMutation.isPending || updateFormMutation.isPending;
+  const deletingId = deleteFormMutation.isPending ? (deleteFormMutation.variables ?? null) : null;
 
   const filteredForms = useMemo(() => {
     const query = formsQuery.trim().toLowerCase();
@@ -259,9 +333,8 @@ export default function AdminFormsBuilder({
     setLoadingForms(true);
     setFormsLoadError(false);
     try {
-      const res = await fetch("/api/admin/custom-forms");
-      const data = await res.json();
-      if (res.ok && data.success && Array.isArray(data.forms)) {
+      const data = await requestJson("/api/admin/custom-forms", formsListResponseSchema);
+      if (data.success && Array.isArray(data.forms)) {
         setForms(data.forms);
       } else {
         setFormsLoadError(true);
@@ -354,12 +427,15 @@ export default function AdminFormsBuilder({
     if (existing) {
       loadFormIntoEditor(existing);
     } else {
-      let isSubscribed = true;
+      const controller = new AbortController();
       (async () => {
         try {
-          const res = await fetch(`/api/admin/custom-forms/${editIdParam}`);
-          const data = await res.json();
-          if (isSubscribed && data.success && data.form) {
+          const data = await requestJson(
+            `/api/admin/custom-forms/${editIdParam}`,
+            formMutationResponseSchema,
+            { signal: controller.signal },
+          );
+          if (!controller.signal.aborted && data.success && data.form) {
             loadFormIntoEditor(data.form);
           }
         } catch {
@@ -367,7 +443,7 @@ export default function AdminFormsBuilder({
         }
       })();
       return () => {
-        isSubscribed = false;
+        controller.abort();
       };
     }
   }, [editIdParam, editingFormId, loadFormIntoEditor]);
@@ -595,11 +671,10 @@ export default function AdminFormsBuilder({
       }
       formData.append("questionNumber", String(qIndex + 1));
 
-      const res = await fetch("/api/admin/custom-forms/image", {
+      const data = await requestJson("/api/admin/custom-forms/image", uploadFormImageResponseSchema, {
         method: "POST",
         body: formData,
       });
-      const data = await res.json();
       if (data.success && data.url) {
         setQuestions((prev) =>
           prev.map((q) => (q._uid === questionUid ? { ...q, imageUrl: data.url } : q))
@@ -610,11 +685,18 @@ export default function AdminFormsBuilder({
           message: data.error || t("messages.uploadFailed"),
         });
       }
-    } catch {
-      setAlertDialogInfo({
-        title: t("messages.networkError"),
-        message: t("messages.uploadError"),
-      });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setAlertDialogInfo({
+          title: t("messages.uploadFailedTitle"),
+          message: err.message || t("messages.uploadFailed"),
+        });
+      } else {
+        setAlertDialogInfo({
+          title: t("messages.networkError"),
+          message: t("messages.uploadError"),
+        });
+      }
     } finally {
       setUploadingQuestionIds((prev) => {
         const next = new Set(prev);
@@ -684,16 +766,14 @@ export default function AdminFormsBuilder({
       }
     }
 
-    setSubmitting(true);
     setErrorMsg(null);
     const questionsForSave = stripQuestionUids(questions);
     const translations = formTranslationDraft(english, questionsForSave);
     try {
       if (editingFormId) {
-        const res = await fetch(`/api/admin/custom-forms/${editingFormId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const data = await updateFormMutation.mutateAsync({
+          formId: editingFormId,
+          body: {
             expectedRevision: revision,
             title: title.trim(),
             description: description.trim() || null,
@@ -702,9 +782,8 @@ export default function AdminFormsBuilder({
             questions: questionsForSave,
             translations,
             settings: { ...originalSettings.current, ...settingsForSave(settings) },
-          }),
+          },
         });
-        const data = await res.json();
         if (data.success && data.form) {
           fetchForms();
           setRevision(data.form.updatedAt);
@@ -717,20 +796,15 @@ export default function AdminFormsBuilder({
             : data.code === "FORM_HAS_RESPONSES" ? "translation.hasResponses" : "messages.updateFailed"));
         }
       } else {
-        const res = await fetch("/api/admin/custom-forms", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: title.trim(),
-            description: description.trim() || undefined,
-            category,
-            slug: slug.trim() || undefined,
-            questions: questionsForSave,
-            translations,
-            settings: settingsForSave(settings),
-          }),
+        const data = await createFormMutation.mutateAsync({
+          title: title.trim(),
+          description: description.trim() || undefined,
+          category,
+          slug: slug.trim() || undefined,
+          questions: questionsForSave,
+          translations,
+          settings: settingsForSave(settings),
         });
-        const data = await res.json();
         if (data.success && data.form) {
           fetchForms();
           setActiveTab("forms");
@@ -747,10 +821,24 @@ export default function AdminFormsBuilder({
           setErrorMsg(t("messages.createFailed"));
         }
       }
-    } catch {
-      setErrorMsg(t("messages.networkSaveError"));
-    } finally {
-      setSubmitting(false);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (editingFormId) {
+          setErrorMsg(
+            t(
+              err.status === 409 && err.message === "Form has changed"
+                ? "translation.revisionConflict"
+                : err.status === 409 && err.message === "Form has responses"
+                  ? "translation.hasResponses"
+                  : "messages.updateFailed",
+            ),
+          );
+        } else {
+          setErrorMsg(t("messages.createFailed"));
+        }
+      } else {
+        setErrorMsg(t("messages.networkSaveError"));
+      }
     }
   };
 
@@ -760,36 +848,37 @@ export default function AdminFormsBuilder({
       setErrorMsg(t("translation.saveOriginal"));
       return;
     }
-    setSubmitting(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/admin/custom-forms/${editingFormId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expectedRevision: revision, translations: formTranslationDraft(english, questions) }),
+      const data = await updateFormMutation.mutateAsync({
+        formId: editingFormId,
+        body: { expectedRevision: revision, translations: formTranslationDraft(english, questions) },
       });
-      const data = await res.json();
-      if (!data.success) {
+      if (!data.success || !data.form) {
         setErrorMsg(t(data.code === "REVISION_CONFLICT" ? "translation.revisionConflict" : "messages.updateFailed"));
         return;
       }
       setRevision(data.form.updatedAt);
       void fetchForms();
       toast.success(t("messages.saved"));
-    } catch {
-      setErrorMsg(t("messages.networkSaveError"));
-    } finally {
-      setSubmitting(false);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrorMsg(
+          t(
+            err.status === 409 && err.message === "Form has changed"
+              ? "translation.revisionConflict"
+              : "messages.updateFailed",
+          ),
+        );
+      } else {
+        setErrorMsg(t("messages.networkSaveError"));
+      }
     }
   };
 
   const executeDeleteForm = async (formId: string) => {
-    setDeletingId(formId);
     try {
-      const res = await fetch(`/api/admin/custom-forms/${formId}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
+      const data = await deleteFormMutation.mutateAsync(formId);
       if (data.success) {
         setForms((prev) => prev.filter((f) => f.id !== formId));
         setConfirmDeleteFormId(null);
@@ -800,14 +889,19 @@ export default function AdminFormsBuilder({
           message: t("messages.deleteFailed"),
         });
       }
-    } catch {
+    } catch (err) {
       setConfirmDeleteFormId(null);
-      setAlertDialogInfo({
-        title: t("messages.networkError"),
-        message: t("messages.networkDeleteError"),
-      });
-    } finally {
-      setDeletingId(null);
+      if (err instanceof ApiError) {
+        setAlertDialogInfo({
+          title: t("messages.deleteFailedTitle"),
+          message: t("messages.deleteFailed"),
+        });
+      } else {
+        setAlertDialogInfo({
+          title: t("messages.networkError"),
+          message: t("messages.networkDeleteError"),
+        });
+      }
     }
   };
 

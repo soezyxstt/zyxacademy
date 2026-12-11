@@ -2,7 +2,7 @@
 
 import { MediaItemsSkeleton } from "@/components/admin/content-loading-skeletons";
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
   ChevronDown,
@@ -40,11 +40,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { toast } from "@/components/ui/toast";
+import { useQueryAccountId } from "@/hooks/use-query-account";
+import { requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { AdminEmptyState } from "@/components/admin/state-panels";
 import { DocumentViewer } from "@/components/admin/document-viewer";
-import { flattenTree, FolderPicker, type FlatFolder } from "@/components/admin/folder-picker";
+import { flattenTree, FolderPicker } from "@/components/admin/folder-picker";
 import {
   filterMediaNames,
   formatBytes,
@@ -64,6 +69,45 @@ const KIND_ICON: Record<MediaKind, LucideIcon> = {
   text: FileText,
   other: FileIcon,
 };
+
+const mediaKindSchema = z.enum(["image", "video", "audio", "pdf", "markdown", "text", "other"]);
+
+const mediaFileSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  folderPath: z.string(),
+  size: z.number(),
+  lastModified: z.string(),
+  kind: mediaKindSchema,
+  url: z.string(),
+});
+
+const mediaFolderSchema = z.object({
+  name: z.string(),
+  path: z.string(),
+});
+
+const mediaTreeNodeSchema: z.ZodType<MediaTreeNode> = z.lazy(() =>
+  z.object({
+    name: z.string(),
+    path: z.string(),
+    children: z.array(mediaTreeNodeSchema),
+  })
+);
+
+const mediaListingSchema: z.ZodType<MediaListing> = z.object({
+  path: z.string(),
+  folders: z.array(mediaFolderSchema),
+  files: z.array(mediaFileSchema),
+  tree: z.array(mediaTreeNodeSchema),
+});
+
+const storageCopyResponseSchema = z.object({
+  success: z.boolean(),
+  key: z.string().optional(),
+  folderPath: z.string().optional(),
+  copied: z.number().optional(),
+});
 
 type TargetItem = {
   kind: "file" | "folder";
@@ -200,12 +244,9 @@ function MenuButton({
 export function StorageBrowser() {
   const locale = useLocale();
   const t = useTranslations("adminMedia");
-  const tRef = useRef(t);
-  tRef.current = t;
+  const accountId = useQueryAccountId();
+  const queryClient = useQueryClient();
   const [folder, setFolder] = useState("");
-  const [data, setData] = useState<MediaListing | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -214,52 +255,51 @@ export function StorageBrowser() {
 
   const [copyTarget, setCopyTarget] = useState<TargetItem | null>(null);
   const [copyFolder, setCopyFolder] = useState("");
-  const [mediaFolders, setMediaFolders] = useState<FlatFolder[]>([]);
   const [bulkCopyOpen, setBulkCopyOpen] = useState(false);
   const [bulkCopyFolder, setBulkCopyFolder] = useState("");
-  const loadSeqRef = useRef(0);
-  const loadAbortRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async (target: string) => {
-    const seq = ++loadSeqRef.current;
-    loadAbortRef.current?.abort();
-    const controller = new AbortController();
-    loadAbortRef.current = controller;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/admin/media/storage?folder=${encodeURIComponent(target)}`, {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (seq !== loadSeqRef.current) return;
-      if (!res.ok) throw new Error(tRef.current("storage.loadError"));
-      setData(body as unknown as MediaListing);
-      setFolder(target);
-      setSelected([]);
-    } catch {
-      if (seq !== loadSeqRef.current) return;
-      setError(tRef.current("storage.loadError"));
-    } finally {
-      if (seq === loadSeqRef.current) {
-        if (loadAbortRef.current === controller) loadAbortRef.current = null;
-        setLoading(false);
-      }
-    }
-  }, []);
+  const storageQuery = useQuery({
+    queryKey: queryKeys.admin.storage(folder, "", accountId),
+    queryFn: ({ signal }) =>
+      requestJson(`/api/admin/media/storage?folder=${encodeURIComponent(folder)}`, mediaListingSchema, { signal }),
+    placeholderData: keepPreviousData,
+  });
+  const { refetch: refetchStorage } = storageQuery;
+  const data = storageQuery.data;
+  const loading = storageQuery.isPending || (storageQuery.isFetching && !data);
+  const error = storageQuery.isError ? t("storage.loadError") : null;
 
-  useEffect(() => {
-    return () => {
-      loadSeqRef.current += 1;
-      loadAbortRef.current?.abort();
-      loadAbortRef.current = null;
-    };
-  }, []);
+  const mediaFoldersQuery = useQuery({
+    queryKey: queryKeys.admin.media("", "", accountId),
+    queryFn: ({ signal }) => requestJson("/api/admin/media?folder=", mediaListingSchema, { signal }),
+    enabled: copyTarget !== null || bulkCopyOpen,
+  });
+  const mediaFolders = useMemo(
+    () => (mediaFoldersQuery.data ? flattenTree(mediaFoldersQuery.data.tree) : []),
+    [mediaFoldersQuery.data]
+  );
 
-  useEffect(() => {
-    void load("");
-  }, [load]);
+  const copyMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("storage", "copy", accountId),
+    mutationFn: async (payload: Record<string, unknown>) =>
+      requestJson("/api/admin/media/storage", storageCopyResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    retry: false,
+    networkMode: "always",
+  });
+
+  const invalidateAfterCopy = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.admin.storageAll(accountId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mediaAll(accountId) });
+  }, [queryClient, accountId]);
+
+  const refresh = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.admin.storageAll(accountId), refetchType: "none" });
+    void refetchStorage();
+  }, [queryClient, accountId, refetchStorage]);
 
   useEffect(() => {
     if (!data) return;
@@ -275,12 +315,10 @@ export function StorageBrowser() {
     });
   }, [folder, data]);
 
-  const navigate = useCallback(
-    (path: string) => {
-      void load(path);
-    },
-    [load]
-  );
+  const navigate = useCallback((path: string) => {
+    setFolder(path);
+    setSelected([]);
+  }, []);
 
   const toggleFolder = (path: string) => {
     setExpandedFolders((prev) => {
@@ -328,12 +366,7 @@ export function StorageBrowser() {
       kind === "folder"
         ? { action: "copy", kind: "folder", folderPath: value, targetFolder }
         : { action: "copy", kind: "file", key: value, targetFolder };
-    const res = await fetch("/api/admin/media/storage", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error(t("storage.copyError"));
+    await copyMutation.mutateAsync(payload);
   }
 
   async function runBulkCopy(targetFolder: string) {
@@ -354,28 +387,15 @@ export function StorageBrowser() {
       setSelected([]);
       setBulkCopyOpen(false);
       setBulkCopyFolder("");
+      invalidateAfterCopy();
     } finally {
       setBusy(false);
     }
   }
 
-  const loadMediaFolders = useCallback(async () => {
-    setMediaFolders([]);
-    try {
-      const res = await fetch(`/api/admin/media?folder=`, { cache: "no-store" });
-      const body = (await res.json().catch(() => ({}))) as MediaListing;
-      if (res.ok && Array.isArray(body.tree)) {
-        setMediaFolders(flattenTree(body.tree));
-      }
-    } catch {
-      setMediaFolders([]);
-    }
-  }, []);
-
-  async function openCopyDialog(target: TargetItem) {
+  function openCopyDialog(target: TargetItem) {
     setCopyTarget(target);
     setCopyFolder("");
-    await loadMediaFolders();
   }
 
   async function runSingleCopy() {
@@ -385,6 +405,7 @@ export function StorageBrowser() {
       await copyOne(copyTarget.kind === "folder" ? folderRef(copyTarget.folderPath ?? "") : fileRef(copyTarget.key ?? ""), copyFolder);
       toast.success(t("storage.copied"));
       setCopyTarget(null);
+      invalidateAfterCopy();
     } catch {
       toast.error(t("storage.copyError"));
     } finally {
@@ -445,7 +466,6 @@ export function StorageBrowser() {
           className="rounded-lg"
           onClick={() => {
             setBulkCopyFolder("");
-            void loadMediaFolders();
             setBulkCopyOpen(true);
           }}
           isLoading={busy}
@@ -483,7 +503,7 @@ export function StorageBrowser() {
             {t("storage.selectAllLabel")}
           </label>
         )}
-        <AdminIconAction label={t("storage.reload")} variant="outline" onClick={() => void load(folder)} isLoading={loading}>
+        <AdminIconAction label={t("storage.reload")} variant="outline" onClick={refresh} isLoading={storageQuery.isFetching}>
           <RefreshCw className="size-4" />
         </AdminIconAction>
       </div>
@@ -536,7 +556,7 @@ export function StorageBrowser() {
           ) : error ? (
             <div className="border-y border-border py-6">
               <p className="text-body-sm text-status-error">{error}</p>
-              <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={() => void load(folder)}>
+              <Button variant="outline" size="sm" className="mt-4 rounded-lg" onClick={refresh}>
                 {t("storage.reload")}
               </Button>
             </div>
@@ -598,7 +618,7 @@ export function StorageBrowser() {
                           <MenuButton
                             icon={Copy}
                             label={t("storage.copyToMedia")}
-                            onClick={() => void openCopyDialog({ kind: "folder", name: domainLabel(f.name), folderPath: f.path })}
+                            onClick={() => openCopyDialog({ kind: "folder", name: domainLabel(f.name), folderPath: f.path })}
                           />
                         </PopoverContent>
                       </Popover>
@@ -656,7 +676,7 @@ export function StorageBrowser() {
                           <MenuButton
                             icon={Copy}
                             label={t("storage.copyToMedia")}
-                            onClick={() => void openCopyDialog({ kind: "file", name: file.name, key: file.key })}
+                            onClick={() => openCopyDialog({ kind: "file", name: file.name, key: file.key })}
                           />
                         </PopoverContent>
                       </Popover>

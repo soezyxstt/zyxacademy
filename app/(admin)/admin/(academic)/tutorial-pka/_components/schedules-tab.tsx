@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import {
   Plus,
@@ -43,12 +44,12 @@ import {
   type PkaScheduleRow,
 } from "../actions";
 import { formatDatetimeLocal } from "@/lib/date-utils";
+import { queryKeys } from "@/lib/query/keys";
 import { useTranslations, useAppLocale } from "@/lib/i18n/client";
 
 export function SchedulesTab({ schedules }: { schedules: PkaScheduleRow[] }) {
   const t = useTranslations("adminOps");
   const { locale } = useAppLocale();
-  const [isPending, startTransition] = useTransition();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editItem, setEditItem] = useState<PkaScheduleRow | null>(null);
   const [deleteItem, setDeleteItem] = useState<PkaScheduleRow | null>(null);
@@ -58,6 +59,26 @@ export function SchedulesTab({ schedules }: { schedules: PkaScheduleRow[] }) {
   const [meetLink, setMeetLink] = useState("");
 
   const router = useRouter();
+
+  const createScheduleMutation = useMutation({
+    mutationKey: [...queryKeys.pka.schedules(), "mutation", "create"],
+    mutationFn: (variables: { formData: FormData }) => createPkaScheduleAction({}, variables.formData),
+    retry: false,
+    networkMode: "always",
+  });
+  const updateScheduleMutation = useMutation({
+    mutationKey: [...queryKeys.pka.schedules(), "mutation", "update"],
+    mutationFn: (variables: { id: string; formData: FormData }) => updatePkaScheduleAction(variables.id, variables.formData),
+    retry: false,
+    networkMode: "always",
+  });
+  const deleteScheduleMutation = useMutation({
+    mutationKey: [...queryKeys.pka.schedules(), "mutation", "delete"],
+    mutationFn: (variables: { id: string }) => deletePkaScheduleAction(variables.id),
+    retry: false,
+    networkMode: "always",
+  });
+  const isPending = createScheduleMutation.isPending || updateScheduleMutation.isPending || deleteScheduleMutation.isPending;
 
   // Snapshot once on mount; the linter forbids impure calls during render.
   const [now] = useState(() => Date.now());
@@ -84,7 +105,7 @@ export function SchedulesTab({ schedules }: { schedules: PkaScheduleRow[] }) {
     setIsFormOpen(true);
   };
 
-  const handleSave = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSave = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     const parsed = new Date(sessionAt);
@@ -100,46 +121,42 @@ export function SchedulesTab({ schedules }: { schedules: PkaScheduleRow[] }) {
     formData.set("sessionAt", parsed.toISOString());
     if (meetLink) formData.set("meetLink", meetLink);
 
-    startTransition(async () => {
-      if (editItem) {
-        const res = await updatePkaScheduleAction(editItem.id, formData);
-        if (!res.success) {
-          toast.error(t("pkaScheduleUI.saveFailure"), { description: res.error });
-          return;
-        }
-        toast.success(t("pkaScheduleUI.saveSuccess"));
-      } else {
-        const res = await createPkaScheduleAction({}, formData);
-        if (res.error) {
-          toast.error(t("pkaScheduleUI.createFailure"), { description: res.error });
-          return;
-        }
-        if (res.result?.broadcasted) {
-          toast.success(t("pkaScheduleUI.broadcastSuccess", { count: res.result.recipientCount }));
-        } else {
-          toast.success(t("pkaScheduleUI.pastSuccess"), {
-            description: t("pkaScheduleUI.pastNote"),
-          });
-        }
+    if (editItem) {
+      const res = await updateScheduleMutation.mutateAsync({ id: editItem.id, formData });
+      if (!res.success) {
+        toast.error(t("pkaScheduleUI.saveFailure"), { description: res.error });
+        return;
       }
-      resetForm();
-      router.refresh();
-    });
+      toast.success(t("pkaScheduleUI.saveSuccess"));
+    } else {
+      const res = await createScheduleMutation.mutateAsync({ formData });
+      if (res.error) {
+        toast.error(t("pkaScheduleUI.createFailure"), { description: res.error });
+        return;
+      }
+      if (res.result?.broadcasted) {
+        toast.success(t("pkaScheduleUI.broadcastSuccess", { count: res.result.recipientCount }));
+      } else {
+        toast.success(t("pkaScheduleUI.pastSuccess"), {
+          description: t("pkaScheduleUI.pastNote"),
+        });
+      }
+    }
+    resetForm();
+    router.refresh();
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!deleteItem) return;
 
-    startTransition(async () => {
-      const res = await deletePkaScheduleAction(deleteItem.id);
-      if (!res.success) {
-        toast.error(t("pkaScheduleUI.deleteFailure"), { description: res.error });
-      } else {
-        toast.success(t("pkaScheduleUI.deleteSuccess"));
-        setDeleteItem(null);
-        router.refresh();
-      }
-    });
+    const res = await deleteScheduleMutation.mutateAsync({ id: deleteItem.id });
+    if (!res.success) {
+      toast.error(t("pkaScheduleUI.deleteFailure"), { description: res.error });
+    } else {
+      toast.success(t("pkaScheduleUI.deleteSuccess"));
+      setDeleteItem(null);
+      router.refresh();
+    }
   };
 
   return (

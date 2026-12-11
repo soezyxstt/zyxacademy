@@ -3,6 +3,10 @@ import { useTranslations } from "@/lib/i18n/client";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isQueryAccountCurrent } from "@/lib/query/client";
+import { ApiError, ApiResponseError, requestJson } from "@/lib/query/http";
+import { queryKeys } from "@/lib/query/keys";
 import { Play, Square, RotateCcw, ExternalLink, Loader2, CheckCircle2, AlertCircle, PanelRightClose, PanelRightOpen, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui-sdk/button";
@@ -35,12 +39,40 @@ import { warmRemotePython } from "@/lib/coding/remote-warm";
 import { executePython } from "@/lib/coding/runtime";
 import { selectPythonRuntime } from "@/lib/coding/runtime-selection";
 import { writePlaygroundHandoff } from "@/lib/coding/playground-handoff";
-import { type CodingProblemPublic, type ExecutionResult } from "@/lib/coding/contracts";
+import { codingLocatorSchema, executionResultSchema, type CodingProblemPublic, type ExecutionResult } from "@/lib/coding/contracts";
 import type { publicCodingFeedback } from "@/lib/coding/evaluation";
-import type { z } from "zod";
+import { z } from "zod";
 import type { codingSurfaceSchema } from "@/lib/coding/http-contracts";
 
 type Feedback = ReturnType<typeof publicCodingFeedback>;
+const publicCodingFeedbackSchema = z.object({
+  problem: codingLocatorSchema,
+  authority: z.enum(["browser_practice", "trusted_server"]),
+  verdict: z.enum(["correct", "partial", "incorrect", "ungradable"]),
+  passed: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  publicCases: z.array(z.object({
+    testId: z.string(),
+    passed: z.boolean(),
+    execution: executionResultSchema,
+  })),
+});
+const codingHistoryItemSchema = z.object({
+  id: z.string(),
+  ordinal: z.number().int().nonnegative(),
+  status: z.string().optional(),
+  code: z.string(),
+  feedback: publicCodingFeedbackSchema.nullable(),
+});
+const codingHistoryResponseSchema = z.object({
+  attempts: z.array(codingHistoryItemSchema),
+});
+const codingSubmissionResponseSchema = z.object({
+  attemptId: z.string().min(1),
+  ordinal: z.number().int().nonnegative(),
+  feedback: publicCodingFeedbackSchema.nullable(),
+});
+type CodingHistoryResponse = z.infer<typeof codingHistoryResponseSchema>;
 const runtimeDiagnosticLabels: Record<ExecutionResult["status"], string> = { completed: "Eksekusi selesai", syntax_error: "Periksa penulisan kode", runtime_error: "Terjadi error saat menjalankan kode", timeout: "Eksekusi melewati batas waktu", stopped: "Eksekusi dihentikan", unavailable: "Python belum tersedia. Coba lagi." };
 const clampSplit = (value: number) => Math.min(75, Math.max(25, value));
 const useRemoteTerminal = ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com", "https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyxacademy.com"].includes(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "");
@@ -111,8 +143,99 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
   const [execution, setExecution] = useState<ExecutionResult | null>(null), [executedCode, setExecutedCode] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false), [feedback, setFeedback] = useState<Feedback | null>(null), [submittedCode, setSubmittedCode] = useState<string | null>(null);
   const [attemptId, setAttemptId] = useState<string | undefined>(), [ordinal, setOrdinal] = useState(0), [error, setError] = useState<"submitFailed" | "submitPending" | "handoffFailed" | null>(null);
-  const [history, setHistory] = useState<Array<{ id: string; ordinal: number; code: string; feedback: Feedback | null }>>([]);
+  const queryClient = useQueryClient();
+  const surfaceKey = surface ? JSON.stringify(surface) : "";
+  const historyQueryKey = problem
+    ? ([...queryKeys.coding.history(courseId, problem.problemId, surfaceKey, owner), problem.version] as const)
+    : queryKeys.coding.history(courseId, "", surfaceKey, owner);
+  const historyQuery = useQuery({
+    queryKey: historyQueryKey,
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({
+        courseId,
+        problemId: problem!.problemId,
+        version: String(problem!.version),
+        ...(surfaceKey ? { surface: surfaceKey } : {}),
+      });
+      return requestJson(`/api/coding/submissions?${params}`, codingHistoryResponseSchema, { signal });
+    },
+    enabled: !localOnly && Boolean(problem && owner),
+    refetchInterval: (query) =>
+      query.state.data?.attempts.some((attempt) => attempt.status === "pending") ? 2000 : false,
+    refetchIntervalInBackground: false,
+  });
+  const history = historyQuery.data?.attempts ?? [];
+  const submissionMutation = useMutation({
+    mutationKey: [...queryKeys.coding.submissions(courseId, problem?.problemId ?? "", owner), "submit"],
+    mutationFn: async (input: {
+      signal: AbortSignal;
+      courseId: string;
+      surface: z.infer<typeof codingSurfaceSchema>;
+      requestId: string;
+      problem: Pick<CodingProblemPublic, "problemId" | "version">;
+      code: string;
+      stdin: string;
+    }) => {
+      const response = await fetch("/api/coding/submissions", {
+        method: "POST",
+        signal: input.signal,
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          courseId: input.courseId,
+          surface: input.surface,
+          submission: {
+            requestId: input.requestId,
+            problem: input.problem,
+            code: input.code,
+            stdin: input.stdin,
+          },
+        }),
+      });
+      if (!response.ok) {
+        const errorBody: unknown = await response.json().catch(() => null);
+        const message =
+          errorBody && typeof errorBody === "object" && "error" in errorBody && typeof errorBody.error === "string"
+            ? errorBody.error
+            : `Request failed (${response.status})`;
+        throw new ApiError(response.status, message);
+      }
+      let rawBody: unknown;
+      try {
+        rawBody = await response.json();
+      } catch (cause) {
+        throw new ApiResponseError("The server returned invalid JSON", { cause });
+      }
+      const parsed = codingSubmissionResponseSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        throw new ApiResponseError("The server returned an invalid response", { cause: parsed.error });
+      }
+      return { status: response.status, body: parsed.data };
+    },
+    onSuccess: (result, variables) => {
+      if (owner && !isQueryAccountCurrent(queryClient, owner)) return;
+      if (result.status !== 202) {
+        queryClient.setQueryData<CodingHistoryResponse>(historyQueryKey, (previous) => {
+          const items = previous?.attempts ?? [];
+          const nextItem = {
+            id: result.body.attemptId,
+            ordinal: result.body.ordinal,
+            status: result.body.feedback?.verdict === "ungradable" ? "failed" : "completed",
+            code: variables.code,
+            feedback: result.body.feedback,
+          };
+          return {
+            attempts: [nextItem, ...items.filter((item) => item.id !== result.body.attemptId)].slice(0, 20),
+          };
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: historyQueryKey });
+    },
+    gcTime: 0,
+    retry: false,
+    networkMode: "always",
+  });
   const active = useRef<AbortController | null>(null), submitAbort = useRef<AbortController | null>(null);
+  const submittingRef = useRef(false);
   const pending = useRef<{ code: string; stdin: string; id: string } | null>(null);
   const inputId = useId();
   const [terminalOutput, setTerminalOutput] = useState("");
@@ -158,24 +281,7 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     if (useRemote) return owner ? warmRemotePython(courseId) : undefined;
     return preloadPythonAssets();
   }, [interactive, owner, courseId, useRemote]);
-  const surfaceKey = surface ? JSON.stringify(surface) : "";
   useEffect(() => () => { active.current?.abort(); submitAbort.current?.abort(); }, []);
-  useEffect(() => {
-    if (localOnly || !problem || !owner) return;
-    const abort = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    async function refresh() {
-      try {
-        const response = await fetch(`/api/coding/submissions?${new URLSearchParams({ courseId, problemId: problem!.problemId, version: String(problem!.version), ...(surfaceKey ? { surface: surfaceKey } : {}) })}`, { signal: abort.signal });
-        if (!response.ok) return;
-        const body = await response.json();
-        setHistory(body.attempts);
-        if (body.attempts.some((attempt: { status?: string }) => attempt.status === "pending")) timer = setTimeout(refresh, 2000);
-      } catch { /* History does not block execution. */ }
-    }
-    void refresh();
-    return () => { abort.abort(); clearTimeout(timer); };
-  }, [courseId, problem, owner, surfaceKey, localOnly]);
   async function run() {
     if (phase !== "idle" || submitting) return;
     const controller = new AbortController(); active.current = controller;
@@ -191,22 +297,29 @@ function CodingWorkspaceContent({ account, courseId, draftKey, initialCode = "",
     finally { sendInput.current = null; setWaitingInput(false); setPhase("idle"); }
   }
   async function submit() {
-    if (localOnly || !problem || !surface || submitting || disabled) return;
+    if (localOnly || !problem || !surface || submitting || submittingRef.current || disabled) return;
+    submittingRef.current = true;
     const controller = new AbortController(); submitAbort.current = controller;
     setSubmitting(true); setError(null);
     const code = draft.code, stdin = draft.stdin;
     if (!pending.current || pending.current.code !== code || pending.current.stdin !== stdin) pending.current = { code, stdin, id: crypto.randomUUID() };
     setSubmittedCode(code);
     try {
-      const response = await fetch("/api/coding/submissions", { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ courseId, surface, submission: { requestId: pending.current.id, problem: { problemId: problem.problemId, version: problem.version }, code, stdin } }) });
-      const body = await response.json();
-      if (!response.ok) { setError("submitFailed"); return; }
-      if (response.status === 202) { setError("submitPending"); return; }
+      const { status, body } = await submissionMutation.mutateAsync({
+        signal: controller.signal,
+        courseId,
+        surface,
+        requestId: pending.current.id,
+        problem: { problemId: problem.problemId, version: problem.version },
+        code,
+        stdin,
+      });
+      if (controller.signal.aborted) return;
+      if (status === 202) { setError("submitPending"); return; }
       setFeedback(body.feedback); setAttemptId(body.attemptId); setOrdinal(body.ordinal);
-      setHistory((items) => [{ id: body.attemptId, ordinal: body.ordinal, code, feedback: body.feedback }, ...items.filter((item) => item.id !== body.attemptId)].slice(0, 20));
       if (body.feedback?.verdict !== "ungradable") pending.current = null;
     } catch { if (!controller.signal.aborted) setError("submitFailed"); }
-    finally { if (!controller.signal.aborted) setSubmitting(false); }
+    finally { submittingRef.current = false; if (!controller.signal.aborted) setSubmitting(false); }
   }
   function handoff() {
     const key = crypto.randomUUID();

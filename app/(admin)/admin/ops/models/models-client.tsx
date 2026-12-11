@@ -1,6 +1,8 @@
 "use client";
 
+import { useMutation } from "@tanstack/react-query";
 import { AdminIconAction } from "@/components/admin/icon-action";
+import { queryKeys } from "@/lib/query/keys";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -96,9 +98,38 @@ export function ModelsClient({
   const task = ["zyra", "admin-ops-ai", "embedding"].includes(selectedTask) ? selectedTask : "all";
   const [views, setViews] = useState<FeatureModelSettingView[]>(initialViews);
   const [drafts, setDrafts] = useState<Partial<Record<ModelFeature, ModelTrio>>>({});
-  const [pendingFeature, setPendingFeature] = useState<ModelFeature | null>(null);
-  const [pendingKind, setPendingKind] = useState<"save" | "reset" | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const saveMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("ai-models", "save"),
+    mutationFn: async (input: {
+      feature: string;
+      models: readonly string[];
+      expectedUpdatedAt?: string | null;
+    }) => (onSaveOverride ?? updateAiModelSettingAction)(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const resetMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("ai-models", "reset"),
+    mutationFn: async (input: {
+      feature: string;
+      expectedUpdatedAt?: string | null;
+    }) => (onResetOverride ?? resetAiModelSettingAction)(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const refreshMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("ai-models", "refresh-latencies"),
+    mutationFn: async () => (onRefreshOverride ?? refreshAiModelLatenciesAction)(),
+    retry: false,
+    networkMode: "always",
+  });
+  const pendingFeature: ModelFeature | null = saveMutation.isPending
+    ? ((saveMutation.variables?.feature as ModelFeature | undefined) ?? null)
+    : resetMutation.isPending
+      ? ((resetMutation.variables?.feature as ModelFeature | undefined) ?? null)
+      : null;
+  const pendingKind: "save" | "reset" | null = saveMutation.isPending ? "save" : resetMutation.isPending ? "reset" : null;
+  const isRefreshing = refreshMutation.isPending;
   const [latencyRefreshRequestedAt, setLatencyRefreshRequestedAt] = useState<number | null>(null);
   const refreshing = isRefreshing || latencyRefreshRequestedAt !== null;
   const [bannerError, setBannerError] = useState<string | null>(initialBannerError);
@@ -237,10 +268,8 @@ export function ModelsClient({
   };
 
   const handleRefresh = async () => {
-    setIsRefreshing(true);
     try {
-      const runRefresh = onRefreshOverride ?? refreshAiModelLatenciesAction;
-      const result = await runRefresh();
+      const result = await refreshMutation.mutateAsync();
       if (!result.ok) {
         const message = result.code === "LATENCY_COOLDOWN" ? t("modelsUI.latencyCooldown") : t("modelsUI.latencyScheduleFailed");
         setBannerError(message);
@@ -255,8 +284,6 @@ export function ModelsClient({
       }
     } catch {
       setBannerError(t("modelsUI.latencyScheduleFailed"));
-    } finally {
-      setIsRefreshing(false);
     }
   };
 
@@ -269,11 +296,8 @@ export function ModelsClient({
       return;
     }
 
-    setPendingFeature(view.feature);
-    setPendingKind("save");
     try {
-      const runSave = onSaveOverride ?? updateAiModelSettingAction;
-      const result = await runSave({
+      const result = await saveMutation.mutateAsync({
         feature: view.feature,
         models: nextModels,
         expectedUpdatedAt: view.updatedAt,
@@ -298,18 +322,12 @@ export function ModelsClient({
       toast.success(t("modelsUI.savedToast", { feature: featureText(`${view.feature}.label`) }));
     } catch {
       setBannerError(t("modelsUI.writeFailed"));
-    } finally {
-      setPendingFeature(null);
-      setPendingKind(null);
     }
   };
 
   const handleReset = async (view: FeatureModelSettingView) => {
-    setPendingFeature(view.feature);
-    setPendingKind("reset");
     try {
-      const runReset = onResetOverride ?? resetAiModelSettingAction;
-      const result = await runReset({
+      const result = await resetMutation.mutateAsync({
         feature: view.feature,
         expectedUpdatedAt: view.updatedAt,
       });
@@ -333,9 +351,6 @@ export function ModelsClient({
       toast.success(t("modelsUI.resetToast", { feature: featureText(`${view.feature}.label`) }));
     } catch {
       setBannerError(t("modelsUI.writeFailed"));
-    } finally {
-      setPendingFeature(null);
-      setPendingKind(null);
     }
   };
 

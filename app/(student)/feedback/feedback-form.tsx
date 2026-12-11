@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Star, Send, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { submitStudentFeedbackAction, type StudentFeedbackInput } from "./action
 import { useTranslations } from "@/lib/i18n/client";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
+import { queryKeys } from "@/lib/query/keys";
 
 const CATEGORIES: Array<{ id: StudentFeedbackInput["category"]; key: string }> = [
   { id: "materi", key: "categoryCourseMaterials" },
@@ -27,12 +29,18 @@ export function FeedbackForm({ initialEmail }: { initialEmail?: string }) {
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [email, setEmail] = useState(initialEmail || "");
-  const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [messageError, setMessageError] = useState(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const messageInput = useRef<HTMLTextAreaElement>(null);
   const submitting = useRef(false);
+  const feedbackMutation = useMutation({
+    mutationKey: [...queryKeys.student.feedback(), "submit"],
+    mutationFn: (input: StudentFeedbackInput) => submitStudentFeedbackAction(input),
+    retry: false,
+    networkMode: "always",
+  });
+  const loading = feedbackMutation.isPending;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -57,9 +65,8 @@ export function FeedbackForm({ initialEmail }: { initialEmail?: string }) {
       return;
     }
     submitting.current = true;
-    setLoading(true);
     try {
-      const res = await submitStudentFeedbackAction({
+      const res = await feedbackMutation.mutateAsync({
         category,
         rating,
         message: submittedMessage,
@@ -76,7 +83,6 @@ export function FeedbackForm({ initialEmail }: { initialEmail?: string }) {
       setSubmissionError(t("feedback.sendFailed"));
     } finally {
       submitting.current = false;
-      setLoading(false);
     }
   };
 

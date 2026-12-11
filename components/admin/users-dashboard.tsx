@@ -2,7 +2,9 @@
 
 import Image from "next/image";
 
-import { useState, useEffect, useRef, useTransition } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/keys";
 import {
   ShieldCheck,
   RotateCcw,
@@ -119,11 +121,25 @@ export function UsersDashboard({
   // Edit Roles State
   const [editingUser, setEditingUser] = useState<AdminUserItem | null>(null);
   const [selectedRoles, setSelectedRoles] = useState<PeranCode[]>([]);
-  const [isSavingRoles, startSaveRoles] = useTransition();
+  const saveRolesMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("users", "updateUserRoles"),
+    mutationFn: ({ userId, roles }: { userId: string; roles: PeranCode[] }) =>
+      updateUserRolesAction(userId, roles),
+    retry: false,
+    networkMode: "always",
+  });
+  const isSavingRoles = saveRolesMutation.isPending;
 
   // Status Change Confirmation State
   const [statusTargetUser, setStatusTargetUser] = useState<AdminUserItem | null>(null);
-  const [isUpdatingStatus, startUpdateStatus] = useTransition();
+  const updateStatusMutation = useMutation({
+    mutationKey: queryKeys.admin.mutation("users", "updateUserStatus"),
+    mutationFn: ({ userId, status }: { userId: string; status: "active" | "suspended" }) =>
+      updateUserStatusAction(userId, status),
+    retry: false,
+    networkMode: "always",
+  });
+  const isUpdatingStatus = updateStatusMutation.isPending;
 
   const filteredUsers = users;
 
@@ -138,7 +154,7 @@ export function UsersDashboard({
     );
   };
 
-  const handleSaveRoles = () => {
+  const handleSaveRoles = async () => {
     if (!editingUser) return;
 
     if (selectedRoles.length === 0) {
@@ -151,8 +167,11 @@ export function UsersDashboard({
       return;
     }
 
-    startSaveRoles(async () => {
-      const res = await updateUserRolesAction(editingUser.id, selectedRoles);
+    try {
+      const res = await saveRolesMutation.mutateAsync({
+        userId: editingUser.id,
+        roles: selectedRoles,
+      });
       if (res.success) {
         toast.success(t("usersUI.rolesSaved", { name: editingUser.name }));
         setEditingUser(null);
@@ -160,16 +179,21 @@ export function UsersDashboard({
       } else {
         toast.error(t("usersUI.updateRoleFailure"));
       }
-    });
+    } catch {
+      toast.error(t("usersUI.updateRoleFailure"));
+    }
   };
 
-  const handleConfirmStatusChange = () => {
+  const handleConfirmStatusChange = async () => {
     if (!statusTargetUser) return;
     const nextStatus: "active" | "suspended" =
       statusTargetUser.status === "active" ? "suspended" : "active";
 
-    startUpdateStatus(async () => {
-      const res = await updateUserStatusAction(statusTargetUser.id, nextStatus);
+    try {
+      const res = await updateStatusMutation.mutateAsync({
+        userId: statusTargetUser.id,
+        status: nextStatus,
+      });
       if (res.success) {
         const label = nextStatus === "active" ? t("usersUI.accountActivated") : t("usersUI.accountSuspended");
         toast.success(t("usersUI.statusUpdated", { name: statusTargetUser.name, status: label }));
@@ -178,7 +202,9 @@ export function UsersDashboard({
       } else {
         toast.error(t("usersUI.updateStatusFailure"));
       }
-    });
+    } catch {
+      toast.error(t("usersUI.updateStatusFailure"));
+    }
   };
 
   const isFilterActive =
