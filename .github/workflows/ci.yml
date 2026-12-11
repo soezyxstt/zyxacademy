@@ -235,8 +235,6 @@ jobs:
         run: |
           node --test deploy/cloud-run/*.test.mjs workers/staging-web-edge/index.test.mjs
           node scripts/cloud-run/publish-public-media.mjs
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
       - uses: actions/cache@v4
         with:
           path: .cache/cloud-run-next
@@ -244,63 +242,28 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cloud-run-next-${{ hashFiles('bun.lock', 'next.config.ts') }}-
             ${{ runner.os }}-cloud-run-next-
-      - name: Prepare Cloud Run public config and cache sentinel
+      - name: Build and smoke-test the isolated Cloud Run image
         run: |
+          set -euo pipefail
           mkdir -p .cache/cloud-run-next
           touch .cache/cloud-run-next/.keep
           printf '{"NEXT_PUBLIC_APP_URL":"https://zyx-academy-staging-edge.16922204.workers.dev"}\n' > "$RUNNER_TEMP/cloud-run-public.json"
-      - id: build-deps
-        name: Build Cloud Run dependencies layer
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.cloud-run
-          target: deps
-          platforms: linux/amd64
-          cache-from: type=gha,scope=cloud-run-deps
-          cache-to: type=gha,scope=cloud-run-deps,mode=max
-          outputs: type=cacheonly
-      - id: build-image
-        name: Build Cloud Run image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.cloud-run
-          platforms: linux/amd64
-          load: true
-          tags: zyx-staging-web:pr-${{ github.sha }}
-          build-contexts: nextcache=.cache/cloud-run-next
-          cache-from: |
-            type=gha,scope=cloud-run-deps
-            type=gha,scope=cloud-run-runtime
-          cache-to: type=gha,scope=cloud-run-runtime,mode=min
-          build-args: |
-            SOURCE_REVISION=${{ github.sha }}
-            CLOUD_RUN_BUILD_ID=pr-smoke
-          secret-files: public_config=${{ runner.temp }}/cloud-run-public.json
-      - id: export-next-cache
-        name: Export Turbopack cache
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.cloud-run
-          target: nextcache-export
-          platforms: linux/amd64
-          build-contexts: nextcache=.cache/cloud-run-next
-          cache-from: type=gha,scope=cloud-run-deps
-          build-args: |
-            SOURCE_REVISION=${{ github.sha }}
-            CLOUD_RUN_BUILD_ID=pr-smoke
-          secret-files: public_config=${{ runner.temp }}/cloud-run-public.json
-          outputs: type=local,dest=.cache/cloud-run-next-out
-      - name: Rotate exported Turbopack cache
-        run: |
+          image="zyx-staging-web:pr-$GITHUB_SHA"
+          DOCKER_BUILDKIT=1 docker build --platform linux/amd64 --file Dockerfile.cloud-run \
+            --build-context nextcache=.cache/cloud-run-next \
+            --build-arg "SOURCE_REVISION=$GITHUB_SHA" \
+            --build-arg "CLOUD_RUN_BUILD_ID=pr-smoke" \
+            --secret "id=public_config,src=$RUNNER_TEMP/cloud-run-public.json" \
+            --tag "$image" .
+          DOCKER_BUILDKIT=1 docker build --platform linux/amd64 --file Dockerfile.cloud-run \
+            --target nextcache-export \
+            --build-context nextcache=.cache/cloud-run-next \
+            --build-arg "SOURCE_REVISION=$GITHUB_SHA" \
+            --build-arg "CLOUD_RUN_BUILD_ID=pr-smoke" \
+            --secret "id=public_config,src=$RUNNER_TEMP/cloud-run-public.json" \
+            --output "type=local,dest=.cache/cloud-run-next-out" .
           rm -rf .cache/cloud-run-next
           mv .cache/cloud-run-next-out .cache/cloud-run-next
-      - name: Smoke-test Cloud Run image
-        run: |
-          set -euo pipefail
-          image="zyx-staging-web:pr-$GITHUB_SHA"
           bash .github/scripts/smoke-cloud-run.sh "$image"
           printf 'PR Cloud Run image size: %s bytes\n' "$(docker image inspect --format '{{.Size}}' "$image")" >> "$GITHUB_STEP_SUMMARY"
 
