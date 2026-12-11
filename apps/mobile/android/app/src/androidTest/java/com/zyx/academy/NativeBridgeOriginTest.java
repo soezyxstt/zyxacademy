@@ -23,8 +23,9 @@ import org.junit.runner.RunWith;
 public class NativeBridgeOriginTest {
     private static final String OFFLINE = "https://localhost/index.html?zyx-recovery=1";
     private static final String PATH = "/__android_bridge_contract";
-    private static final String STABLE = "https://www.zyxacademy.com";
-    private static final String NIGHTLY = "https://staging.zyxacademy.com";
+    private static final String STABLE = "https://app.zyxacademy.com";
+    private static final String STABLE_MARKETING = "https://www.zyxacademy.com";
+    private static final String NIGHTLY = "https://app-staging.zyxacademy.com";
     private static final String ONLINE_HTML =
         "<!doctype html><body data-result='missing'>"
         + "<script>"
@@ -77,7 +78,10 @@ public class NativeBridgeOriginTest {
             assertDocument(scenario, online, "document.body?.dataset.result", "native");
 
             String other = origin.get().equals(NIGHTLY) ? STABLE : NIGHTLY;
-            for (String url : new String[] {other, "https://accounts.google.com", origin.get() + ":8443"}) {
+            // Neither channel exposes the native bridge to the marketing host.
+            java.util.List<String> foreign = new java.util.ArrayList<>(
+                java.util.List.of(other, STABLE_MARKETING, "https://accounts.google.com", origin.get() + ":8443"));
+            for (String url : foreign) {
                 navigate(scenario, url + PATH);
                 assertDocument(scenario, url + PATH, "document.body?.dataset.result", "no-bridge");
             }

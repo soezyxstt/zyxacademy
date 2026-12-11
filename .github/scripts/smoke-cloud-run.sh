@@ -85,27 +85,50 @@ if [[ "$redirect" != "$origin/sign-in?"* && "$redirect" != "http://$address/sign
 fi
 en_status="$("${request[@]}" "${auth[@]}" --output "$scratch/english.html" --write-out '%{http_code}' \
   "http://$address/en")"
+if [[ "$en_status" == 307 ]]; then
+  en_redirect="$("${request[@]}" "${auth[@]}" --output /dev/null --write-out '%{redirect_url}' \
+    "http://$address/en")"
+  if [[ "$en_redirect" != "$origin/sign-in" && "$en_redirect" != "http://$address/sign-in" ]]; then
+    echo "Unexpected /en redirect target: $en_redirect" >&2
+    exit 1
+  fi
+  en_status="$("${request[@]}" "${auth[@]}" --output "$scratch/english.html" --write-out '%{http_code}' \
+    "http://$address/sign-in?locale=en")"
+fi
 if [[ "$en_status" != 200 ]]; then
-  echo "Expected HTTP 200 for /en, got $en_status." >&2
+  echo "Expected HTTP 200 for English entry page, got $en_status." >&2
   exit 1
 fi
 if ! grep -qE '<html[^>]*[[:space:]]lang="en"' "$scratch/english.html"; then
-  echo "Expected English HTML lang attribute on /en. Body prefix: $(head -c 240 "$scratch/english.html")" >&2
+  echo "Expected English HTML lang attribute. Body prefix: $(head -c 240 "$scratch/english.html")" >&2
   exit 1
 fi
 
-"${request[@]}" --fail "${auth[@]}" "http://$address/" --output "$scratch/landing.html"
+root_status="$("${request[@]}" "${auth[@]}" --output "$scratch/landing.html" --write-out '%{http_code}' \
+  "http://$address/")"
+if [[ "$root_status" == 307 ]]; then
+  root_redirect="$("${request[@]}" "${auth[@]}" --output /dev/null --write-out '%{redirect_url}' \
+    "http://$address/")"
+  if [[ "$root_redirect" != "$origin/sign-in" && "$root_redirect" != "http://$address/sign-in" ]]; then
+    echo "Unexpected / redirect target: $root_redirect" >&2
+    exit 1
+  fi
+  "${request[@]}" --fail "${auth[@]}" "http://$address/sign-in" --output "$scratch/landing.html"
+elif [[ "$root_status" != 200 ]]; then
+  echo "Expected HTTP 200 or 307 for /, got $root_status." >&2
+  exit 1
+fi
 chunk="$(python3 - "$scratch/landing.html" <<'PY'
 from pathlib import Path
 import re
 import sys
 
 html = Path(sys.argv[1]).read_text()
-if "<main" not in html:
-    raise SystemExit("Expected SSR landing content")
+if "<html" not in html.lower():
+    raise SystemExit("Expected SSR HTML content")
 chunk = re.search(r'/_next/static/[^?"\s<>]+\.js', html)
 if not chunk:
-    raise SystemExit("No JavaScript chunk referenced in landing markup")
+    raise SystemExit("No JavaScript chunk referenced in entry markup")
 print(chunk.group())
 PY
 )"

@@ -5,8 +5,20 @@ import { selectLatestReleaseForChannel, type AppUpdateChannel, type GitHubReleas
 
 const releasesApi = "https://api.github.com/repos/soezyxstt/zyxacademy/releases";
 
-export function getDownloadChannel(): AppUpdateChannel {
-  return new URL(resolveAuthBaseUrl()).hostname === "staging.zyxacademy.com" ? "nightly" : "stable";
+const STAGING_HOSTNAMES = new Set(["staging.zyxacademy.com", "app-staging.zyxacademy.com"]);
+
+export function getDownloadChannel(
+  env: Record<string, string | undefined> = process.env,
+): AppUpdateChannel {
+  const releaseChannel = env.NEXT_PUBLIC_RELEASE_CHANNEL?.trim().toLowerCase();
+  if (releaseChannel === "nightly" || releaseChannel === "staging") return "nightly";
+  if (releaseChannel === "stable" || releaseChannel === "production") return "stable";
+  const declaredEnvironment = env.ZYX_ENVIRONMENT?.trim().toLowerCase();
+  if (declaredEnvironment === "staging") return "nightly";
+  if (declaredEnvironment === "production") return "stable";
+  const configuredUrl = env.BETTER_AUTH_URL || env.NEXT_PUBLIC_APP_URL;
+  const hostname = (configuredUrl ? new URL(configuredUrl) : new URL(resolveAuthBaseUrl())).hostname.toLowerCase();
+  return STAGING_HOSTNAMES.has(hostname) ? "nightly" : "stable";
 }
 
 function createReleaseRequest() {

@@ -1,6 +1,7 @@
 "use client";
 import { useTranslations } from "@/lib/i18n/client";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Play, Square, RotateCcw, ExternalLink, Loader2, CheckCircle2, AlertCircle, PanelRightClose, PanelRightOpen, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,9 +17,16 @@ import { StudentAccountBoundary, type StudentAccountState } from "@/components/s
 import { useStudentExperience } from "@/components/student-experience-provider";
 import { prefersAppReducedMotion } from "@/components/appearance-preferences";
 import type { InlineZyraRequest } from "@/components/course/inline-zyra-conversation";
-import { PythonEditor } from "./python-editor";
-import { CodingHelp } from "./coding-help";
 import { registerPlaygroundBridge, type PlaygroundBridge } from "./playground-bridge";
+
+const PythonEditor = dynamic(
+  () => import("./python-editor").then((module) => module.PythonEditor),
+  { ssr: false },
+);
+const CodingHelp = dynamic(
+  () => import("./coding-help").then((module) => module.CodingHelp),
+  { ssr: false },
+);
 import { useCodingDraft } from "./use-coding-draft";
 import { StaticCodeBoundary } from "./article-coding";
 import { createBrowserPythonRuntime, preloadPythonAssets } from "@/lib/coding/browser-runtime";
@@ -35,7 +43,7 @@ import type { codingSurfaceSchema } from "@/lib/coding/http-contracts";
 type Feedback = ReturnType<typeof publicCodingFeedback>;
 const runtimeDiagnosticLabels: Record<ExecutionResult["status"], string> = { completed: "Eksekusi selesai", syntax_error: "Periksa penulisan kode", runtime_error: "Terjadi error saat menjalankan kode", timeout: "Eksekusi melewati batas waktu", stopped: "Eksekusi dihentikan", unavailable: "Python belum tersedia. Coba lagi." };
 const clampSplit = (value: number) => Math.min(75, Math.max(25, value));
-const useRemoteTerminal = ["https://staging.zyxacademy.com", "https://www.zyxacademy.com", "https://zyxacademy.com"].includes(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "");
+const useRemoteTerminal = ["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com", "https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyxacademy.com"].includes(process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "");
 const subscribeHydration = () => () => {};
 
 export function CodingWorkspace(props: Omit<Parameters<typeof CodingWorkspaceContent>[0], "account">) {

@@ -11,8 +11,18 @@ import { useAssessmentFocus } from "@/components/navigation/assessment-focus";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { StudentAccountBoundary, isStudentSocialAccount } from "@/components/student-account-boundary";
-import { StudentProfileDialog } from "@/components/gamification/student-identity";
 import type { SearchItem } from "./command-menu-dialog";
+
+const StudentProfileDialog = dynamic(
+  () =>
+    import("@/components/gamification/student-identity").then(
+      (mod) => mod.StudentProfileDialog,
+    ),
+  {
+    ssr: false,
+    loading: () => null,
+  },
+);
 
 export type { SearchItem };
 

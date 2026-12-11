@@ -147,7 +147,8 @@ export function DiscussionWorkspaceSkeleton({ label }: { label?: string }) {
   return (
     <div role="status" className="@container/discussions min-w-0">
       {label && <span className="sr-only">{label}</span>}
-      <div className="relative flex h-[calc(100dvh-var(--mobile-navbar-height,3.25rem)-var(--mobile-bottom-nav-height,3.75rem)-1rem)] min-h-0 min-w-0 overflow-hidden @min-[52rem]/discussions:h-[calc(100dvh-9rem)]" aria-hidden="true">
+      {/* Height mirrors the JS-measured real frames: mobile fills the viewport minus the sticky navbar, the bottom nav, and the pt-2 page offset; desktop fills to the viewport bottom minus the md pt-3/pb-3 page padding. The switch is the md viewport breakpoint used by ViewportSwitch, while the pane split stays container based. */}
+      <div className="relative flex h-[calc(100dvh-var(--mobile-navbar-height,3.25rem)-var(--mobile-bottom-nav-height,3.75rem)-0.5rem)] min-h-0 min-w-0 overflow-hidden md:h-[calc(100dvh-1.5rem)]" aria-hidden="true">
         <aside className="flex min-h-0 min-w-0 flex-1 flex-col @min-[52rem]/discussions:w-[21rem] @min-[52rem]/discussions:flex-none @min-[52rem]/discussions:border-r @min-[52rem]/discussions:border-border">
           <div className="hidden min-w-0 shrink-0 items-center gap-1.5 border-b border-border py-1.5 md:flex @min-[52rem]/discussions:pr-3">
             <Skeleton className="h-9 min-w-0 flex-1 rounded-md" />

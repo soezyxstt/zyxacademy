@@ -16,7 +16,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslations("adminAcademic");
   const { slug } = await params;
   try {
-    const data = await getCourseDetailData(slug);
+    const data = await getCourseDetailData(slug, {
+      includeChapters: false,
+      includeMaterials: false,
+      includeQuizzes: false,
+      includeQuestionCount: false,
+      includeDemoEligibility: false,
+    });
     if (!data?.course) {
       return { title: pageTitle(t("metadata.pages.flashcardsNotFound")) };
     }
@@ -38,7 +44,13 @@ export default async function AdminCourseFlashcardsPage({ params }: Props) {
 
   const { slug } = await params;
   const [courseData, flashcardData] = await Promise.all([
-    getCourseDetailData(slug),
+    getCourseDetailData(slug, {
+      includeChapters: false,
+      includeMaterials: false,
+      includeQuizzes: false,
+      includeQuestionCount: false,
+      includeDemoEligibility: false,
+    }),
     getCourseFlashcardsData(slug),
   ]);
 

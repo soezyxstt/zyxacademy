@@ -1,0 +1,71 @@
+# syntax=docker/dockerfile:1.7
+FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
+FROM node:24.22.3-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS node
+
+FROM node AS build
+WORKDIR /app
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && apt-get install --yes --no-install-recommends ca-certificates git
+COPY package.json bun.lock .npmrc ./
+COPY apps/marketing/package.json ./apps/marketing/package.json
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 bun install --frozen-lockfile
+COPY . .
+
+ARG CLOUD_RUN_BUILD_ID=local
+ARG ZYX_ENVIRONMENT=staging
+ARG NEXT_PUBLIC_SITE_URL=https://staging.zyxacademy.com
+ARG NEXT_PUBLIC_LMS_URL=https://app-staging.zyxacademy.com
+ARG NEXT_PUBLIC_APP_URL=https://staging.zyxacademy.com
+ARG NEXT_PUBLIC_RELEASE_CHANNEL=nightly
+ARG NEXT_PUBLIC_STAGING_MEDIA_ORIGIN=https://cdn-staging.zyxacademy.com
+ARG NEXT_PUBLIC_BRAND_EMAIL=
+ARG NEXT_PUBLIC_BRAND_INSTAGRAM=
+ARG NEXT_PUBLIC_BRAND_TIKTOK=
+ARG NEXT_PUBLIC_WHATSAPP_NUMBER=
+
+RUN --mount=type=cache,target=/app/apps/marketing/.next/cache \
+    set -eu; \
+    NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_DEPLOYMENT_ID="$CLOUD_RUN_BUILD_ID" \
+    ZYX_CLOUD_RUN=1 \
+    ZYX_ENVIRONMENT="$ZYX_ENVIRONMENT" \
+    NEXT_PUBLIC_SITE_URL="$NEXT_PUBLIC_SITE_URL" \
+    NEXT_PUBLIC_LMS_URL="$NEXT_PUBLIC_LMS_URL" \
+    NEXT_PUBLIC_APP_URL="$NEXT_PUBLIC_APP_URL" \
+    NEXT_PUBLIC_RELEASE_CHANNEL="$NEXT_PUBLIC_RELEASE_CHANNEL" \
+    NEXT_PUBLIC_STAGING_MEDIA_ORIGIN="$NEXT_PUBLIC_STAGING_MEDIA_ORIGIN" \
+    NEXT_PUBLIC_BRAND_EMAIL="$NEXT_PUBLIC_BRAND_EMAIL" \
+    NEXT_PUBLIC_BRAND_INSTAGRAM="$NEXT_PUBLIC_BRAND_INSTAGRAM" \
+    NEXT_PUBLIC_BRAND_TIKTOK="$NEXT_PUBLIC_BRAND_TIKTOK" \
+    NEXT_PUBLIC_WHATSAPP_NUMBER="$NEXT_PUBLIC_WHATSAPP_NUMBER" \
+    NODE_OPTIONS=--max-old-space-size=4096 \
+    bun run build:marketing; \
+    rm -f apps/marketing/.next/standalone/.env* apps/marketing/.next/standalone/apps/marketing/.env*
+
+FROM node AS runtime
+ARG ZYX_ENVIRONMENT=staging
+ARG SOURCE_REVISION
+LABEL org.opencontainers.image.revision="$SOURCE_REVISION"
+WORKDIR /app
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    ZYX_CLOUD_RUN=1 \
+    ZYX_ENVIRONMENT="$ZYX_ENVIRONMENT" \
+    NEXT_SERVER_ENTRY=./apps/marketing/server.js \
+    HOSTNAME=0.0.0.0 \
+    PORT=8080
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && apt-get install --yes --no-install-recommends ca-certificates
+COPY --from=build --chown=node:node /app/apps/marketing/.next/standalone ./
+COPY --from=build --chown=node:node /app/apps/marketing/.next/static ./apps/marketing/.next/static/
+COPY --from=build --chown=node:node /app/apps/marketing/public ./apps/marketing/public/
+COPY --from=build --chown=node:node /app/deploy/cloud-run/origin-gateway.mjs ./
+USER node
+EXPOSE 8080
+CMD ["node", "origin-gateway.mjs"]

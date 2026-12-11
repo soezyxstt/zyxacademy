@@ -1,0 +1,15 @@
+import type { ReactNode } from "react";
+import { LocaleMessagesScope } from "@/components/providers/locale-provider";
+import { MARKETING_NAMESPACES, MARKETING_ROUTE_SECTIONS, buildScopedMessages } from "@/lib/i18n/catalogs";
+import { getAppLocale, getAppMessages } from "@/lib/i18n/server";
+
+export default async function FormsPlaygroundLayout({ children }: { children: ReactNode }) {
+  const locale = await getAppLocale();
+  const catalogs = await getAppMessages(locale, MARKETING_NAMESPACES);
+  const messages = buildScopedMessages(catalogs, { marketing: MARKETING_ROUTE_SECTIONS.formsPlayground });
+  return (
+    <LocaleMessagesScope initialLocale={locale} messages={messages}>
+      {children}
+    </LocaleMessagesScope>
+  );
+}

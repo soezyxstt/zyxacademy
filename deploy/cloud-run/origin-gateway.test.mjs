@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -149,6 +149,61 @@ test("origin gateway exits 0 when standalone server exits 143 on SIGTERM", { tim
     once(child.stdout, "data"),
     exited.then(() => assert.fail("Origin gateway exited during startup")),
   ]);
+
+  child.kill("SIGTERM");
+  assert.deepEqual(await exited, [0, null]);
+});
+
+test("origin gateway falls back to NEXT_PUBLIC_SITE_URL and honors NEXT_SERVER_ENTRY", { timeout: 8000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), "zyx-origin-marketing-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "apps", "marketing"), { recursive: true });
+  await writeFile(join(dir, "apps", "marketing", "server.js"), `
+    const { createServer } = require("node:http");
+    createServer((req, res) => {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({
+        host: req.headers.host,
+        forwardedHost: req.headers["x-forwarded-host"],
+        forwardedProto: req.headers["x-forwarded-proto"],
+      }));
+    }).listen(Number(process.env.PORT), process.env.HOSTNAME);
+  `);
+
+  const port = await freePort();
+  const childEnv = {
+    ...process.env,
+    PORT: String(port),
+    CLOUD_RUN_ORIGIN_TOKEN: token,
+    NEXT_PUBLIC_SITE_URL: "https://staging.zyxacademy.com",
+    NEXT_PUBLIC_APP_URL: "https://fallback.zyxacademy.com",
+    NEXT_SERVER_ENTRY: "apps/marketing/server.js",
+  };
+  delete childEnv.BETTER_AUTH_URL;
+  const child = spawn(process.execPath, [gateway], {
+    cwd: dir,
+    env: childEnv,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const exited = once(child, "exit");
+  t.after(async () => {
+    child.kill("SIGKILL");
+    await exited;
+  });
+  await Promise.race([
+    once(child.stdout, "data"),
+    exited.then(() => assert.fail("Origin gateway exited during startup")),
+  ]);
+
+  const response = await fetch("http://127.0.0.1:" + port + "/", {
+    headers: { "X-Zyx-Origin-Token": token },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    host: "staging.zyxacademy.com",
+    forwardedHost: "staging.zyxacademy.com",
+    forwardedProto: "https",
+  });
 
   child.kill("SIGTERM");
   assert.deepEqual(await exited, [0, null]);

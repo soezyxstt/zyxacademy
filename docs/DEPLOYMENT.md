@@ -6,9 +6,11 @@ This guide defines the current production and staging deployment topology for Zy
 
 ```text
 Clients (Web Browser / Capacitor Mobile / Tauri Desktop)
- ├── Web Tier
- │    ├── Production: Vercel (Next.js 16.3, region sin1)
- │    └── Staging: Vercel custom staging OR Cloud Run Bangkok (via Cloudflare Edge Worker)
+ ├── Web Tier (Two-Deployment Split: Marketing + LMS)
+ │    ├── Marketing (apps/marketing): staging.zyxacademy.com (live) | www.zyxacademy.com (production rollout pending)
+ │    └── LMS (Next.js 16.3):
+ │         ├── Staging (live): app-staging.zyxacademy.com (Cloud Run Bangkok asia-southeast3 behind Cloudflare Edge Worker)
+ │         └── Production (rollout pending): app.zyxacademy.com (Cloud Run Bangkok zyx-academy-production-web behind zyx-academy-production-edge; www.zyxacademy.com remains current serving origin until cutover)
  ├── Data & Storage
  │    ├── Neon PostgreSQL (separate staging & production branches)
  │    └── Neon Object Storage (private buckets, STORAGE_PROVIDER_MODE=neon)
@@ -38,18 +40,20 @@ Web and worker releases never run database migrations or catalog seeds automatic
 
 ## Web Tier Deployments
 
-### Production Vercel (`main`)
+### Production Web (`main`)
 
-- Hosted on Vercel project `zyxacademy` (`vercel.json` pins serverless functions to `sin1` to stay close to Neon `ap-southeast-1`).
+- **Two-deployment split (rollout pending)**: Target production topology separates static/edge Marketing (`apps/marketing` on `https://www.zyxacademy.com`) from the Next.js LMS (`zyx-academy-production-web` on Cloud Run `asia-southeast3` behind `zyx-academy-production-edge`, serving `https://app.zyxacademy.com`). Until production cutover completes, `https://www.zyxacademy.com` remains the serving production origin and repository `HOLD_WEB_DEPLOYMENT=true` blocks automatic production web deployments. See [operations/cloud-run-production.md](operations/cloud-run-production.md).
+- **Legacy Vercel deployment (`main`)**: Hosted on Vercel project `zyxacademy` (`vercel.json` pins serverless functions to `sin1` to stay close to Neon `ap-southeast-1`).
 - Connected to protected Neon production root `br-wandering-butterfly-azi11h8r` (`neondb`) and private bucket `zyx-production` with `STORAGE_PROVIDER_MODE=neon`.
 - Keep `.vercelignore` intact so local environment files and temporary artifacts are excluded from CLI deploys.
 - `deploy-web.yml` forwards `ANDROID_APP_LINKS_SHA256_FINGERPRINTS` from GitHub Environment `production` when configured so `/.well-known/assetlinks.json` stays current.
 
-### Staging Web (Vercel and Cloud Run)
+### Staging Web (Two-Deployment Split, Live)
 
-- **Vercel staging**: Uses custom environment `staging` inside project `zyxacademy` with Git branch tracking disabled. See [operations/vercel-staging.md](operations/vercel-staging.md).
-- **Cloud Run staging**: Packages Next.js standalone output (`Dockerfile.cloud-run`) in Bangkok (`asia-southeast3`) behind `workers/staging-web-edge`. See [operations/cloud-run-staging.md](operations/cloud-run-staging.md).
-- Both staging targets share Neon branch `br-gentle-scene-azq0gp91` (`neondb`), private bucket `zyx-staging`, and Neon Function `zyxcompute`.
+- **Marketing staging (live)**: `apps/marketing` serves `https://staging.zyxacademy.com`.
+- **LMS Cloud Run staging (live)**: Packages Next.js standalone output (`Dockerfile.cloud-run`) in Bangkok (`asia-southeast3`) behind `workers/staging-web-edge`, serving `https://app-staging.zyxacademy.com` (including `/api/mcp/authoring`). See [operations/cloud-run-staging.md](operations/cloud-run-staging.md).
+- **Vercel staging (legacy/fallback)**: Uses custom environment `staging` inside project `zyxacademy` with Git branch tracking disabled. See [operations/vercel-staging.md](operations/vercel-staging.md).
+- Staging LMS targets share Neon branch `br-gentle-scene-azq0gp91` (`neondb`), private bucket `zyx-staging`, and Neon Function `zyxcompute`.
 
 ## Background Workers and Queues
 

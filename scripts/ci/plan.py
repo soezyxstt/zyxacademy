@@ -14,7 +14,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE = {'.ts', '.tsx', '.js', '.jsx', '.mjs', '.mts', '.cts', '.cjs'}
-SCOPES = ('web', 'worker', 'cloud_run', 'v4', 'authoring', 'schedule', 'plugin', 'typecheck', 'test_typecheck', 'structured_typecheck', 'i18n', 'ci')
+SCOPES = ('web', 'worker', 'cloud_run', 'v4', 'authoring', 'schedule', 'plugin', 'marketing', 'typecheck', 'test_typecheck', 'structured_typecheck', 'i18n', 'ci')
 LOCKS = {'package.json', 'bun.lock', '.npmrc'}
 SCHEDULE_TESTS = {
     'tests/contracts/tutorial-week-policy.test.ts',
@@ -174,9 +174,11 @@ def scope_paths(snapshot):
         'app/(admin)/admin/(academic)/schedules/', 'app/(student)/dashboard/groups/',
         'app/(student)/dashboard/schedule/', 'app/(tutor)/tutor/schedule/') | SCHEDULE_TESTS
     schedule_roots |= {'components/admin/academic-schedules-dashboard.tsx', 'components/dashboard/student-group-rename-panel.tsx', 'components/tutor/tutor-schedule-view.tsx', 'lib/groups/group-name-policy.ts'}
+    marketing = snapshot.under('apps/marketing/') | LOCKS
     return {
         'web': web,
         'worker': worker,
+        'marketing': marketing,
         # Fingerprint/playbook bytes are deployment inputs, not worker imports.
         'v4': runtime | snapshot.under('lib/authoring/playbooks/') | LOCKS,
         'authoring': snapshot.closure(authoring_roots) | LOCKS | {'authoring-skills.lock.json'},
@@ -201,7 +203,13 @@ def plan(changed, head, base=None, force=False):
             result['web'] = True
         if path.startswith(('workers/neon-background/', 'jobs/', 'scripts/neon/')):
             result['worker'] = True
-        if (path in {'Dockerfile.cloud-run', '.dockerignore', 'next.config.ts', 'proxy.ts',
+        if (path.startswith('apps/marketing/')
+                or path in {'Dockerfile.cloud-run-marketing', 'Dockerfile.cloud-run-marketing.dockerignore',
+                            'workers/staging-web-edge/wrangler.marketing-staging.jsonc',
+                            'workers/staging-web-edge/wrangler.marketing-production.jsonc'}):
+            result['marketing'] = True
+        if (path in {'Dockerfile.cloud-run', 'Dockerfile.cloud-run-marketing', 'Dockerfile.cloud-run-marketing.dockerignore',
+                     '.dockerignore', 'next.config.ts', 'proxy.ts',
                      'lib/storage/public-media.ts', 'lib/storage/public-media.json',
                      '.github/scripts/smoke-cloud-run.sh', '.github/scripts/deploy_cloud_run_staging.py',
                      '.github/scripts/import_cloud_run_staging_secrets.py', '.github/scripts/cloud_run_runtime.py'}
@@ -227,7 +235,8 @@ def plan(changed, head, base=None, force=False):
         if path.startswith('tests/') and suffix in CODE or path == 'tsconfig.test.json':
             result['test_typecheck'] = True
     # Changing a reusable workflow explicitly revalidates its own surface.
-    workflows = {'deploy-web.yml': 'web', 'deploy-cloud-run-staging.yml': 'cloud_run', 'deploy-cloud-run-production.yml': 'cloud_run', 'deploy.yml': 'worker',
+    workflows = {'deploy-web.yml': 'web', 'deploy-cloud-run-staging.yml': 'cloud_run',
+                 'deploy-cloud-run-production.yml': 'cloud_run', 'deploy.yml': 'worker',
                  'deploy-neon-worker.yml': 'worker', 'authoring-skills.yml': 'authoring',
                  'schedule-regressions.yml': 'schedule', 'sync-plugin.yml': 'plugin'}
     for file, scope in workflows.items():

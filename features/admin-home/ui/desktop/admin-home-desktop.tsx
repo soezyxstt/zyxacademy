@@ -20,7 +20,7 @@ export function AdminHomeDesktop({ failedJobs, categories }: AdminHomeViewProps)
           <Zap className="size-4" aria-hidden />
           <AlertTitle>{t("failed", { count: failedJobs })}</AlertTitle>
           <AlertDescription>
-            <Link href="/admin/jobs" className="underline underline-offset-4">
+            <Link href="/admin/jobs" prefetch={false} className="underline underline-offset-4">
               {t("review")}
             </Link>
           </AlertDescription>
@@ -51,6 +51,7 @@ export function AdminHomeDesktop({ failedJobs, categories }: AdminHomeViewProps)
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   className="group flex min-w-0 items-center gap-3 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/70">

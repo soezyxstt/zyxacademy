@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "zyx-stg": {
-      "serverUrl": "https://staging.zyxacademy.com/api/mcp/authoring"
+      "serverUrl": "https://app-staging.zyxacademy.com/api/mcp/authoring"
     }
   }
 }

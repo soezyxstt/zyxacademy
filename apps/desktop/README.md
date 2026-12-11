@@ -22,7 +22,7 @@ ZYX_DESKTOP_SERVER_URL=http://localhost:3000 npm run dev
 ```
 
 ```bash
-ZYX_DESKTOP_SERVER_URL=https://staging.zyxacademy.com npm run dev
+ZYX_DESKTOP_SERVER_URL=https://app-staging.zyxacademy.com npm run dev
 ```
 
 Only `http` and `https` origins are accepted. Invalid values fall back to `https://www.zyxacademy.com`.
@@ -99,7 +99,8 @@ npm run info
 `src-tauri/capabilities/default.json` grants `allow-native-bridge`, `core:default`, `notification:default`, `opener:default`, and `deep-link:default` to the `main` window and allows remote access from:
 
 - `https://www.zyxacademy.com/*`
-- `https://staging.zyxacademy.com/*`
+- `https://app.zyxacademy.com/*`
+- `https://app-staging.zyxacademy.com/*`
 
 `app.withGlobalTauri` is enabled in `src-tauri/tauri.conf.json` so `window.__TAURI__` is exposed to the remote Next.js application.
 

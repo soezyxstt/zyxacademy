@@ -6,7 +6,7 @@ import katex from "katex";
 import { DEFAULT_OFFLINE_POLICY } from "../../lib/offline/sync-contract";
 
 const origin = "https://offline-native.fixture.test";
-const environment = "https://staging.zyxacademy.com";
+const environment = "https://app-staging.zyxacademy.com";
 const thumbnail = `data:image/png;base64,${readFileSync(resolve("tests/visual/fixtures/rich-documents/built/mechanics.png")).toString("base64")}`;
 type Platform = "desktop" | "android";
 type Scenario = "populated" | "empty" | "expired" | "unsupported";

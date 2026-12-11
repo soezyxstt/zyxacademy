@@ -2,19 +2,43 @@
 
 import { TranslatedText } from "@/components/i18n/translated-text";
 import type { ComponentProps, ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useAppLocale } from "@/lib/i18n/client";
-import idStudentCourseMessages from "@/messages/id/studentCourse.json";
-import enStudentCourseMessages from "@/messages/en/studentCourse.json";
 import { ArticleCodeExample, ArticleCodingExercise, ArticleMarkdownScope, StaticCodeBoundary, type StaticCodeLabels } from "@/components/coding/article-coding";
 import { articleCaseLatex, type ArticlePart } from "@/lib/materials/article-parts";
+import { isShortArticleFormula, normalizeSingleStatementFormula } from "@/lib/materials/article-formula";
 import type { PublicVisualSpec } from "@/lib/articles/structured-read-model";
+import type { InteractiveDocumentSpec } from "@/lib/materials/interactive-document";
 import { MathText } from "@/components/course/math-text";
 import { MarkdownRenderer, type MarkdownDensity } from "@/components/course/markdown-renderer";
-import { ProductLearningVisual } from "@/components/course/product-learning-visual";
-import { InteractiveDocumentArticleLocation } from "@/components/course/interactive-document-context";
+import { InteractiveDocumentArticleLocation, useInteractiveDocumentUrl } from "@/components/course/interactive-document-context";
+import { InteractiveDocumentVisual } from "@/components/course/interactive-document-visual";
+
+const LazyProductLearningVisual = dynamic(
+  () => import("@/components/course/product-learning-visual").then((module) => module.ProductLearningVisual),
+  {
+    ssr: false,
+    loading: () => (
+      <output
+        aria-busy="true"
+        className="block aspect-[16/10] w-full animate-pulse rounded-lg border border-border bg-muted/30"
+      />
+    ),
+  },
+);
+
+const LazyProductWorkedExample = dynamic(
+  () => import("@/components/course/product-learning-blocks").then((module) => module.ProductWorkedExample),
+  { ssr: false },
+);
+
+function ScopedInteractiveDocument({ spec }: { spec: InteractiveDocumentSpec }) {
+  const assetUrl = useInteractiveDocumentUrl(spec);
+  return <InteractiveDocumentVisual spec={spec} assetUrl={assetUrl} />;
+}
 
 function ScopedMarkdown({ scope, standaloneInlineMath = true, ...props }: ComponentProps<typeof MarkdownRenderer> & { scope: string }) {
   return <ArticleMarkdownScope id={scope}><MarkdownRenderer standaloneInlineMath={standaloneInlineMath} {...props} /></ArticleMarkdownScope>;
@@ -24,7 +48,7 @@ const COMPACT_SYMBOL_LIMIT = 4;
 
 function useSymbolDefinitionsLabel(count: number) {
   const { locale } = useAppLocale();
-  const template = (locale === "en" ? enStudentCourseMessages : idStudentCourseMessages).articleReader.symbolDefinitions;
+  const template = locale === "en" ? "Symbol definitions ({count})" : "Keterangan simbol ({count})";
   return template.replace("{count}", String(count));
 }
 
@@ -68,57 +92,7 @@ function MathSymbolDefinitions({
   );
 }
 
-// Conservative source estimate; wide notation always retains its own scrollport.
-export function isShortArticleFormula(latex: string) {
-  return !/\\(?:begin|text|overbrace|underbrace)|[\r\n]|\([^)]*\(/.test(latex)
-    && latex.replace(/\\(?:mathbb|mathrm|mathbf|mathit|left|right)\b|[{}\s]/g, "").length < 18;
-}
-
-const formulaRelation = /^(?:[=<>]|\\(?:to|rightarrow|longrightarrow|rightleftharpoons|leftrightarrow|Longrightarrow|Longleftarrow|Longleftrightarrow|Rightarrow|Leftarrow|Leftrightarrow|implies|impliedby|iff|mapsto|approx|equiv|le|ge|leq|geq|neq)(?![a-zA-Z]))/;
-
-/** Unwraps an equation split at its relation operator into one scrollable line. */
-export function normalizeSingleStatementFormula(latex: string): string {
-  const match = latex.trim().match(/^\\begin\{(aligned|align\*|gathered|split)\}([\s\S]+?)\\end\{\1\}$/);
-  if (!match) return latex;
-  const [, environment, body] = match;
-  const rows: string[] = [];
-  let rowStart = 0;
-  let depth = 0;
-  let firstRowHasRelation = false;
-  const alignmentTabs: number[] = [];
-  // Consume escaped characters as a unit, and look for row breaks outside groups.
-  for (const { 0: token, index } of body.matchAll(/\\[a-zA-Z]+|\\[\s\S]|[{}&=<>%]/g)) {
-    if (token === "\\begin" || token === "\\end" || token === "%") return latex;
-    if (token === "{") depth++;
-    else if (token === "}") {
-      depth--;
-      if (depth < 0) return latex;
-    } else if (token === "&") alignmentTabs.push(index);
-    else if (depth === 0 && token === "\\\\") {
-      rows.push(body.slice(rowStart, index));
-      rowStart = index + token.length;
-    } else if (depth === 0 && rows.length === 0 && formulaRelation.test(token)) {
-      firstRowHasRelation = true;
-    }
-  }
-  if (depth !== 0) return latex;
-  rows.push(body.slice(rowStart));
-  const [first, second] = rows.map(row => row.trim());
-  if (environment === "gathered" && rows.length === 3 && !alignmentTabs.length && first && rows[2].trim() && second.match(formulaRelation)?.[0] === second) {
-    return `${first} ${second} ${rows[2].trim()}`;
-  }
-  if (rows.length !== 2 || !first || !second || firstRowHasRelation) return latex;
-
-  const hasTrailingTab = alignmentTabs.includes(rows[0].trimEnd().length - 1);
-  const left = hasTrailingTab ? first.slice(0, -1).trimEnd() : first;
-  const right = second.replace(/^&\s*/, "");
-  const allowedTabs = Number(hasTrailingTab) + Number(second.startsWith("&"));
-  const operator = right.match(formulaRelation)?.[0];
-  if (left && operator && right.slice(operator.length).trim() && alignmentTabs.length === allowedTabs) {
-    return `${left} ${right}`;
-  }
-  return latex;
-}
+export { isShortArticleFormula, normalizeSingleStatementFormula };
 
 export function ArticleParts({
   parts,
@@ -174,7 +148,7 @@ export function ArticleParts({
           </div>
         );
         const visual = visuals.find((candidate) => candidate.id === part.visualId);
-        return visual ? <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="visual_ref"><InteractiveDocumentArticleLocation partId={part.id} field="visual_ref"><ProductLearningVisual spec={visual} engine="jsxgraph" sceneHeading={sceneHeading} /></InteractiveDocumentArticleLocation></div> : (
+        return visual ? <div key={part.id} id={part.id} data-part-id={part.id} data-part-kind="visual_ref"><InteractiveDocumentArticleLocation partId={part.id} field="visual_ref">{visual.kind === "interactive_document" ? <ScopedInteractiveDocument spec={visual} /> : <LazyProductLearningVisual spec={visual} engine="jsxgraph" sceneHeading={sceneHeading} />}</InteractiveDocumentArticleLocation></div> : (
           <p key={part.id} role="status" className="rounded-lg border border-border p-3 text-body-sm text-muted-foreground"><TranslatedText namespace="learning" messageKey="visualControls.missing" /></p>
         );
         };
@@ -184,7 +158,6 @@ export function ArticleParts({
   );
 }
 
-export { ProductLearningVisual } from "@/components/course/product-learning-visual";
-export { ProductWorkedExample } from "@/components/course/product-learning-blocks";
+export { LazyProductLearningVisual as ProductLearningVisual, LazyProductWorkedExample as ProductWorkedExample };
 export type { PublicVisualSpec, PublicWorkedExamplePayload } from "@/lib/articles/structured-read-model";
 export type { ArticlePart } from "@/lib/materials/article-parts";

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
@@ -56,23 +57,23 @@ export function QuietHoursSettings() {
    <p className="text-body-xs text-muted-foreground">{t("description")}</p>
   </header>
   {failed ? <div className="space-y-2"><p role="alert" className="text-body-sm">{t("loadFailed")}</p><Button size="sm" variant="outline" onClick={() => setRetry(v => v+1)}>{t("retry")}</Button></div> :
-   !settings ? <p role="status" className="text-body-xs text-muted-foreground">{t("loading")}</p> :
+   !settings ? <div className="min-h-[96px]"><p role="status" className="sr-only">{t("loading")}</p><div aria-hidden="true" className="space-y-3"><div className="flex items-center justify-between gap-4"><div><Skeleton className="h-5 w-32 max-w-full" /><Skeleton className="h-4 w-40 max-w-full" /></div><Skeleton className="h-6 w-11 shrink-0 rounded-full" /></div><div className="flex justify-end border-t border-border/40 pt-(--related-gap)"><Skeleton className="h-8 w-16 rounded-md" /></div></div></div> :
    <>
     <div className="flex justify-between items-center gap-4">
      <div><label htmlFor={id+"-enabled"} className="text-body-sm font-medium">{t("enable")}</label><p className="text-body-xs text-muted-foreground">{t("allDevices")}</p></div>
      <Switch id={id+"-enabled"} checked={settings.enabled} disabled={pending} onCheckedChange={enabled => setSettings(v => v && ({...v,enabled}))}/>
     </div>
     {settings.enabled && <div className="space-y-3">
-     <div className="grid grid-cols-2 gap-3">
+     <div className="grid max-w-md grid-cols-2 gap-3">
       <label className="text-body-xs font-medium space-y-1">{t("from")}<Input type="time" value={timeText(settings.startMinute)} disabled={pending} onChange={e => {const startMinute=fromTime(e.target.value);if(Number.isFinite(startMinute)) setSettings(v => v && ({...v,startMinute}));}}/></label>
       <label className="text-body-xs font-medium space-y-1">{t("until")}<Input type="time" value={timeText(settings.endMinute)} disabled={pending} onChange={e => {const endMinute=fromTime(e.target.value);if(Number.isFinite(endMinute)) setSettings(v => v && ({...v,endMinute}));}}/></label>
      </div>
-     <label className="block text-body-xs font-medium space-y-1">{t("timeZone")}<select className="w-full rounded-md border border-input bg-background p-2 text-body-sm" value={settings.timeZone} disabled={pending} onChange={e => setSettings(v => v && ({...v,timeZone:e.target.value}))}>{zones.map(zone => <option key={zone} value={zone}>{zone.replaceAll("_"," ")}</option>)}</select></label>
+     <label className="block max-w-md text-body-xs font-medium space-y-1">{t("timeZone")}<select className="w-full rounded-md border border-input bg-background p-2 text-body-sm" value={settings.timeZone} disabled={pending} onChange={e => setSettings(v => v && ({...v,timeZone:e.target.value}))}>{zones.map(zone => <option key={zone} value={zone}>{zone.replaceAll("_"," ")}</option>)}</select></label>
      {!valid && <p role="alert" className="text-body-xs text-destructive">{t("differentTimes")}</p>}
      <p className="text-body-xs text-muted-foreground">{t("exceptions")}</p>
      {settings.startMinute > settings.endMinute && <p className="text-body-xs text-muted-foreground">{t("nextMorning")}</p>}
     </div>}
-    <div className="flex justify-end"><Button size="sm" disabled={!valid || !dirty || pending} onClick={() => void save()}>{pending ? t("saving") : t("save")}</Button></div>
+    <div className="flex justify-end border-t border-border/40 pt-(--related-gap)"><Button size="sm" disabled={!valid || !dirty || pending} onClick={() => void save()}>{pending ? t("saving") : t("save")}</Button></div>
    </>}
  </section>;
 }

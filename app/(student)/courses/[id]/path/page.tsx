@@ -11,9 +11,12 @@ import { EnrollmentForm } from "@/components/enrollment-form";
 import { Reveal } from "@/components/ui/reveal";
 import { createMetadata } from "@/lib/site";
 import { getCourse } from "@/lib/course-utils";
+import { getAuthSession } from "@/lib/auth-session";
+import { getOrComputeStudyPath } from "@/lib/study-path-service";
 import { StudyPathTimeline } from "@/components/course/study-path-timeline";
 import { TranslatedText } from "@/components/i18n/translated-text";
-import { getTranslations } from "@/lib/i18n/server";
+import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locale";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -28,8 +31,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   });
 }
 
-async function CoursePathContent({ id }: { id: string }) {
-  const hasFullContentAccess = await checkFullCourseContentAccess(id);
+async function CoursePathContent({
+  id,
+  studentId,
+  locale,
+}: {
+  id: string;
+  studentId?: string;
+  locale: Locale;
+}) {
+  const accessPromise = checkFullCourseContentAccess(id);
+  const stepsPromise = studentId
+    ? getOrComputeStudyPath(studentId, id, locale).catch(() => undefined)
+    : Promise.resolve(undefined);
+
+  const hasFullContentAccess = await accessPromise;
 
   if (!hasFullContentAccess) {
     return (
@@ -47,12 +63,25 @@ async function CoursePathContent({ id }: { id: string }) {
     );
   }
 
-  return <StudyPathTimeline courseId={id} />;
+  const initialSteps = await stepsPromise;
+
+  return (
+    <StudyPathTimeline
+      courseId={id}
+      initialSteps={initialSteps}
+      initialUserId={studentId}
+      initialLocale={locale}
+    />
+  );
 }
 
 export default async function CoursePathPage({ params }: Props) {
   const { id } = await params;
-  const course = await getCourse(id);
+  const [course, session, locale] = await Promise.all([
+    getCourse(id),
+    getAuthSession(),
+    getAppLocale(),
+  ]);
   if (!course) notFound();
 
   return (
@@ -61,7 +90,7 @@ export default async function CoursePathPage({ params }: Props) {
       icon={Compass}
     >
       <Suspense fallback={<CourseStudyPathSkeleton />}>
-        <CoursePathContent id={id} />
+        <CoursePathContent id={id} studentId={session?.user?.id} locale={locale} />
       </Suspense>
     </CoursePageShell>
   );

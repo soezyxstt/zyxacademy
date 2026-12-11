@@ -47,6 +47,10 @@ export function AnimatedOrnamentCanvas({
     let time = 0;
     let isIntersecting = true;
     let isDocumentVisible = !document.hidden;
+    let started = false;
+    let cancelled = false;
+    let idleCallbackId: number | undefined;
+    let timeoutId: number | undefined;
     const baseColor = tone === "light" ? "42,60,106" : "255,255,255";
 
     const particles: Array<{ x: number; y: number; vx: number; vy: number; r: number; alpha: number }> = [];
@@ -160,7 +164,7 @@ export function AnimatedOrnamentCanvas({
     }
 
     function canAnimate() {
-      return !reducedMotion && isIntersecting && isDocumentVisible;
+      return started && !reducedMotion && isIntersecting && isDocumentVisible;
     }
 
     function stopAnimation() {
@@ -188,13 +192,29 @@ export function AnimatedOrnamentCanvas({
       else stopAnimation();
     }
 
-    resize();
-    initParticles();
+    // Defer measurement and the animation loop until after first paint so
+    // canvas setup never competes with FCP/LCP on the main thread.
+    function startAnimation() {
+      if (cancelled || started) return;
+      started = true;
+      resize();
+      initParticles();
+      if (reducedMotion) draw();
+      else scheduleFrame();
+    }
 
-    if (reducedMotion) draw();
-    else scheduleFrame();
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof idleWindow.requestIdleCallback === "function") {
+      idleCallbackId = idleWindow.requestIdleCallback(startAnimation, { timeout: 250 });
+    } else {
+      timeoutId = window.setTimeout(startAnimation, 250);
+    }
 
     const onResize = () => {
+      if (!started) return;
       resize();
       initParticles();
       if (reducedMotion) draw();
@@ -219,6 +239,9 @@ export function AnimatedOrnamentCanvas({
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      cancelled = true;
+      if (idleCallbackId !== undefined) idleWindow.cancelIdleCallback?.(idleCallbackId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       intersectionObserver?.disconnect();

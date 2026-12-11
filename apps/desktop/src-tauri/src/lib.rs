@@ -474,9 +474,9 @@ fn desktop_platform() -> &'static str {
 
 fn default_server_url() -> &'static str {
     if build_channel() == "nightly" {
-        "https://staging.zyxacademy.com"
+        "https://app-staging.zyxacademy.com"
     } else {
-        "https://www.zyxacademy.com"
+        "https://app.zyxacademy.com"
     }
 }
 
@@ -1331,30 +1331,30 @@ mod tests {
 
     #[test]
     fn resolves_deep_link_with_host_path_query_and_fragment() {
-        let origin = Url::parse("https://www.zyxacademy.com").unwrap();
+        let origin = Url::parse("https://app.zyxacademy.com").unwrap();
         let link = Url::parse("zyxacademy://courses/123?tab=notes#top").unwrap();
         let target = resolve_deep_link_target(&origin, &link, "zyxacademy").unwrap();
         assert_eq!(
             target.as_str(),
-            "https://www.zyxacademy.com/courses/123?tab=notes#top"
+            "https://app.zyxacademy.com/courses/123?tab=notes#top"
         );
     }
 
     #[test]
     fn resolves_nightly_deep_link_to_staging_origin() {
-        let origin = Url::parse("https://staging.zyxacademy.com").unwrap();
+        let origin = Url::parse("https://app-staging.zyxacademy.com").unwrap();
         let link = Url::parse("zyxacademy-nightly:///dashboard").unwrap();
         let target = resolve_deep_link_target(&origin, &link, "zyxacademy-nightly").unwrap();
-        assert_eq!(target.as_str(), "https://staging.zyxacademy.com/dashboard");
+        assert_eq!(target.as_str(), "https://app-staging.zyxacademy.com/dashboard");
     }
 
     #[test]
     fn prevents_scheme_relative_and_backslash_open_redirects() {
-        let origin = Url::parse("https://www.zyxacademy.com").unwrap();
+        let origin = Url::parse("https://app.zyxacademy.com").unwrap();
         let slash_link = Url::parse("zyxacademy:////evil.com/phish").unwrap();
         let resolved = resolve_deep_link_target(&origin, &slash_link, "zyxacademy").unwrap();
         assert_eq!(resolved.origin(), origin.origin());
-        assert_eq!(resolved.as_str(), "https://www.zyxacademy.com/evil.com/phish");
+        assert_eq!(resolved.as_str(), "https://app.zyxacademy.com/evil.com/phish");
 
         let backslash_link = Url::parse("zyxacademy:///\\evil.com").unwrap();
         assert!(resolve_deep_link_target(&origin, &backslash_link, "zyxacademy").is_none());
@@ -1385,7 +1385,7 @@ mod tests {
 
     #[test]
     fn ignores_unknown_schemes() {
-        let origin = Url::parse("https://www.zyxacademy.com").unwrap();
+        let origin = Url::parse("https://app.zyxacademy.com").unwrap();
         let link = Url::parse("https://example.com/courses").unwrap();
         assert!(resolve_deep_link_target(&origin, &link, "zyxacademy").is_none());
     }

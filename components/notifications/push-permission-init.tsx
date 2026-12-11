@@ -1,10 +1,10 @@
 "use client";
 
 /** Register granted device tokens and offer a non-blocking, account-scoped permission reminder. */
+import dynamic from "next/dynamic";
 import { useOnboardingTour } from "@/components/onboarding/tour-context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { NotificationPermissionDialog } from "./notification-permission-dialog";
 import { shouldOfferNotificationPermission, rememberNotificationPermissionChoice } from "@/lib/notifications/permission-reminder";
 import { useSession } from "@/lib/auth-client";
 import { useAppLocale } from "@/lib/i18n/client";
@@ -13,15 +13,28 @@ import { acquirePullToRefreshLock } from "@/lib/pull-to-refresh-lock";
 
 const CONSENT_KEY = "fcm_consent";
 
-import {
-  getUnifiedNotificationPermission,
-  isNotificationBridgeSupported,
-  registerUnifiedPushToken,
-  requestUnifiedNotificationPermission,
-} from "@/lib/native/notifications";
+const NotificationPermissionDialog = dynamic(
+  () =>
+    import("./notification-permission-dialog").then(
+      (mod) => mod.NotificationPermissionDialog,
+    ),
+  {
+    ssr: false,
+    loading: () => null,
+  },
+);
 
-function isPushEnvironmentSupported(): boolean {
-  return isNotificationBridgeSupported();
+function scheduleIdleTask(task: () => void): () => void {
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    const idleId = window.requestIdleCallback(task, { timeout: 2000 });
+    return () => {
+      if (typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleId);
+      }
+    };
+  }
+  const timeoutId = setTimeout(task, 1000);
+  return () => clearTimeout(timeoutId);
 }
 
 export function PushPermissionInit() {
@@ -57,6 +70,11 @@ export function PushPermissionInit() {
       inFlightUserRef.current = identity;
       const releaseSyncLock = acquirePullToRefreshLock("notification-sync");
       try {
+        const {
+          getUnifiedNotificationPermission,
+          registerUnifiedPushToken,
+          requestUnifiedNotificationPermission,
+        } = await import("@/lib/native/notifications");
         if (!isCurrent()) return;
         let permission = await getUnifiedNotificationPermission();
         if (!isCurrent()) return;
@@ -122,18 +140,8 @@ export function PushPermissionInit() {
       return;
     }
 
-    if (!isPushEnvironmentSupported()) {
-      return;
-    }
-
     let cancelled = false;
-    void getUnifiedNotificationPermission().then((permission) => {
-      if (cancelled) return;
-      if (permission === "granted") {
-        localStorage.setItem(CONSENT_KEY, "granted");
-        void syncGrantedTokenForUser(userId, false);
-      }
-    });
+    let listenersAttached = false;
     let lastRefresh = 0;
     const refreshRegistration = () => {
       if (cancelled || document.visibilityState !== "visible" || Date.now() - lastRefresh < 60_000) return;
@@ -141,16 +149,38 @@ export function PushPermissionInit() {
       void syncGrantedTokenForUser(userId, false);
     };
     const quietChanged = () => { if (!cancelled) void syncGrantedTokenForUser(userId, false); };
-    window.addEventListener("focus", refreshRegistration);
-    window.addEventListener("online", refreshRegistration);
-    document.addEventListener("visibilitychange", refreshRegistration);
-    window.addEventListener("zyx:quiet-hours-changed", quietChanged);
+
+    const cancelIdle = scheduleIdleTask(() => {
+      if (cancelled) return;
+      void import("@/lib/native/notifications")
+        .then(async ({ isNotificationBridgeSupported, getUnifiedNotificationPermission }) => {
+          if (cancelled || !isNotificationBridgeSupported()) return;
+          if (!listenersAttached) {
+            listenersAttached = true;
+            window.addEventListener("focus", refreshRegistration);
+            window.addEventListener("online", refreshRegistration);
+            document.addEventListener("visibilitychange", refreshRegistration);
+            window.addEventListener("zyx:quiet-hours-changed", quietChanged);
+          }
+          const permission = await getUnifiedNotificationPermission();
+          if (cancelled) return;
+          if (permission === "granted") {
+            localStorage.setItem(CONSENT_KEY, "granted");
+            void syncGrantedTokenForUser(userId, false);
+          }
+        })
+        .catch(() => {});
+    });
+
     return () => {
       cancelled = true;
-      window.removeEventListener("focus", refreshRegistration);
-      window.removeEventListener("online", refreshRegistration);
-      document.removeEventListener("visibilitychange", refreshRegistration);
-      window.removeEventListener("zyx:quiet-hours-changed", quietChanged);
+      cancelIdle();
+      if (listenersAttached) {
+        window.removeEventListener("focus", refreshRegistration);
+        window.removeEventListener("online", refreshRegistration);
+        document.removeEventListener("visibilitychange", refreshRegistration);
+        window.removeEventListener("zyx:quiet-hours-changed", quietChanged);
+      }
     };
   }, [isPending, userId, syncGrantedTokenForUser]);
 
@@ -160,17 +190,26 @@ export function PushPermissionInit() {
       setPrompt(null);
       return;
     }
-    if (isAdminSurface || !isPushEnvironmentSupported()) {
+    if (isAdminSurface) {
       setPrompt(null);
       return;
     }
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let interval: number | undefined;
+    let listenersAttached = false;
     let generation = 0;
     const check = async () => {
       const attempt = ++generation;
       if (timer) clearTimeout(timer);
       try {
+        const { isNotificationBridgeSupported, getUnifiedNotificationPermission } = await import(
+          "@/lib/native/notifications"
+        );
+        if (cancelled || attempt !== generation || !isNotificationBridgeSupported()) {
+          if (!cancelled) setPrompt(null);
+          return;
+        }
         const permission = await getUnifiedNotificationPermission();
         if (cancelled || attempt !== generation || isAccountTransitionPending()) return;
         if (permission === "granted") {
@@ -189,16 +228,25 @@ export function PushPermissionInit() {
       } catch { /* Unavailable permission/storage must not block the application. */ }
     };
     const onFocus = () => { if (document.visibilityState === "visible") void check(); };
-    void check();
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    const interval = window.setInterval(onFocus, 60 * 60 * 1000);
+    const cancelIdle = scheduleIdleTask(() => {
+      if (cancelled) return;
+      void check();
+      if (!listenersAttached) {
+        listenersAttached = true;
+        window.addEventListener("focus", onFocus);
+        document.addEventListener("visibilitychange", onFocus);
+        interval = window.setInterval(onFocus, 60 * 60 * 1000);
+      }
+    });
     return () => {
       cancelled = true;
+      cancelIdle();
       if (timer) clearTimeout(timer);
-      window.clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
+      if (interval !== undefined) window.clearInterval(interval);
+      if (listenersAttached) {
+        window.removeEventListener("focus", onFocus);
+        document.removeEventListener("visibilitychange", onFocus);
+      }
     };
   }, [isPending, userId, isAdminSurface, pathname, tour.blocking]);
 

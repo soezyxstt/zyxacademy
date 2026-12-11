@@ -33,7 +33,7 @@ mock.module("@/lib/storage", () => ({
 }));
 const flags: Record<string, string> = {
   ZYX_ENVIRONMENT: "staging",
-  NEXT_PUBLIC_APP_URL: "https://staging.zyxacademy.com",
+  NEXT_PUBLIC_APP_URL: workerTarget("staging").appOrigin,
   DATABASE_URL: `postgresql://fixture:fixture@${workerTarget("staging").databaseHost}/neondb?sslmode=verify-full`,
   AWS_ENDPOINT_URL_S3: `https://${workerTarget("staging").branch}.storage.c-3.ap-southeast-1.aws.neon.tech`,
   STORAGE_PROVIDER_MODE: "neon",

@@ -31,6 +31,7 @@ jobs:
       authoring: ${{ steps.plan.outputs.authoring }}
       schedule: ${{ steps.plan.outputs.schedule }}
       plugin: ${{ steps.plan.outputs.plugin }}
+      marketing: ${{ steps.plan.outputs.marketing }}
       ci: ${{ steps.plan.outputs.ci }}
       quality: ${{ steps.plan.outputs.quality }}
       static: ${{ steps.plan.outputs.static }}
@@ -161,6 +162,44 @@ jobs:
     if: needs.impact.outputs.plugin == 'true'
     uses: ./.github/workflows/sync-plugin.yml
 
+  marketing-check:
+    name: Marketing app checks
+    needs: impact
+    if: needs.impact.outputs.marketing == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Typecheck and build the marketing app when present
+        run: |
+          set -euo pipefail
+          if [ ! -f apps/marketing/package.json ]; then
+            echo "No apps/marketing/package.json yet; skipping marketing checks."
+            exit 0
+          fi
+          cd apps/marketing
+          if [ -f bun.lock ] || [ -f bun.lockb ]; then
+            bun install --frozen-lockfile
+          elif [ -f package-lock.json ]; then
+            npm ci
+          else
+            bun install
+          fi
+          if node -e "const s=require('./package.json').scripts||{}; process.exit(s.typecheck ? 0 : 1)"; then
+            bun run typecheck
+          fi
+          if node -e "const s=require('./package.json').scripts||{}; process.exit(s.build ? 0 : 1)"; then
+            bun run build
+          fi
+
   cloud-run-check:
     name: Cloud Run image checks
     needs: impact
@@ -232,7 +271,7 @@ jobs:
 
   gate:
     name: CI gate
-    needs: [impact, static, tests, authoring, schedule, plugin, cloud-run-check, worker-check]
+    needs: [impact, static, tests, authoring, schedule, plugin, marketing-check, cloud-run-check, worker-check]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -247,7 +286,7 @@ jobs:
           results = json.loads(os.environ['RESULTS'])
           failed = [name for name, job in results.items() if job['result'] not in ('success', 'skipped')]
           outputs = results['impact'].get('outputs', {})
-          selected = {'static': 'static', 'tests': 'has_tests', 'authoring': 'authoring', 'schedule': 'schedule', 'plugin': 'plugin'}
+          selected = {'static': 'static', 'tests': 'has_tests', 'authoring': 'authoring', 'schedule': 'schedule', 'plugin': 'plugin', 'marketing-check': 'marketing'}
           for job, output in selected.items():
               if outputs.get(output) == 'true' and results[job]['result'] != 'success':
                   failed.append(job)

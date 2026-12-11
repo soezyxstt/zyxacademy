@@ -30,7 +30,7 @@ describe("admin course workspace metrics contract (CP3A)", () => {
     });
 
     test("provides course-scoped analytics list page with admin auth and locked course", () => {
-      const pagePath = `${courseRoot}/analytics/page.tsx`;
+      const pagePath = `${courseRoot}/analytics/(index)/page.tsx`;
       expect(existsSync(pagePath)).toBe(true);
 
       const page = source(pagePath);

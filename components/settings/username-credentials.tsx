@@ -61,7 +61,7 @@ export function UsernameCredentials({ accountId, initialUsername, verified }: { 
 
   if (!verified) return null;
   return (
-    <section className="flex flex-wrap items-center justify-between gap-2">
+    <section className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40 pb-3">
       <div className="min-w-0">
         <h2 className="font-heading text-body-base font-bold">{t("title")}</h2>
         {username && <p className="break-words text-body-sm text-muted-foreground">{username}</p>}

@@ -207,7 +207,7 @@ export function QuizzesTab({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button asChild size="icon-lg">
-                <Link href={createQuizHref} aria-label={t("courseDetail.quizzes.create")}>
+                <Link prefetch={false} href={createQuizHref} aria-label={t("courseDetail.quizzes.create")}>
                   <Plus className="size-4" />
                 </Link>
               </Button>
@@ -324,7 +324,7 @@ export function QuizzesTab({
                             variant="outline"
                             className="size-7 sm:size-8 rounded-lg border-border text-brand-primary hover:bg-brand-primary/10 hover:text-brand-primary"
                           >
-                            <Link
+                            <Link prefetch={false}
                               href={courseSlug
                                 ? `/admin/courses/${encodeURIComponent(courseSlug)}/analytics/${encodeURIComponent(quiz.id)}`
                                 : `/admin/quiz-insights/${encodeURIComponent(quiz.id)}`}
@@ -345,7 +345,7 @@ export function QuizzesTab({
                             variant="outline"
                             className="size-7 sm:size-8 rounded-lg border-border text-foreground hover:bg-muted"
                           >
-                            <Link href={editQuizHref} aria-label={t("courseDetail.quizzes.edit")}>
+                            <Link prefetch={false} href={editQuizHref} aria-label={t("courseDetail.quizzes.edit")}>
                               <Edit2 className="size-3.5" />
                             </Link>
                           </Button>

@@ -8,7 +8,7 @@ import type { ProductV4VerificationSnapshot } from "./product-v4-verification-co
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const scopeSchema = z.object({
-  origin: z.enum(["https://staging.zyxacademy.com", "https://www.zyxacademy.com", "https://zyxacademy.com"]),
+  origin: z.enum(["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com", "https://www.zyxacademy.com", "https://app.zyxacademy.com", "https://zyxacademy.com"]),
   courseId: z.string().min(1).max(500), rootImportId: z.string().min(1).max(500),
   inputHash: hash, runtimeHash: hash, checkId: hash,
   captureOffset: z.number().int().min(0).max(299), captureLimit: z.number().int().min(1).max(300).nullable(),

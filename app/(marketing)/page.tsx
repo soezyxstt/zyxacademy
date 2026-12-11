@@ -16,7 +16,10 @@ import {
   LandingTutorSupport,
 } from "@/components/landing";
 import { landingFaqKeys } from "@/components/landing/landing-faq";
-import { getAppLocale, getTranslations } from "@/lib/i18n/server";
+import { LocaleMessagesScope } from "@/components/providers/locale-provider";
+import { MARKETING_HOME_SECTIONS, MARKETING_NAMESPACES, buildScopedMessages } from "@/lib/i18n/catalogs";
+import { getAppLocale, getAppMessages, getTranslations } from "@/lib/i18n/server";
+import { getPricingDiscounts } from "@/lib/pricing-settings";
 import {
   buildFaqJsonLd,
   buildOrganizationJsonLd,
@@ -45,7 +48,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  const [locale, t] = await Promise.all([getAppLocale(), getTranslations("marketing")]);
+  const locale = await getAppLocale();
+  const [t, catalogs, initialPricing] = await Promise.all([
+    getTranslations("marketing"),
+    getAppMessages(locale, MARKETING_NAMESPACES),
+    getPricingDiscounts().catch(() => undefined),
+  ]);
+  const messages = buildScopedMessages(catalogs, { marketing: MARKETING_HOME_SECTIONS });
   const faqEntries = landingFaqKeys.map((key) => ({
     question: t(`${key}.question`),
     answer: t(`${key}.answer`),
@@ -58,6 +67,7 @@ export default async function Home() {
   ];
 
   return (
+    <LocaleMessagesScope initialLocale={locale} messages={messages}>
     <div className="flex flex-col">
       <script
         type="application/ld+json"
@@ -74,9 +84,10 @@ export default async function Home() {
       <LandingDemoPath />
       <LandingForTutors />
       <LandingProof />
-      <LandingPricingPreview />
+      <LandingPricingPreview initialPricing={initialPricing} />
       <LandingFaq />
       <LandingClosingCta />
     </div>
+    </LocaleMessagesScope>
   );
 }

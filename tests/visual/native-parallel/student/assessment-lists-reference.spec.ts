@@ -140,7 +140,7 @@ async function captureLists(browser: Browser, info: TestInfo, kind: Kind) {
   const config = kind === "quiz" ? quiz : tryout;
   const group = `${kind}-list`;
   const source = `app/(student)/courses/[id]/${kind}`;
-  const paths = [...commonSources, config.view, `${source}/page.tsx`, `${source}/${group}-client.tsx`, `.maestro/native-parallel/student/${group}.yaml`];
+  const paths = [...commonSources, config.view, `${source}/(index)/page.tsx`, `${source}/${group}-client.tsx`, `.maestro/native-parallel/student/${group}.yaml`];
   const sourceDigests = Object.fromEntries(await Promise.all(paths.map(async path => [path, digest(await readFile(path))])));
   for (const target of targets) {
     const context = await browser.newContext({ viewport: target.viewport, deviceScaleFactor: target.deviceScaleFactor, hasTouch: true, isMobile: true, colorScheme: theme,

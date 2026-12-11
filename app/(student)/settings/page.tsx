@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getAuthUser, type AuthUser } from "@/lib/auth-session";
@@ -7,6 +8,7 @@ import { hasPeran } from "@/lib/auth/authorization";
 import { getActivityNotificationPreferences } from "@/lib/notifications/activity-preferences";
 import { getTranslations } from "@/lib/i18n/server";
 import { createMetadata } from "@/lib/site";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UsernameCredentials } from "@/components/settings/username-credentials";
 import { getProfileEditorData, ProfileEditor } from "../profile/edit/profile-editor";
@@ -50,8 +52,18 @@ export default async function SettingsPage({
 }
 
 async function AccountProfile({ account }: { account: AuthUser }) {
-  const editorData = await getProfileEditorData(account);
-  return <ProfileEditor {...editorData} stayOnPage />;
+  const [editorData, t] = await Promise.all([getProfileEditorData(account), getTranslations("student")]);
+  return (
+    <ProfileEditor
+      {...editorData}
+      stayOnPage
+      headerAction={(
+        <Button asChild variant="outline" size="sm">
+          <Link href="/profile">{t("settings.viewProfile")}</Link>
+        </Button>
+      )}
+    />
+  );
 }
 
 async function AccountEmailPreferences({ account }: { account: AuthUser }) {
@@ -63,9 +75,9 @@ async function AccountEmailPreferences({ account }: { account: AuthUser }) {
 
 function SettingsProfilePanelSkeleton() {
   return (
-    <div aria-busy="true" className="space-y-(--group-gap)">
+    <div aria-busy="true" className="w-full space-y-(--group-gap)">
       <div aria-hidden="true" className="space-y-(--group-gap)">
-        <div className="space-y-1">
+        <div className="space-y-1 border-b border-border/40 pb-3">
           <Skeleton className="h-6 w-40 max-w-full" />
           <Skeleton className="h-4 w-64 max-w-full" />
         </div>
@@ -82,15 +94,15 @@ function SettingsProfilePanelSkeleton() {
 
 function SettingsEmailPanelSkeleton() {
   return (
-    <div aria-busy="true" className="w-full space-y-6">
-      <div aria-hidden="true" className="space-y-6">
+    <div aria-busy="true" className="w-full space-y-(--section-gap)">
+      <div aria-hidden="true" className="space-y-(--section-gap)">
         <div className="space-y-1 border-b border-border/40 pb-3">
           <Skeleton className="h-6 w-44 max-w-full" />
           <Skeleton className="h-4 w-72 max-w-full" />
         </div>
         <div className="divide-y divide-border/25">
           {[1, 2, 3].map((row) => (
-            <div key={row} className="flex items-center justify-between gap-4 rounded-lg px-3 py-(--row-padding)">
+            <div key={row} className="flex items-center justify-between gap-4 rounded-lg py-(--row-padding)">
               <div className="min-w-0 flex-1">
                 <Skeleton className="h-4 w-40 max-w-full" />
                 <Skeleton className="mt-0.5 h-4 w-56 max-w-full" />

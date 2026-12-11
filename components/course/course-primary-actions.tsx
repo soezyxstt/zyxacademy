@@ -25,7 +25,7 @@ function ActionTile({ card, labels }: { card: CourseOverviewActionCard; labels: 
   const label = card.tag === "DOKUMEN" ? labels.material : card.tag === "KUIS" ? labels.practice : labels.tutorial;
 
   return (
-    <Link
+    <Link prefetch={false}
       href={card.href}
       onClick={() => void hapticLight()}
       className="group flex min-w-0 items-center gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-3 transition-colors hover:border-border hover:bg-muted/40 active:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"

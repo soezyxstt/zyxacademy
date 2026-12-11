@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import StudentCoursesLoading from "@/app/(student)/courses/loading";
+import StudentCoursesLoading from "@/app/(student)/courses/(index)/loading";
 import type { CatalogCourseItem, CourseGroup } from "@/app/(student)/courses/course-catalog-client";
 import { StudentCourseCatalogView } from "@/components/course/student-course-catalog-view";
 import { StudentMobileBottomNav } from "@/components/navigation/student/student-mobile-bottom-nav";

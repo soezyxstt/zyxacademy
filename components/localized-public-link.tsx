@@ -11,14 +11,14 @@ type Props = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> &
     children: ReactNode;
   };
 
-export function LocalizedPublicLink({ href, children, ...props }: Props) {
+export function LocalizedPublicLink({ href, children, prefetch = false, ...props }: Props) {
   const { locale } = useAppLocale();
   const targetPath = href.split(/[?#]/, 1)[0];
   const localizedPath = localizedPublicPath(locale, targetPath);
   const localizedHref = localizedPath ? `${localizedPath}${href.slice(targetPath.length)}` : href;
 
   return (
-    <Link href={localizedHref} {...props}>
+    <Link href={localizedHref} prefetch={prefetch} {...props}>
       {children}
     </Link>
   );

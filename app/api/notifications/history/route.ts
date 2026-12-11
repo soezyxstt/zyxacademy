@@ -17,6 +17,7 @@ import { headers } from "next/headers";
 import { db } from "@/db";
 import { notifications } from "@/db/schema";
 import { eq, desc, and, gte, sql } from "drizzle-orm";
+import { getAccessibleDiscussionChannels, getDiscussionActor } from "@/lib/discussions/access";
 import { notificationVisibility } from "@/lib/notifications/discussion-history";
 import { discussionNotificationLink } from "@/lib/notifications/templates";
 import { quietHoursEnd } from "@/lib/notifications/quiet-hours";
@@ -93,6 +94,62 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ notifications: [], quietActive: true, serverTime: new Date().toISOString(), unreadCount: 0, page, limit }, { headers: cacheHeaders });
       }
     }
+    // Self countOnly fast path: one aggregate over the unread index, plus a
+    // batched accessibility lookup only for channels the unread discussion
+    // notifications actually reference. This mirrors notificationVisibility
+    // for the owner-as-viewer case without a per-row channel exists probe.
+    // Admin reads of another user's history keep the visibility path below.
+    if (countOnly && targetUserId === session.user.id) {
+      const [summary] = await db
+        .select({
+          otherCount: sql<number>`count(*) filter (where ${notifications.type} <> 'discussion')::int`,
+          channelIds: sql<string[] | null>`array_agg(distinct ${notifications.metadata}->>'channelId') filter (where ${notifications.type} = 'discussion' and ${notifications.metadata}->>'channelId' is not null)`,
+        })
+        .from(notifications)
+        .where(and(eq(notifications.userId, targetUserId), eq(notifications.read, false)));
+      const referencedChannelIds = [...new Set(summary?.channelIds ?? [])];
+      let discussionCount = 0;
+      if (referencedChannelIds.length) {
+        let visibleChannelIds: string[] = [];
+        try {
+          visibleChannelIds = (await getAccessibleDiscussionChannels(targetUserId, { channelIds: referencedChannelIds })).map(row => row.id);
+        } catch (error) {
+          if (!(error instanceof Error && error.message === "DISCUSSION_UNAVAILABLE")) throw error;
+        }
+        if (visibleChannelIds.length) {
+          let actorRole: string | null = null;
+          try {
+            actorRole = (await getDiscussionActor(targetUserId)).role;
+          } catch (error) {
+            if (!(error instanceof Error && error.message === "DISCUSSION_UNAVAILABLE")) throw error;
+          }
+          if (actorRole) {
+            const [row] = await db
+              .select({ count: sql<number>`count(*)::int` })
+              .from(notifications)
+              .where(and(
+                eq(notifications.userId, targetUserId),
+                eq(notifications.read, false),
+                eq(notifications.type, "discussion"),
+                sql`${notifications.metadata}->>'channelId' = any(${sql.param(visibleChannelIds)}::text[])`,
+                sql`(coalesce(${notifications.metadata}->>'staffOnly', 'false') <> 'true' or ${notifications.metadata}->>'eventKind' = 'report')`,
+                actorRole === "admin" ? undefined : sql`coalesce(${notifications.metadata}->>'eventKind', '') <> 'report'`,
+              ));
+            discussionCount = Number(row?.count ?? 0);
+          }
+        }
+      }
+      return NextResponse.json(
+        {
+          notifications: [],
+          unreadCount: Number(summary?.otherCount ?? 0) + discussionCount,
+          page: 1,
+          limit: 0,
+        },
+        { headers: cacheHeaders }
+      );
+    }
+
     const visibility = await notificationVisibility(targetUserId, session.user.id, { unreadOnly: countOnly });
     const unreadQuery = db
       .select({ count: sql<number>`count(*)` })

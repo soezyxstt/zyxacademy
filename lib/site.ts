@@ -1,4 +1,10 @@
 import { publicMediaUrl } from "@/lib/storage/public-media";
+import {
+  isSplitMarketingOrigin,
+  normalizeOriginUrl,
+  resolveConfiguredLmsBaseUrl,
+  resolveConfiguredMarketingBaseUrl,
+} from "@/lib/public-origin";
 
 export const siteName = "Zyx Academy";
 
@@ -14,6 +20,33 @@ export function getSiteBaseUrl(): string {
       ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`
       : "https://www.zyxacademy.com")
   ).replace(/\/+$/, "");
+}
+
+/** Marketing origin when NEXT_PUBLIC_MARKETING_URL is set, else the site origin. */
+export function getConfiguredMarketingBaseUrl(): string | undefined {
+  return resolveConfiguredMarketingBaseUrl();
+}
+
+/** LMS origin when NEXT_PUBLIC_LMS_URL is set, else the site origin. */
+export function getConfiguredLmsBaseUrl(): string | undefined {
+  return resolveConfiguredLmsBaseUrl();
+}
+
+export function getMarketingBaseUrl(): string {
+  return getConfiguredMarketingBaseUrl() ?? getSiteBaseUrl();
+}
+
+export function getLmsBaseUrl(): string {
+  return getConfiguredLmsBaseUrl() ?? getSiteBaseUrl();
+}
+
+/**
+ * True in split deployments where the marketing origin is configured and
+ * differs from this app origin. False in single origin deployments.
+ */
+export function isSplitSiteDeployment(): boolean {
+  const appOrigin = normalizeOriginUrl(process.env.NEXT_PUBLIC_APP_URL) ?? getSiteBaseUrl();
+  return isSplitMarketingOrigin(appOrigin);
 }
 
 export function pageTitle(segment?: string) {

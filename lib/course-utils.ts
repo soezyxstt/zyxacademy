@@ -1180,7 +1180,7 @@ export async function sortQuizTemplatesByChapter<T extends SortableQuizTemplate>
   });
 }
 
-export async function getStudentVisibleCourseQuizzes(courseId: string, _studentId?: string) {
+const getStudentVisibleCourseQuizzesCached = cache(async (courseId: string) => {
   const course = await resolveStudentCourse(courseId);
   const compatibilityCourseId = course?.legacyId ?? courseId;
   const templates = await db
@@ -1195,6 +1195,10 @@ export async function getStudentVisibleCourseQuizzes(courseId: string, _studentI
     )
     .orderBy(desc(quizTemplates.createdAt));
   return sortQuizTemplatesByChapter(templates, courseId);
+});
+
+export async function getStudentVisibleCourseQuizzes(courseId: string, _studentId?: string) {
+  return getStudentVisibleCourseQuizzesCached(courseId);
 }
 
 export async function getCourseQuizzes(courseId: string, studentId?: string) {

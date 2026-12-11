@@ -4,14 +4,14 @@ import { demoStudentHref } from "@/lib/demo/routes";
 const read = (path: string) => readFileSync(path, "utf8");
 test("live student and demo routes use the same page renderers", () => {
  const surfaces = [
-  ["app/(student)/dashboard/page.tsx", "components/demo/demo-dashboard.tsx", "StudentDashboardContent"],
-  ["app/(student)/courses/page.tsx", "components/demo/demo-course-catalog.tsx", "StudentCourseCatalogView"],
-  ["app/(student)/courses/[id]/page.tsx", "components/demo/demo-course-overview.tsx", "StudentCourseOverviewView"],
+  ["app/(student)/dashboard/(index)/page.tsx", "components/demo/demo-dashboard.tsx", "StudentDashboardContent"],
+  ["app/(student)/courses/(index)/page.tsx", "components/demo/demo-course-catalog.tsx", "StudentCourseCatalogView"],
+  ["app/(student)/courses/[id]/(index)/page.tsx", "components/demo/demo-course-overview.tsx", "StudentCourseOverviewView"],
   ["app/(student)/courses/[id]/progress/page.tsx", "components/demo/demo-course-progress.tsx", "StudentCourseProgressView"],
-  ["app/(student)/courses/[id]/material/page.tsx", "components/demo/demo-documents.tsx", "StudentDocumentsView"],
-  ["app/(student)/courses/[id]/quiz/[quizId]/page.tsx", "components/demo/demo-quiz-list.tsx", "StudentQuizGateway"],
-  ["app/(student)/courses/[id]/quiz/[quizId]/page.tsx", "components/demo/demo-quiz.tsx", "StudentQuizReview"],
-  ["app/(student)/profile/page.tsx", "components/demo/demo-profile.tsx", "StudentProfileView"],
+  ["app/(student)/courses/[id]/material/(index)/page.tsx", "components/demo/demo-documents.tsx", "StudentDocumentsView"],
+  ["app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx", "components/demo/demo-quiz-list.tsx", "StudentQuizGateway"],
+  ["app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx", "components/demo/demo-quiz.tsx", "StudentQuizReview"],
+  ["app/(student)/profile/(index)/page.tsx", "components/demo/demo-profile.tsx", "StudentProfileView"],
   ["app/(student)/leaderboard/page.tsx", "components/demo/demo-leaderboard.tsx", "StudentLeaderboardView"],
  ];
  for (const [student, demo, renderer] of surfaces) {
@@ -27,7 +27,7 @@ test("demo Zyra opens the actual student drawer with a local conversation transp
 });
 test("shared profile and leaderboard render current gamification with isolated demo data", () => {
  const profile = read("components/student-profile-view.tsx");
- const liveProfile = read("app/(student)/profile/page.tsx");
+ const liveProfile = read("app/(student)/profile/(index)/page.tsx");
  const demo = read("components/demo/demo-student-pages.tsx");
  const liveLeaderboard = read("components/gamification/leaderboard-list.tsx");
  expect(profile).toContain("<ProfileHero");

@@ -41,7 +41,7 @@ export function AdminHomeMobile({
           <Zap className="size-4" aria-hidden />
           <AlertTitle>{t("failed", { count: failedJobs })}</AlertTitle>
           <AlertDescription>
-            <Link href="/admin/jobs" className="underline underline-offset-4">
+            <Link href="/admin/jobs" prefetch={false} className="underline underline-offset-4">
               {t("review")}
             </Link>
           </AlertDescription>
@@ -57,6 +57,7 @@ export function AdminHomeMobile({
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   className="flex min-h-11 min-w-0 items-center justify-between gap-3 py-2.5 transition-colors active:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">

@@ -5,7 +5,7 @@ import { TranslatedText } from "@/components/i18n/translated-text";
 export function StudentCourseProgressRow({ href, category, title, doneCount, total, nextConcept }: { href: string; category: string; title: string; doneCount: number; total: number; nextConcept?: string | null }) {
   const progressPct = total > 0 ? Math.round(doneCount / total * 100) : 0;
   return (
-                          <Link
+                          <Link prefetch={false}
                             href={href}
                             className="group block py-3.5 px-2 -mx-2 rounded-xl transition-colors hover:bg-muted/40"
                           >

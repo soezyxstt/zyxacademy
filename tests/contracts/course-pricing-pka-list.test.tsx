@@ -21,7 +21,7 @@ mock.module("@/components/i18n/translated-text", () => ({ TranslatedText: () => 
 mock.module("@/components/course/course-page-shell", () => ({ CoursePageShell: () => null }));
 mock.module("@/components/ui/reveal", () => ({ Reveal: () => null }));
 mock.module("@/app/(student)/courses/[id]/quiz/quiz-list-client", () => ({ QuizListClient: () => null }));
-const { default: Page } = await import("@/app/(student)/courses/tutorial-pka/simulasi/page");
+const { default: Page } = await import("@/app/(student)/courses/tutorial-pka/simulasi/(index)/page");
 
 test("PKA list uses current content entitlement independently of factual enrollment", async () => {
   for (const { allowed, language, title } of [

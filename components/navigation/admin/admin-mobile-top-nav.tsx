@@ -267,7 +267,7 @@ function AdminMobileTopNavContent({
         size="icon-lg"
         className="relative size-9 shrink-0 rounded-xl border-border/60 bg-card/85 text-muted-foreground shadow-xs backdrop-blur-md transition-all duration-150 hover:border-border hover:bg-muted/85 hover:text-foreground active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 after:absolute after:-inset-1 after:content-['']"
       >
-        <Link href="/admin/courses" aria-label={tAdmin("mobile.back")}>
+        <Link href="/admin/courses" prefetch={false} aria-label={tAdmin("mobile.back")}>
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Link>
       </Button>

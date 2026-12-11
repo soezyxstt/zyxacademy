@@ -62,25 +62,25 @@ export function CourseOverviewTab({ slug, stats, needsReviewTotal, needsReviewIt
 
       <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
         <Button asChild size="sm" variant="outline" className="w-full justify-start lg:w-auto lg:justify-center">
-          <Link href={`${base}/bab`}>
+          <Link prefetch={false} href={`${base}/bab`}>
             <FolderOpen className="size-4 shrink-0" />
             {t("courseOverview.actionManageChapters")}
           </Link>
         </Button>
         <Button asChild size="sm" variant="outline" className="w-full justify-start lg:w-auto lg:justify-center">
-          <Link href={`${base}/documents`}>
+          <Link prefetch={false} href={`${base}/documents`}>
             <Upload className="size-4 shrink-0" />
             {t("courseOverview.actionUploadDocument")}
           </Link>
         </Button>
         <Button asChild size="sm" variant="outline" className="w-full justify-start lg:w-auto lg:justify-center">
-          <Link href={`${base}/review`}>
+          <Link prefetch={false} href={`${base}/review`}>
             <BookOpenCheck className="size-4 shrink-0" />
             {t("courseOverview.actionReviewMaterials")}
           </Link>
         </Button>
         <Button asChild size="sm" variant="outline" className="w-full justify-start lg:w-auto lg:justify-center">
-          <Link href={`${base}/quizzes/new`}>
+          <Link prefetch={false} href={`${base}/quizzes/new`}>
             <NotebookPen className="size-4 shrink-0" />
             {t("courseOverview.actionCreateQuiz")}
           </Link>
@@ -97,7 +97,7 @@ export function CourseOverviewTab({ slug, stats, needsReviewTotal, needsReviewIt
               ) : null}
             </h2>
             {needsReviewTotal > 0 ? (
-              <Link href={`${base}/review`} className="shrink-0 text-body-xs font-semibold text-primary hover:underline">
+              <Link prefetch={false} href={`${base}/review`} className="shrink-0 text-body-xs font-semibold text-primary hover:underline">
                 {t("courseOverview.viewAll")}
               </Link>
             ) : null}
@@ -105,7 +105,7 @@ export function CourseOverviewTab({ slug, stats, needsReviewTotal, needsReviewIt
           {needsReviewItems.length ? (
             <div className="divide-y divide-border/60 border-y border-border/60">
               {needsReviewItems.map((item) => (
-                <Link
+                <Link prefetch={false}
                   key={`${item.kind}:${item.id}`}
                   href={`${base}/review?kind=${item.kind}&item=${encodeURIComponent(item.id)}`}
                   className="block px-1 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -137,7 +137,7 @@ export function CourseOverviewTab({ slug, stats, needsReviewTotal, needsReviewIt
           {chapterRows.length ? (
             <div className="divide-y divide-border/60 border-y border-border/60">
               {chapterRows.map((row) => (
-                <Link
+                <Link prefetch={false}
                   key={row.id}
                   href={`${base}/bab`}
                   className="flex min-w-0 items-center justify-between gap-3 px-1 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -162,7 +162,7 @@ export function CourseOverviewTab({ slug, stats, needsReviewTotal, needsReviewIt
           <h2 className="text-body-sm font-semibold text-foreground">{t("courseOverview.recentTitle")}</h2>
           <div className="grid gap-x-6 divide-y divide-border/60 border-y border-border/60 lg:grid-cols-2 lg:divide-y-0">
             {recentItems.map((item) => (
-              <Link
+              <Link prefetch={false}
                 key={`${item.kind}:${item.id}`}
                 href={`${base}/review?kind=${item.kind}&item=${encodeURIComponent(item.id)}`}
                 className="flex min-w-0 items-start justify-between gap-3 px-1 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:odd:border-r lg:odd:border-border/60 lg:odd:pr-4 lg:even:pl-4"

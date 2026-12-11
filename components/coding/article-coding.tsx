@@ -2,14 +2,19 @@
 import { useTranslations } from "@/lib/i18n/client";
 import { useLocale } from "next-intl";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { ChevronLeft, ChevronRight, Copy, Check } from "lucide-react";
-import { CodingWorkspace } from "./coding-workspace";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CodingProblemPublic } from "@/lib/coding/contracts";
 import type { ArticlePart } from "@/lib/materials/article-parts";
 import { codingProblemPublicSchema } from "@/lib/coding/contracts";
 import { appendArticleMarkdownScope } from "@/lib/coding/article-markdown-scope";
+
+const CodingWorkspace = dynamic(
+  () => import("./coding-workspace").then((module) => module.CodingWorkspace),
+  { ssr: false },
+);
 
 type ArticleCodingContext = { courseId: string; articleId: string; articleVersion: number; enabled: boolean; browserOnly?: boolean };
 const Context = createContext<ArticleCodingContext | null>(null);

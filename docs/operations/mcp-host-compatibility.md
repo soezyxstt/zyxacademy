@@ -35,10 +35,10 @@ Legacy dotted calls remain accepted but do not appear as duplicate catalog entri
 
 Antigravity plugin tool declarations can include both plugin and server IDs before the remote name. The package therefore uses short, distinct environment IDs:
 
-| Environment | Plugin ID | MCP server key | Resource endpoint |
-| --- | --- | --- | --- |
-| Staging | `zyx-stg` | `zyx-stg` | `https://staging.zyxacademy.com/api/mcp/authoring` |
-| Production candidate | `zyx-prd` | `zyx-prd` | `https://www.zyxacademy.com/api/mcp/authoring` |
+| Environment | Plugin ID | MCP server key | Resource endpoint | Rollout state |
+| --- | --- | --- | --- | --- |
+| Staging | `zyx-stg` | `zyx-stg` | `https://app-staging.zyxacademy.com/api/mcp/authoring` | Live on split staging LMS origin (`staging.zyxacademy.com` serves marketing) |
+| Production candidate | `zyx-prd` | `zyx-prd` | `https://app.zyxacademy.com/api/mcp/authoring` | Target LMS origin for pending production split (`www.zyxacademy.com` serves production until cutover) |
 
 The composed pattern `mcp_<plugin>_<server>_<tool>` has a 20-character prefix for either package. The 40-character tool budget keeps it within 64. The current catalog has 232 tools, unique aliases, and a longest composed name of 59 characters; `tests/contracts/mcp-json-schema.test.ts` asserts the exact count from the real `tools/list` response. Package and server checks cover this complete catalog, not only one sample. An arbitrary longer host-selected server label can still exceed a provider's limit; use the documented short key for URL-only connections too.
 
@@ -46,7 +46,7 @@ Upgrading the server does not rename an installed plugin. Update the package thr
 
 The Expo account screen at `/mcp/connections` lists and revokes the signed-in user’s connections for the configured MCP resource. Revocation uses the same consent and grant-family transaction as the website. OAuth approval still takes place in the browser.
 
-OAuth remains direct HTTP. A renamed host installation may register a new OAuth client and need consent again. The resource URL stays fixed. A manual-bearer stdio proxy is not equivalent: manual connections cannot delegate the admin/provider jobs that require persisted OAuth consent.
+OAuth remains direct HTTP. Moving a connection to the dedicated LMS origin (`app-staging.zyxacademy.com` for staging or `app.zyxacademy.com` for production) or renaming a host installation changes the OAuth resource or client identity and requires completing OAuth consent again. A manual-bearer stdio proxy is not equivalent: manual connections cannot delegate the admin/provider jobs that require persisted OAuth consent.
 
 ## JSON Schema compatibility
 

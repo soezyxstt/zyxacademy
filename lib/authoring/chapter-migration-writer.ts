@@ -34,7 +34,7 @@ type Inputs = {
 };
 function assertStaging() {
   if (assertV4OperationTarget(process.env).environment !== "staging") throw new Error("CHAPTER_MIGRATION_STAGING_ONLY");
-  if (process.env.ZYX_ENVIRONMENT !== "staging" || process.env.NEXT_PUBLIC_APP_URL !== "https://staging.zyxacademy.com")
+  if (process.env.ZYX_ENVIRONMENT !== "staging" || !["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com"].includes(process.env.NEXT_PUBLIC_APP_URL ?? ""))
     throw new Error("CHAPTER_MIGRATION_STAGING_ONLY");
 }
 function ownedDraft(previous: Row, source: Row, root: string) {

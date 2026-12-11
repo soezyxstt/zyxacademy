@@ -11,7 +11,7 @@ test('released analytics and list record before responding', () => {
  expect(list).toContain('canViewAttemptDiscussion(templateById.get(attempt.templateId), attempt.status)');
 });
 test('authorized review and tutor disclosure precede output', () => {
- const review = source('app/(student)/courses/[id]/quiz/[quizId]/page.tsx');
+ const review = source('app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx');
  expect(review.indexOf('recordAuthorizedCourseDisclosures(tx')).toBeLessThan(review.indexOf('return <StudentQuizReview'));
  const tutor = source('app/actions/tutor.ts');
  expect(tutor.indexOf('recordAttemptDisclosures(tx')).toBeLessThan(tutor.indexOf('const result = await askTutorRag'));
@@ -26,7 +26,7 @@ test('staff analytics, grading and bank responses record the viewer before relea
  expect(analytics.indexOf('recordAuthorizedStaffAttemptDisclosures(tx')).toBeLessThan(analytics.indexOf('return NextResponse.json({\n      ...analytics,'));
  const grading = source('lib/tutor/quiz-grading.ts');
  expect(grading.match(/recordAuthorizedStaffAttemptDisclosures\(tx/g)).toHaveLength(2);
- for (const path of ['app/(tutor)/tutor/[courseId]/quizzes/page.tsx', 'app/(tutor)/tutor/[courseId]/quizzes/new/page.tsx', 'app/(tutor)/tutor/[courseId]/quizzes/[templateId]/edit/page.tsx', 'lib/tutor/tryout-grading-read-model.ts', 'app/actions/tutor-management.ts']) {
+ for (const path of ['app/(tutor)/tutor/[courseId]/quizzes/(index)/page.tsx', 'app/(tutor)/tutor/[courseId]/quizzes/new/page.tsx', 'app/(tutor)/tutor/[courseId]/quizzes/[templateId]/edit/page.tsx', 'lib/tutor/tryout-grading-read-model.ts', 'app/actions/tutor-management.ts']) {
   expect(source(path)).toContain('recordStaffCourseDisclosures(tx');
  }
  for (const path of ['app/(tutor)/tutor/[courseId]/grading/page.tsx', 'lib/native/academic/read-services.ts']) {

@@ -16,14 +16,14 @@ import { DiscussionClient, DiscussionWorkspaceShell } from "./discussion-client"
 
 export function DiscussionPage({ courseId, surface }: { courseId?: string; surface: "student" | "tutor" | "admin" }) {
   const pageClassName = surface === "admin"
-    ? "-mx-(--page-gutter) w-auto max-w-none px-0 pb-2 pt-0 md:mx-auto md:w-full md:max-w-7xl md:px-0 md:pb-2 md:pt-0"
+    ? "-mx-(--page-gutter) w-auto max-w-none px-0 pb-2 pt-0 md:mx-auto md:w-full md:max-w-full md:px-0 md:pb-2 md:pt-0"
     : "px-0 pb-2 pt-2 md:px-(--page-gutter) md:pb-3 md:pt-3";
   const backHref = courseId ? surface === "tutor" ? `/tutor/${encodeURIComponent(courseId)}` : `/courses/${encodeURIComponent(courseId)}` : undefined;
   // The actor is not known in the synchronous shell, so the fallback uses an empty viewer. The empty id keeps draft persistence inert until the async child resolves with the real viewer.
   const loadingViewer = { id: "", name: "", role: surface, skinId: null };
   return <ApplicationPage data-discussion-page spacing="space-y-(--compact-gap)" className={pageClassName}>
     <PageHeader title={<TranslatedText namespace="discussions" messageKey="title" />} backHref={backHref} className={backHref ? "px-3 md:px-0" : undefined} />
-    <Suspense fallback={<DiscussionWorkspaceShell viewer={loadingViewer} channelLocked={Boolean(courseId)} />}>
+    <Suspense fallback={<DiscussionWorkspaceShell viewer={loadingViewer} label={<TranslatedText namespace="discussions" messageKey="loadingThread" />} channelLocked={Boolean(courseId)} />}>
       <DiscussionPageContent courseId={courseId} surface={surface} />
     </Suspense>
   </ApplicationPage>;

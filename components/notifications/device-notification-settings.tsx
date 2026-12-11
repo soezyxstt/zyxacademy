@@ -213,7 +213,7 @@ export function DeviceNotificationSettings() {
   const leadId = `${baseId}-tutor-lead`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--section-gap)">
       {notificationStep ? (
         <TourNotificationSetup
           key={userId}
@@ -222,7 +222,7 @@ export function DeviceNotificationSettings() {
           onComplete={notificationStep.complete}
         />
       ) : <section aria-labelledby={`${baseId}-device-heading`}>
-        <header className="border-b border-border/40 pb-2">
+        <header className="border-b border-border/40 pb-3">
           <h2
             id={`${baseId}-device-heading`}
             className="font-heading text-body-base font-bold text-foreground"
@@ -231,8 +231,8 @@ export function DeviceNotificationSettings() {
           </h2>
         </header>
 
-        <div className="divide-y divide-border/30">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-(--row-padding)">
+        <div className="divide-y divide-border/25">
+          <div className="flex flex-wrap items-center justify-between gap-3 py-(--row-padding)">
             <div className="flex min-w-0 items-center gap-3">
               <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="text-body-sm font-medium text-foreground">
@@ -243,9 +243,9 @@ export function DeviceNotificationSettings() {
               {permissionText}
             </span>
           </div>
-          {status?.osPermission === "denied" ? <p className="px-3 py-3 text-body-xs text-muted-foreground">{t("notificationPreferences.permissionDeniedHelp")}</p> : null}
+          {status?.osPermission === "denied" ? <p className="py-3 text-body-xs text-muted-foreground">{t("notificationPreferences.permissionDeniedHelp")}</p> : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-(--row-padding)">
+          <div className="flex flex-wrap items-center justify-between gap-3 py-(--row-padding)">
             <div className="flex min-w-0 items-center gap-3">
               <BellRing className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <div className="min-w-0">
@@ -292,7 +292,7 @@ export function DeviceNotificationSettings() {
           </div>
         </div>
         {!isDemo && status?.platform === "android" && status.deliveryReadiness === "ready" && (
-          <div className="space-y-2 px-3 py-3 border-t border-border/30">
+          <div className="space-y-2 border-t border-border/40 py-3">
             <p className="text-body-sm font-medium">{chromeCopy("title")}</p>
             <p className="text-body-xs text-muted-foreground">{chromeCopy("description")}</p>
             <Button type="button" variant="outline" size="sm" className="h-auto min-h-9 whitespace-normal text-left" onClick={async () => {
@@ -307,7 +307,7 @@ export function DeviceNotificationSettings() {
       </section>}
 
       <section aria-labelledby={`${baseId}-local-heading`}>
-        <header className="border-b border-border/40 pb-2">
+        <header className="border-b border-border/40 pb-3">
           <h2
             id={`${baseId}-local-heading`}
             className="font-heading text-body-base font-bold text-foreground"
@@ -317,12 +317,12 @@ export function DeviceNotificationSettings() {
         </header>
 
         {!localSupported ? (
-          <p className="px-3 py-3 text-body-xs text-muted-foreground">
+          <p className="py-3 text-body-xs text-muted-foreground">
             {t("notificationPreferences.localRemindersMobileOnly")}
           </p>
         ) : (
-          <div className="divide-y divide-border/30">
-            <div className="flex items-center justify-between gap-4 px-3 py-(--row-padding)">
+          <div className="divide-y divide-border/25">
+            <div className="flex items-center justify-between gap-4 py-(--row-padding)">
               <label
                 htmlFor={enableReminderId}
                 className="flex min-w-0 flex-1 cursor-pointer items-center gap-3"
@@ -344,7 +344,7 @@ export function DeviceNotificationSettings() {
 
             {reminderConfig.enabled ? (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-(--row-padding)">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-(--row-padding)">
                   <label htmlFor={freqId} className="text-body-sm font-medium text-foreground">
                     {t("notificationPreferences.localRemindersFrequency")}
                   </label>
@@ -370,7 +370,7 @@ export function DeviceNotificationSettings() {
                   </Select>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-(--row-padding)">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-(--row-padding)">
                   <label htmlFor={timeInputId} className="text-body-sm font-medium text-foreground">
                     {t("notificationPreferences.localRemindersTime")}
                   </label>
@@ -391,7 +391,7 @@ export function DeviceNotificationSettings() {
                 </div>
 
                 {reminderConfig.frequency === "weekly" ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-(--row-padding)">
+                  <div className="flex flex-wrap items-center justify-between gap-3 py-(--row-padding)">
                     <span className="text-body-sm font-medium text-foreground">
                       {t("notificationPreferences.localRemindersDays")}
                     </span>
@@ -425,7 +425,7 @@ export function DeviceNotificationSettings() {
               </>
             ) : null}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-(--row-padding)">
+            <div className="flex flex-wrap items-center justify-between gap-3 py-(--row-padding)">
               <label htmlFor={leadId} className="text-body-sm font-medium text-foreground">
                 {t("notificationPreferences.tutorReminderLeadLabel")}
               </label>

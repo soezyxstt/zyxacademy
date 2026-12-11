@@ -17,11 +17,22 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Account changed" }, { status: 409 });
   }
 
+  const scope = new URL(request.url).searchParams.get("scope");
+
   const [streak, enrollments, weeklyActivity] = await Promise.all([
     getOrUpdateStreak(studentId),
     listStudentEnrollments(studentId),
     getWeeklyActivity(studentId),
   ]);
+
+  if (scope === "sidebar") {
+    return NextResponse.json({
+      streak: { current: streak.current, longest: streak.longest },
+      enrollments: enrollments.map(({ id, title, titleEn }) => ({ id, title, titleEn })),
+      items: [],
+      weeklyActivity,
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  }
 
   const enrolledCourseIds = enrollments.map((e) => e.id);
   const recommendation = await getOrBuildTodayRecommendation(studentId, enrolledCourseIds);

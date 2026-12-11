@@ -49,7 +49,7 @@ export function codingErrorResponse(error: unknown) {
 export function assertCodingSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   if (process.env.ZYX_ENVIRONMENT === "staging") {
-    if (origin && origin !== "https://staging.zyxacademy.com") throw new Error("CODING_FORBIDDEN");
+    if (origin && !["https://staging.zyxacademy.com", "https://app-staging.zyxacademy.com"].includes(origin)) throw new Error("CODING_FORBIDDEN");
     return;
   }
   const address = new URL(request.url);

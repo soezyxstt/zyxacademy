@@ -11,36 +11,36 @@ function readSource(relativePath: string): string {
 describe("student course Suspense boundary and tailored skeleton contracts", () => {
   it("provides tailored loading boundaries for every student course subroute", () => {
     const courseLoadingFiles = [
-      "app/(student)/courses/loading.tsx",
-      "app/(student)/courses/[id]/loading.tsx",
-      "app/(student)/courses/[id]/material/loading.tsx",
+      "app/(student)/courses/(index)/loading.tsx",
+      "app/(student)/courses/[id]/(index)/loading.tsx",
+      "app/(student)/courses/[id]/material/(index)/loading.tsx",
       "app/(student)/courses/[id]/material/[materialId]/loading.tsx",
       "app/(student)/courses/[id]/video/loading.tsx",
       "app/(student)/courses/[id]/concept/[slug]/loading.tsx",
       "app/(student)/courses/[id]/path/loading.tsx",
       "app/(student)/courses/[id]/live/loading.tsx",
-      "app/(student)/courses/[id]/quiz/loading.tsx",
-      "app/(student)/courses/[id]/quiz/[quizId]/loading.tsx",
+      "app/(student)/courses/[id]/quiz/(index)/loading.tsx",
+      "app/(student)/courses/[id]/quiz/[quizId]/(index)/loading.tsx",
       "app/(student)/courses/[id]/quiz/[quizId]/summary/[attemptId]/loading.tsx",
-      "app/(student)/courses/[id]/tryout/loading.tsx",
+      "app/(student)/courses/[id]/tryout/(index)/loading.tsx",
       "app/(student)/courses/[id]/tryout/[tryoutId]/loading.tsx",
       "app/(student)/courses/[id]/flashcard/loading.tsx",
       "app/(student)/courses/[id]/playground/loading.tsx",
-      "app/(student)/courses/[id]/my-results/loading.tsx",
-      "app/(student)/courses/[id]/my-results/[submissionId]/loading.tsx",
+      "app/(student)/courses/[id]/my-results/(index)/loading.tsx",
+      "app/(student)/courses/[id]/my-results/[submissionId]/(index)/loading.tsx",
       "app/(student)/courses/[id]/my-results/[submissionId]/summary/loading.tsx",
       "app/(student)/courses/[id]/solutions/[collectionId]/loading.tsx",
       "app/(student)/courses/[id]/mastery/loading.tsx",
       "app/(student)/courses/[id]/progress/loading.tsx",
       "app/(student)/courses/[id]/leaderboard/loading.tsx",
       "app/(student)/courses/[id]/discussions/loading.tsx",
-      "app/(student)/courses/tutorial-pka/loading.tsx",
+      "app/(student)/courses/tutorial-pka/(index)/loading.tsx",
       "app/(student)/courses/tutorial-pka/daftar/loading.tsx",
       "app/(student)/courses/tutorial-pka/jadwal/loading.tsx",
       "app/(student)/courses/tutorial-pka/laporan/loading.tsx",
-      "app/(student)/courses/tutorial-pka/material/loading.tsx",
+      "app/(student)/courses/tutorial-pka/material/(index)/loading.tsx",
       "app/(student)/courses/tutorial-pka/material/[materialId]/loading.tsx",
-      "app/(student)/courses/tutorial-pka/simulasi/loading.tsx",
+      "app/(student)/courses/tutorial-pka/simulasi/(index)/loading.tsx",
       "app/(student)/courses/tutorial-pka/simulasi/[subject]/[stage]/loading.tsx",
     ];
 
@@ -55,11 +55,11 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
       skeleton: string;
     }> = [
       {
-        path: "app/(student)/courses/[id]/page.tsx",
+        path: "app/(student)/courses/[id]/(index)/page.tsx",
         skeleton: "CourseOverviewPrimaryActionsSkeleton",
       },
       {
-        path: "app/(student)/courses/[id]/material/page.tsx",
+        path: "app/(student)/courses/[id]/material/(index)/page.tsx",
         skeleton: "CourseMaterialListSkeleton",
       },
       {
@@ -71,11 +71,11 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
         skeleton: "CourseMasteryContentSkeleton",
       },
       {
-        path: "app/(student)/courses/[id]/quiz/page.tsx",
+        path: "app/(student)/courses/[id]/quiz/(index)/page.tsx",
         skeleton: "CourseQuizListSkeleton",
       },
       {
-        path: "app/(student)/courses/[id]/tryout/page.tsx",
+        path: "app/(student)/courses/[id]/tryout/(index)/page.tsx",
         skeleton: "CourseTryoutListSkeleton",
       },
       {
@@ -91,7 +91,7 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
         skeleton: "CourseLeaderboardContentSkeleton",
       },
       {
-        path: "app/(student)/courses/[id]/my-results/page.tsx",
+        path: "app/(student)/courses/[id]/my-results/(index)/page.tsx",
         skeleton: "CourseMyResultsListSkeleton",
       },
       {
@@ -107,10 +107,10 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
     for (const { path, skeleton } of pageContracts) {
       const src = readSource(path);
       const sharedViews: Record<string, [string, string]> = {
-        "app/(student)/courses/[id]/page.tsx": ["StudentCourseOverviewView", "student-course-overview-view"],
-        "app/(student)/courses/[id]/material/page.tsx": ["StudentDocumentsView", "student-documents-view"],
-        "app/(student)/courses/[id]/quiz/page.tsx": ["StudentQuizListView", "student-quiz-list-view"],
-        "app/(student)/courses/[id]/tryout/page.tsx": ["StudentTryoutsView", "student-tryouts-view"],
+        "app/(student)/courses/[id]/(index)/page.tsx": ["StudentCourseOverviewView", "student-course-overview-view"],
+        "app/(student)/courses/[id]/material/(index)/page.tsx": ["StudentDocumentsView", "student-documents-view"],
+        "app/(student)/courses/[id]/quiz/(index)/page.tsx": ["StudentQuizListView", "student-quiz-list-view"],
+        "app/(student)/courses/[id]/tryout/(index)/page.tsx": ["StudentTryoutsView", "student-tryouts-view"],
         "app/(student)/courses/[id]/flashcard/page.tsx": ["StudentFlashcardsView", "student-flashcards-view"],
       };
       const shared = sharedViews[path];
@@ -187,20 +187,20 @@ describe("student course Suspense boundary and tailored skeleton contracts", () 
     expect(groupsLoading).toContain("<PageHeader");
     expect(groupsLoading).toContain("<StudentGroupsSkeleton />");
 
-    const coursesLoading = readSource("app/(student)/courses/loading.tsx");
+    const coursesLoading = readSource("app/(student)/courses/(index)/loading.tsx");
     expect(coursesLoading).toContain("<PageHeader");
     expect(coursesLoading).toContain('messageKey="catalog.pageTitle"');
     expect(coursesLoading).toContain("<CourseCatalogSkeleton");
     const coreContent = readSource("components/course/skeletons/core-content.tsx");
     expect(coreContent).toContain("CourseSkeletonTabStrip");
 
-    const profileLoading = readSource("app/(student)/profile/loading.tsx");
+    const profileLoading = readSource("app/(student)/profile/(index)/loading.tsx");
     expect(profileLoading).toContain("<PageHeader");
     expect(profileLoading).toContain('messageKey="profile.pageTitle"');
     expect(profileLoading).toContain("size-28");
     expect(profileLoading).toContain("md:space-y-(--compact-gap)");
 
-    const dashboardLoading = readSource("app/(student)/dashboard/loading.tsx");
+    const dashboardLoading = readSource("app/(student)/dashboard/(index)/loading.tsx");
     expect(dashboardLoading).toContain("contents");
     expect(dashboardLoading).toContain("md:block");
     expect(dashboardLoading).toContain("md:order-none");

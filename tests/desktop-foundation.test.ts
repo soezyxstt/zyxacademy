@@ -485,7 +485,7 @@ describe("desktop Tauri configuration invariants", () => {
     expect(libRs).toContain("DESKTOP_NOTIFICATION_OS_ERROR");
     expect(capability.permissions).toContain("allow-native-bridge");
     expect(capability.windows).toEqual(["main"]);
-    expect(capability.remote.urls).toEqual(["https://www.zyxacademy.com/*", "https://staging.zyxacademy.com/*"]);
+    expect(capability.remote.urls).toEqual(["https://app.zyxacademy.com/*", "https://app-staging.zyxacademy.com/*"]);
   });
 
   test("configures comfortable side-by-side minimum window size for stable and nightly", () => {

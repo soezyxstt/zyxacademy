@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth-client";
+import { useInitialSession } from "@/components/providers/initial-session-provider";
 import { isQueryAccountCurrent, subscribeQueryAccount, syncQueryAccount } from "@/lib/query/client";
 
 /** RSC props retain their actor until navigation. Hide them on an auth change. */
@@ -22,8 +23,10 @@ export function useSyncQueryAccount(userId: string | undefined, isPending: boole
 
 /** Use inside live features; public demos keep their separate local adapters. */
 export function useQueryAccountId(): string | undefined {
+  const initialSession = useInitialSession();
   const { data, isPending } = useSession();
-  const userId = data?.user.id;
-  useSyncQueryAccount(userId, isPending);
+  const resolvedPending = isPending && !initialSession;
+  const userId = isPending && initialSession ? initialSession.user.id : data?.user.id;
+  useSyncQueryAccount(userId, resolvedPending);
   return userId;
 }

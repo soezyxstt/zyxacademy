@@ -124,6 +124,18 @@ class WorkerRuntimeTest(unittest.TestCase):
             result = prepare_worker_runtime(environment, source, {})
             self.assertEqual(result["QUEUE_ENVIRONMENT"], TARGETS[environment]["queueEnvironment"])
 
+    def test_transition_origins_are_accepted_but_output_stays_canonical(self):
+        staging = prepare_worker_runtime("staging", fixture("staging") | {"NEXT_PUBLIC_APP_URL": "https://staging.zyxacademy.com"}, {})
+        self.assertEqual(staging["NEXT_PUBLIC_APP_URL"], "https://app-staging.zyxacademy.com")
+        self.assertEqual(staging["BETTER_AUTH_URL"], "https://app-staging.zyxacademy.com")
+        production = prepare_worker_runtime("production", fixture("production") | {"NEXT_PUBLIC_APP_URL": "https://www.zyxacademy.com/"}, {})
+        self.assertEqual(production["NEXT_PUBLIC_APP_URL"], "https://app.zyxacademy.com")
+        self.assertEqual(production["BETTER_AUTH_URL"], "https://app.zyxacademy.com")
+        with self.assertRaisesRegex(ValueError, "WORKER_APP_ORIGIN_MISMATCH"):
+            prepare_worker_runtime("staging", fixture("staging") | {"NEXT_PUBLIC_APP_URL": "https://app.zyxacademy.com"}, {})
+        with self.assertRaisesRegex(ValueError, "WORKER_APP_ORIGIN_MISMATCH"):
+            prepare_worker_runtime("production", fixture("production") | {"NEXT_PUBLIC_APP_URL": "https://app-staging.zyxacademy.com"}, {})
+
     def test_cross_environment_targets_fail_closed(self):
         for environment, other in (("production", "staging"), ("staging", "production")):
             for key in ("DATABASE_URL", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "QUEUE_ENVIRONMENT", "DIKTAT_RENDERER_URL", "NEXT_PUBLIC_APP_URL"):

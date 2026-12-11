@@ -1,6 +1,6 @@
 {
   "schemaVersion": "authoring-plugin-release.v1",
-  "version": "0.8.3",
+  "version": "0.8.4",
   "bootstrapProtocol": 1,
   "minCompatibleVersion": "0.2.0",
   "skills": [

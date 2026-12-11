@@ -92,7 +92,7 @@ export function MasteryPathDemo() {
 
  <div className="mt-8">
  {/* Key by profile so switching replays the entrance animations. */}
- <div key={profile.id} className="mx-auto grid max-w-5xl grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:flex lg:items-start lg:gap-0">
+ <div key={profile.id} className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:flex lg:items-start lg:gap-0">
  {profile.nodes.map((node, index) => (
  <div key={node.name} className="flex min-w-0 flex-1 items-start justify-center">
  {index > 0 ? (

@@ -3,6 +3,8 @@ import { normalizeNativeAuthScheme } from "./auth-handoff";
 
 export const EXPO_STAGING_SCHEME = "zyx-native-parity";
 export const EXPO_STAGING_ORIGIN = "https://staging.zyxacademy.com";
+export const EXPO_LMS_STAGING_ORIGIN = "https://app-staging.zyxacademy.com";
+export const EXPO_STAGING_ORIGINS = [EXPO_STAGING_ORIGIN, EXPO_LMS_STAGING_ORIGIN] as const;
 
 export const EXPO_ANDROID_BROWSER_RETURN_HEADER = "X-Zyx-Native-Handoff";
 export const EXPO_ANDROID_BROWSER_RETURN = "android-browser";
@@ -14,7 +16,7 @@ export function normalizeBrowserHandoffScheme(rawScheme: string | null) {
 /** Calendar links never mint login credentials. This allowlist is limited to callback presentation. */
 export function normalizeCalendarLinkScheme(raw: string | null | undefined, linkState: string | null | undefined, origin: string) {
   if (raw === EXPO_STAGING_SCHEME) {
-    return origin === EXPO_STAGING_ORIGIN && calendarLinkState(linkState) ? EXPO_STAGING_SCHEME : null;
+    return (EXPO_STAGING_ORIGINS as readonly string[]).includes(origin) && calendarLinkState(linkState) ? EXPO_STAGING_SCHEME : null;
   }
   return normalizeNativeAuthScheme(raw);
 }

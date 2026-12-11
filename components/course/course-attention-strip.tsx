@@ -42,7 +42,7 @@ export function CourseAttentionStrip({ attention, className }: CourseAttentionSt
               : item.conceptName ?? item.label;
 
           return (
-            <Link
+            <Link prefetch={false}
               key={`${item.kind}-${idx}`}
               href={item.href}
               className="group -mx-2.5 flex items-center gap-3 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

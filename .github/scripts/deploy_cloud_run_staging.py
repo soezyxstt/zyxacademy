@@ -34,6 +34,12 @@ ORIGIN_TOKEN = "CLOUD_RUN_ORIGIN_TOKEN"
 BUILD_KEYS = {"AUTHORING_VERIFICATION_BROWSER_PROVIDER", "AUTHORING_VERIFICATION_STEEL_BROWSER_VERSION",
               "AUTHORING_VERIFICATION_FLY_BROWSER_VERSION",
               "SENTRY_ORG", "SENTRY_PROJECT", "NEXT_PUBLIC_STAGING_MEDIA_ORIGIN"}
+STAGING_ORIGIN_RE = re.compile(
+    r"https://(?:app-staging\.zyxacademy\.com|staging\.zyxacademy\.com|zyx-academy-staging-edge\.[a-z0-9-]+\.workers\.dev)"
+)
+SPLIT_TRANSITION_KEYS = {
+    "NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_MARKETING_URL", "NEXT_PUBLIC_LMS_URL", "NEXT_PUBLIC_RELEASE_CHANNEL",
+}
 PLAIN_RUNTIME_KEYS = BUILD_KEYS | AI_PROVIDER_SETTINGS | {
     "ZYX_ENVIRONMENT", "ZYX_MCP_ENVIRONMENT", "NODE_ENV", "BETTER_AUTH_URL",
     "STORAGE_PROVIDER_MODE", "NEON_STORAGE_BUCKET", "AWS_ENDPOINT_URL_S3", "AWS_REGION",
@@ -108,11 +114,14 @@ def public_config(raw):
                 for key, value in config.items()), "Invalid key or value in Cloud Run public configuration.")
     canonical = config.get("NEXT_PUBLIC_APP_URL", "")
     if ENVIRONMENT == "production":
-        require(canonical == TARGET["origin"] and "NEXT_PUBLIC_STAGING_MEDIA_ORIGIN" not in config,
+        # Production LMS runs on app.zyxacademy.com; www.zyxacademy.com remains
+        # accepted for pre-cutover rollback revisions.
+        require(canonical in ("https://app.zyxacademy.com", "https://www.zyxacademy.com")
+                and "NEXT_PUBLIC_STAGING_MEDIA_ORIGIN" not in config,
                 "Cloud Run production requires its exact public origin and production media.")
         return config
-    require(re.fullmatch(r"https://(?:staging\.zyxacademy\.com|zyx-academy-staging-edge\.[a-z0-9-]+\.workers\.dev)", canonical),
-            "Cloud Run public origin must be the staging domain or the dedicated staging Worker.")
+    require(STAGING_ORIGIN_RE.fullmatch(canonical),
+            "Cloud Run public origin must be the staging LMS domain, the legacy staging domain, or the dedicated staging Worker.")
     require(config.get("NEXT_PUBLIC_STAGING_MEDIA_ORIGIN", "https://cdn-staging.zyxacademy.com")
             == "https://cdn-staging.zyxacademy.com", "Public media origin must be the staging CDN.")
     return config
@@ -203,9 +212,19 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
                 "Cloud Run staging legacy renderer bindings are incomplete.")
         require("CF_ACCOUNT_ID" in plain and bool({"CF_API_TOKEN", "CF_BROWSER_API_TOKEN"} & refs.keys()),
                 "Cloud Run staging legacy Cloudflare Browser Run settings are incomplete.")
+    expected_auth_url = config["NEXT_PUBLIC_APP_URL"]
+    if existing_revision:
+        previous_origin = plain.get("NEXT_PUBLIC_APP_URL", "")
+        if ENVIRONMENT == "staging":
+            require(STAGING_ORIGIN_RE.fullmatch(previous_origin),
+                    "Cloud Run staging runtime does not match an accepted staging public origin.")
+        else:
+            require(previous_origin in ("https://app.zyxacademy.com", "https://www.zyxacademy.com"),
+                    "Cloud Run production runtime does not match an accepted production public origin.")
+        expected_auth_url = previous_origin
     expected = {
         "ZYX_ENVIRONMENT": ENVIRONMENT, "ZYX_MCP_ENVIRONMENT": ENVIRONMENT,
-        "BETTER_AUTH_URL": config["NEXT_PUBLIC_APP_URL"],
+        "BETTER_AUTH_URL": expected_auth_url,
         "STORAGE_PROVIDER_MODE": "neon", "NEON_STORAGE_BUCKET": TARGET["bucket"], "AWS_REGION": "ap-southeast-1",
         "AWS_ENDPOINT_URL_S3": f"https://{TARGET['branch']}.storage.c-3.ap-southeast-1.aws.neon.tech",
         "QUEUE_ENVIRONMENT": TARGET["queueEnvironment"],
@@ -228,6 +247,9 @@ def validate_template(spec, config, *, allow_browser_transition=False, existing_
                 "Cloud Run previous browser identity is invalid.")
         actual_build = {key: value for key, value in actual_build.items() if key not in BROWSER_IDENTITY_KEYS}
         config = {key: value for key, value in config.items() if key not in BROWSER_IDENTITY_KEYS}
+    if existing_revision:
+        actual_build = {key: value for key, value in actual_build.items() if key not in SPLIT_TRANSITION_KEYS}
+        config = {key: value for key, value in config.items() if key not in SPLIT_TRANSITION_KEYS}
     require(actual_build == config,
             "Cloud Run staging runtime public settings do not match the image build configuration.")
     return refs
@@ -345,20 +367,25 @@ def smoke(url, refs):
         except HTTPError as error:
             response = error
         with response:
-            require(response.status == expected, f"Unexpected HTTP status at {path}: {response.status}.")
-            return response.read(2_000_000).decode("utf-8", errors="replace"), response.headers
+            allowed = expected if isinstance(expected, tuple) else (expected,)
+            require(response.status in allowed, f"Unexpected HTTP status at {path}: {response.status}.")
+            return response.read(2_000_000).decode("utf-8", errors="replace"), response.headers, response.status
 
     request("/", 403, {"X-Forwarded-Host": urlsplit(TARGET["origin"]).hostname, "X-Forwarded-Proto": "https"})
     headers = {"X-Zyx-Origin-Token": token}
-    home, _ = request("/", 200, headers)
-    require("<html" in home.lower(), "Cloud Run did not return the application landing page.")
+    home, home_headers, home_status = request("/", (200, 307), headers)
+    if home_status == 307:
+        location = home_headers.get("Location", "")
+        require(location.endswith("/sign-in"), f"Unexpected split LMS root redirect: {location}")
+        home, _, _ = request("/sign-in", 200, headers)
+    require("<html" in home.lower(), "Cloud Run did not return the application entry page.")
     static = re.search(r'["\'](/_next/static/[-a-zA-Z0-9_./]+\.js(?:\?dpl=[-a-zA-Z0-9]+)?)["\']', home)
     require(static, "No standalone static JavaScript chunk found.")
-    _, asset_headers = request(static.group(1), 200, headers, method="HEAD")
+    _, asset_headers, _ = request(static.group(1), 200, headers, method="HEAD")
     require("immutable" in asset_headers.get("Cache-Control", ""), "Static JavaScript cache policy is missing.")
-    session, _ = request("/api/auth/get-session", 200, headers)
+    session, _, _ = request("/api/auth/get-session", 200, headers)
     require(json.loads(session) is None, "Anonymous Better Auth session must be empty.")
-    _, attachment_headers = request("/api/storage/file/zyx-attachments/2099-01-01/cloud-run-smoke.png", 404, headers)
+    _, attachment_headers, _ = request("/api/storage/file/zyx-attachments/2099-01-01/cloud-run-smoke.png", 404, headers)
     require("no-store" in attachment_headers.get("Cache-Control", ""), "Private file denial must not be cached.")
     request("/api/storage/file/courses/cloud-run-smoke/diktats/untitled.pdf", 404, headers)
     request("/cloud-run-smoke-missing-page", 404, headers)
@@ -429,7 +456,12 @@ def candidate(config, before):
         if provider_name == "fly":
             browser_settings.update(FLY_BROWSER_URL=FLY_STAGING_URL, DIKTAT_RENDERER_URL=FLY_STAGING_URL,
                                     CODING_BROWSER_PROVIDER="fly")
-        runtime_args = candidate_env_flags(resolve_candidate_queue_provider(), browser_settings, env_rows) + fly_flags
+        runtime_updates = {
+            **config,
+            "BETTER_AUTH_URL": config["NEXT_PUBLIC_APP_URL"],
+            **browser_settings,
+        }
+        runtime_args = candidate_env_flags(resolve_candidate_queue_provider(), runtime_updates, env_rows) + fly_flags
     repository = json.loads(gcloud("artifacts", "repositories", "describe", REPOSITORY,
                                    "--location", REGION, "--format=json"))
     require(repository["format"] == "DOCKER", "Cloud Run staging requires a Docker repository.")

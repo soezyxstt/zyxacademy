@@ -1,21 +1,15 @@
 "use client";
 
 import { ZyraUsageSkeleton } from "@/components/admin/content-loading-skeletons";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { adminUsageQuery, type UsageRangeDays } from "@/lib/admin/ops-query";
 import { useQueryAccountId } from "@/hooks/use-query-account";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { AdminEmptyState, AdminErrorState } from "@/components/admin/state-panels";
+import {
+  LightweightGroupedBarChart,
+  type ChartSeriesConfig,
+} from "@/components/admin/lightweight-charts";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -39,6 +33,74 @@ export function ZyraUsageCharts() {
 
   const { data, isPending, error, refetch } = useQuery(adminUsageQuery(userId ?? "", dateRange));
 
+  const localeTag = locale === "id" ? "id-ID" : "en-US";
+  const tickDateFormatter = useMemo(
+    () => new Intl.DateTimeFormat(localeTag, { day: "numeric", month: "short" }),
+    [localeTag],
+  );
+  const tooltipDateFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(localeTag, {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }),
+    [localeTag],
+  );
+
+  const formatDateTick = useCallback(
+    (value: string) => {
+      try {
+        const [y, m, d] = value.split("-");
+        const date = new Date(Number(y), Number(m) - 1, Number(d));
+        return Number.isNaN(date.valueOf()) ? value : tickDateFormatter.format(date);
+      } catch {
+        return value;
+      }
+    },
+    [tickDateFormatter],
+  );
+
+  const formatTooltipLabel = useCallback(
+    (label: string) => {
+      try {
+        const [y, m, d] = label.split("-");
+        const date = new Date(Number(y), Number(m) - 1, Number(d));
+        return Number.isNaN(date.valueOf()) ? label : tooltipDateFormatter.format(date);
+      } catch {
+        return label;
+      }
+    },
+    [tooltipDateFormatter],
+  );
+
+  const chartSeries = useMemo<ChartSeriesConfig[]>(
+    () => [
+      {
+        key: "inputTokens",
+        label: t("input"),
+        color: "var(--color-brand-primary)",
+        stackId: "tokens",
+        yAxis: "left",
+      },
+      {
+        key: "outputTokens",
+        label: t("output"),
+        color: "var(--color-brand-secondary)",
+        stackId: "tokens",
+        yAxis: "left",
+      },
+      {
+        key: "requests",
+        label: t("requests"),
+        color: "var(--color-status-info)",
+        yAxis: "right",
+      },
+    ],
+    [t],
+  );
+
   if (error) {
     return (
       <div className="space-y-(--compact-gap)">
@@ -55,32 +117,6 @@ export function ZyraUsageCharts() {
   const startUserIndex = (safeUserPage - 1) * USERS_PER_PAGE;
   const endUserIndex = Math.min(startUserIndex + USERS_PER_PAGE, totalUsers);
   const pagedUsers = users.slice(startUserIndex, endUserIndex);
-
-  const formatDateTick = (value: string) => {
-    try {
-      const [y, m, d] = value.split("-");
-      const date = new Date(Number(y), Number(m) - 1, Number(d));
-      return date.toLocaleDateString(locale, { day: "numeric", month: "short" });
-    } catch {
-      return value;
-    }
-  };
-
-  const formatTooltipLabel = (label: unknown) => {
-    if (typeof label !== "string") return String(label ?? "");
-    try {
-      const [y, m, d] = label.split("-");
-      const date = new Date(Number(y), Number(m) - 1, Number(d));
-      return date.toLocaleDateString(locale, {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-    } catch {
-      return label;
-    }
-  };
 
   return (
     <section className="min-w-0 space-y-(--related-gap)">
@@ -118,98 +154,20 @@ export function ZyraUsageCharts() {
             </h3>
             <div className={daily.length ? "h-56 md:h-72 w-full" : "w-full"}>
               {daily.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={daily}
-                    margin={
-                      isMobile
-                        ? { top: 8, right: 0, left: 0, bottom: 0 }
-                        : { top: 10, right: 10, left: 0, bottom: 0 }
-                    }
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke="var(--color-border)"
-                      opacity={0.5}
-                    />
-                    <XAxis
-                      dataKey="date"
-                      interval={isMobile ? "preserveStartEnd" : "preserveEnd"}
-                      tick={{ fontSize: isMobile ? 11 : 12, fill: "var(--color-muted-foreground)" }}
-                      tickMargin={isMobile ? 6 : 10}
-                      tickFormatter={formatDateTick}
-                      stroke="var(--color-border)"
-                    />
-                    <YAxis
-                      yAxisId="left"
-                      width={isMobile ? 36 : undefined}
-                      tick={{ fontSize: isMobile ? 11 : 12, fill: "var(--color-muted-foreground)" }}
-                      stroke="var(--color-border)"
-                      tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v)}
-                    />
-                    <YAxis
-                      yAxisId="right"
-                      orientation="right"
-                      width={isMobile ? 28 : undefined}
-                      allowDecimals={false}
-                      tick={{ fontSize: isMobile ? 11 : 12, fill: "var(--color-muted-foreground)" }}
-                      stroke="var(--color-border)"
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "var(--color-card)",
-                        borderColor: "var(--color-border)",
-                        borderRadius: "8px",
-                        color: "var(--color-foreground)",
-                        fontSize: "13px",
-                      }}
-                      itemStyle={{ color: "var(--color-foreground)" }}
-                      labelStyle={{
-                        color: "var(--color-foreground)",
-                        fontWeight: 600,
-                        marginBottom: "4px",
-                      }}
-                      formatter={(value: unknown, name?: unknown) => [
-                        Number(value).toLocaleString(locale),
-                        String(name ?? ""),
-                      ]}
-                      labelFormatter={formatTooltipLabel}
-                      cursor={{ fill: "var(--color-muted)", opacity: 0.3 }}
-                    />
-                    <Legend
-                      wrapperStyle={{ paddingTop: isMobile ? "8px" : "16px", fontSize: isMobile ? "11px" : "12px" }}
-                      formatter={(value) => (
-                        <span className="text-body-xs font-medium text-foreground">{value}</span>
-                      )}
-                    />
-                    <Bar
-                      yAxisId="left"
-                      dataKey="inputTokens"
-                      name={t("input")}
-                      stackId="tokens"
-                      fill="var(--color-brand-primary)"
-                      maxBarSize={isMobile ? 22 : 32}
-                    />
-                    <Bar
-                      yAxisId="left"
-                      dataKey="outputTokens"
-                      name={t("output")}
-                      stackId="tokens"
-                      fill="var(--color-brand-secondary)"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={isMobile ? 22 : 32}
-                    />
-                    <Bar
-                      yAxisId="right"
-                      dataKey="requests"
-                      name={t("requests")}
-                      fill="var(--color-status-info)"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={isMobile ? 22 : 32}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                <LightweightGroupedBarChart
+                  data={daily}
+                  xKey="date"
+                  series={chartSeries}
+                  ariaLabel={t("daily")}
+                  maxXTicks={isMobile ? 4 : 7}
+                  allowLeftDecimals={false}
+                  allowRightDecimals={false}
+                  formatXTick={formatDateTick}
+                  formatLeftYTick={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))}
+                  formatRightYTick={(v) => String(v)}
+                  formatTooltipLabel={formatTooltipLabel}
+                  formatTooltipValue={(v) => v.toLocaleString(locale)}
+                />
               ) : (
                 <AdminEmptyState title={t("emptyRange")} />
               )}

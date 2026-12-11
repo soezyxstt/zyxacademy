@@ -110,7 +110,7 @@ function pageFixture(student: boolean) {
 for (const student of [false, true]) {
  test(`profile and edit preserve basic account access, student features enabled=${student}`, async () => {
   const fixture = pageFixture(student);
-  const page = load("app/(student)/profile/page.tsx", fixture.common).default;
+  const page = load("app/(student)/profile/(index)/page.tsx", fixture.common).default;
   const html = renderToStaticMarkup(await page());
   expect(html).toContain(student ? "Student profile" : "Akun staging");
   if (!student) expect(html).toContain('href="/settings?tab=profile"');

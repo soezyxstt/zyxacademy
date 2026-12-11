@@ -152,6 +152,7 @@ export function DesktopSidebarShell({
           <>
             <Link
               href={logoHref}
+              prefetch={false}
               aria-label={logoLabel}
               className="flex min-w-0 flex-1 items-center"
             >

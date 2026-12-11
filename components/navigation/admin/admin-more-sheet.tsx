@@ -191,6 +191,7 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
       >
         <Link
           href={item.href}
+          prefetch={false}
           onClick={(event) => handleNavigate(event, item.href)}
           aria-current={active ? "page" : undefined}
           className={cn(
@@ -263,6 +264,7 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
                     <Link
                       key={item.id}
                       href={item.href}
+                      prefetch={false}
                       onClick={(event) => handleNavigate(event, item.href)}
                       aria-current={active ? "page" : undefined}
                       className={cn(
@@ -342,6 +344,7 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
           <div className="flex items-center gap-1.5">
             <Link
               href="/dashboard"
+              prefetch={false}
               onClick={(event) => handleNavigate(event, "/dashboard")}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-body-sm text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -350,6 +353,7 @@ export function AdminMoreSheet({ open, onOpenChange }: AdminMoreSheetProps) {
             </Link>
             <Link
               href="/tutor"
+              prefetch={false}
               onClick={(event) => handleNavigate(event, "/tutor")}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border bg-card px-3 text-body-sm text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >

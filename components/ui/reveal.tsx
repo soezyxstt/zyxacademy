@@ -22,9 +22,36 @@ type RevealProps = {
   duration?: string;
 };
 
+// Authenticated app surfaces render above the fold content that must paint
+// at first contentful paint. Reveal is a no-op wrapper there: no hidden
+// initial state, no IntersectionObserver, no transition delaying LCP.
+const APP_ROUTE_PREFIXES = [
+  "/dashboard",
+  "/courses",
+  "/admin",
+  "/tutor",
+  "/settings",
+  "/achievements",
+  "/leaderboard",
+  "/profile",
+] as const;
+
+function isAppPathname(pathname: string): boolean {
+  const normalized = pathname.replace(/^\/(?:en|id)(?=\/)/, "");
+  return APP_ROUTE_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  );
+}
+
 /**
  * Scroll-triggered fade + slide-in (same as LandingReveal, usable site-wide).
  * Respects `prefers-reduced-motion`.
+ *
+ * Content is never hidden during SSR or on the initial above-the-fold
+ * render: the initial state is visible so the browser can paint it without
+ * waiting for hydration, IntersectionObserver, or the transition. Only
+ * elements that start below the fold are hidden after mount (while still
+ * offscreen) and revealed by the observer when scrolled into view.
  */
 export function Reveal({
   children,
@@ -40,36 +67,46 @@ export function Reveal({
   const pathname = usePathname();
   const reducedMotion = useAppReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
-  
-  const [mounted, setMounted] = useState(false);
-  const [visible, setVisible] = useState(false);
 
-  const isAdmin = pathname !== null && pathname.startsWith("/admin");
+  // Visible from the first render, including SSR. Never start hidden.
+  const [visible, setVisible] = useState(true);
+
+  const isAppRoute = pathname !== null && isAppPathname(pathname);
   const isDemo = pathname !== null && /^(?:\/(?:en|id))?\/demo(?:\/|$)/.test(pathname);
+  const bypass = isAppRoute || isDemo || reducedMotion;
 
   useEffect(() => {
-    setMounted(true);
-    if (isAdmin || isDemo || reducedMotion) {
-      setVisible(true);
-      return;
-    }
+    if (bypass) return;
 
     const el = ref.current;
     if (!el) return;
 
+    // Above the fold (or already scrolled past): keep the visible initial
+    // state so LCP is never gated on hydration or a transition.
+    const rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight) {
+      setVisible(true);
+      return;
+    }
+
+    // Below the fold: hide offscreen content after mount, then reveal it
+    // when it enters the viewport.
+    setVisible(false);
     const ob = new IntersectionObserver(
       ([e]) => {
-        if (e?.isIntersecting) setVisible(true);
+        if (e?.isIntersecting) {
+          setVisible(true);
+          ob.disconnect();
+        }
       },
       { rootMargin, threshold }
     );
     ob.observe(el);
 
     return () => ob.disconnect();
-  }, [rootMargin, threshold, isAdmin, isDemo, reducedMotion]);
+  }, [rootMargin, threshold, bypass]);
 
-  // Once mounted, bypass animation completely on admin pages to prevent viewport lock on tall pages
-  if (isDemo || reducedMotion || (isAdmin && mounted)) {
+  if (bypass) {
     return <div className={className}>{children}</div>;
   }
 

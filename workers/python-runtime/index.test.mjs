@@ -12,17 +12,18 @@ function ticket(jti = randomBytes(18).toString("base64url"), aud = "zyx-python-s
 const once = (emitter, event) => new Promise((resolve, reject) => { emitter.once(event, resolve); emitter.once("error", reject); });
 test("shared worker accepts production and staging but rejects cross-environment tickets", async () => {
   const production = "https://www.zyxacademy.com";
-  const app = createServerApp({ secret, origin: `${origin},${production},https://zyxacademy.com`, testReady: true });
+  const appStaging = "https://app-staging.zyxacademy.com", appProduction = "https://app.zyxacademy.com";
+  const app = createServerApp({ secret, origin: `${origin},${production},https://zyxacademy.com,${appStaging},${appProduction}`, testReady: true });
   await new Promise(resolve => app.server.listen(0, "127.0.0.1", resolve));
   const base = `ws://127.0.0.1:${app.server.address().port}/v1/terminal`;
   try {
-    for (const requestOrigin of [origin, production, "https://zyxacademy.com"]) {
-      const audience = requestOrigin === origin ? "zyx-python-staging" : "zyx-python-production";
+    for (const requestOrigin of [origin, production, "https://zyxacademy.com", appStaging, appProduction]) {
+      const audience = [origin, appStaging].includes(requestOrigin) ? "zyx-python-staging" : "zyx-python-production";
       const ws = new WebSocket(base, ["zyx-v1", `ticket.${ticket(undefined, audience)}`], { origin: requestOrigin });
       await once(ws, "open");
       const closed = once(ws, "close"); ws.close(); await closed;
     }
-    for (const [requestOrigin, audience] of [[production, "zyx-python-staging"], [origin, "zyx-python-production"], ["https://evil.example.test", "zyx-python-production"]]) {
+    for (const [requestOrigin, audience] of [[production, "zyx-python-staging"], [origin, "zyx-python-production"], [appProduction, "zyx-python-staging"], [appStaging, "zyx-python-production"], ["https://evil.example.test", "zyx-python-production"]]) {
       const ws = new WebSocket(base, ["zyx-v1", `ticket.${ticket(undefined, audience)}`], { origin: requestOrigin });
       await assert.rejects(once(ws, "open"));
     }

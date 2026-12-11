@@ -125,7 +125,7 @@ const sampleMaterials: (MaterialList[number] & { completionPercent: number })[] 
 
 describe("WP3 dashboard streaming orchestration and error recovery", () => {
   test("keeps Free onboarding in the streamed child and only auth and enrollments in the parent gate", () => {
-    const page = readFileSync("app/(student)/dashboard/page.tsx", "utf8");
+    const page = readFileSync("app/(student)/dashboard/(index)/page.tsx", "utf8");
     const sections = readFileSync("app/(student)/dashboard/dashboard-sections.tsx", "utf8");
     const parent = page.slice(page.indexOf("export default async function DashboardPage"));
     expect(parent.match(/\bawait\b/g)).toHaveLength(1);

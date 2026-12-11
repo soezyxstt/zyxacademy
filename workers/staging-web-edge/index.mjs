@@ -16,10 +16,12 @@ function getOrigins(env) {
     const origin = new URL(env.CLOUD_RUN_ORIGIN);
     const production = env.ZYX_ENVIRONMENT === "production";
     if (env.ZYX_ENVIRONMENT && !["staging", "production"].includes(env.ZYX_ENVIRONMENT)) return null;
-    const isStagingEdge = production ? edge.hostname === "www.zyxacademy.com" : edge.hostname === "staging.zyxacademy.com" ||
-      /^zyx-academy-staging-edge\.[a-z0-9-]+\.workers\.dev$/.test(edge.hostname);
+    const isStagingEdge = production
+      ? ["www.zyxacademy.com", "app.zyxacademy.com"].includes(edge.hostname)
+      : ["staging.zyxacademy.com", "app-staging.zyxacademy.com"].includes(edge.hostname) ||
+        /^zyx-academy-staging-(?:marketing-)?edge\.[a-z0-9-]+\.workers\.dev$/.test(edge.hostname);
     const service = production ? "production" : "staging";
-    const isStagingCloudRun = new RegExp(`^(?:[a-z0-9-]+---)?zyx-academy-${service}-web-[a-z0-9-]+\\.(?:[a-z0-9-]+\\.)?run\\.app$`).test(origin.hostname);
+    const isStagingCloudRun = new RegExp(`^(?:[a-z0-9-]+---)?zyx-academy-${service}-(?:web|marketing)-[a-z0-9-]+\\.(?:[a-z0-9-]+\\.)?run\\.app$`).test(origin.hostname);
     if (isStagingEdge && isStagingCloudRun &&
         [edge, origin].every(url => url.protocol === "https:" && !url.port && url.href === url.origin + "/") &&
         /^[A-Za-z0-9_-]{43,}$/.test(env.CLOUD_RUN_ORIGIN_TOKEN ?? "")) {
@@ -75,18 +77,25 @@ function proxyHeaders(request, env, staticAsset) {
 function responseForClient(response, cacheStatus, requestedOrigin, cloudOrigin) {
   const result = new Response(response.body, response);
   // The manual static cache is managed below. Disable implicit Cloudflare cache policy
-  // for dynamic, authenticated, or otherwise unverified responses.
+  // for dynamic, authenticated, or otherwise unverified responses. Verified HIT/MISS
+  // responses only reach here after cacheableResponse checks (public, immutable,
+  // max-age=31536000, no Set-Cookie, no html), so make that eligibility explicit for
+  // the Cloudflare CDN cache instead of leaving cf-cache-status at DYNAMIC.
   if (cacheStatus === "BYPASS") {
     result.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
     result.headers.set("CDN-Cache-Control", "no-store");
+  } else {
+    result.headers.set("Cloudflare-CDN-Cache-Control", "public, max-age=31536000, immutable");
+    result.headers.set("CDN-Cache-Control", "public, max-age=31536000, immutable");
   }
   const location = result.headers.get("Location");
   if (location) {
     try {
       if (/^(?:[a-z]+:)?\/\//i.test(location)) {
         const redirect = new URL(location, cloudOrigin);
-        if (redirect.origin === cloudOrigin.origin && !redirect.username && !redirect.password) {
-          redirect.protocol = requestedOrigin.protocol;
+        if ((redirect.protocol === "http:" || redirect.protocol === "https:") &&
+            redirect.host === cloudOrigin.host && !redirect.username && !redirect.password) {
+          redirect.protocol = "https:";
           redirect.host = requestedOrigin.host;
           result.headers.set("Location", redirect.href);
         }
@@ -95,6 +104,7 @@ function responseForClient(response, cacheStatus, requestedOrigin, cloudOrigin) 
       // Preserve application-defined redirects outside the origin rewrite.
     }
   }
+  result.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   result.headers.set("X-Zyx-Edge-Cache", cacheStatus);
   return result;
 }
@@ -105,7 +115,7 @@ export default {
     if (!origins) return failure(503);
 
     const incoming = new URL(request.url);
-    if (env.ZYX_ENVIRONMENT === "production" && incoming.hostname === "zyxacademy.com") {
+    if (env.ZYX_ENVIRONMENT === "production" && origins.edge.hostname === "www.zyxacademy.com" && incoming.hostname === "zyxacademy.com") {
       incoming.protocol = "https:";
       incoming.host = origins.edge.host;
       return Response.redirect(incoming, 308);

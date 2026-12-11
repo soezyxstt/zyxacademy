@@ -125,7 +125,7 @@ export function AnalyticsTab({
                         variant={quiz.lastAiInsight ? "default" : "outline"}
                         className="h-8 shrink-0 gap-1 rounded-md px-2.5 text-body-sm"
                       >
-                        <Link href={reportHref}>
+                        <Link prefetch={false} href={reportHref}>
                           <span>{t("courseDetail.analytics.report")}</span>
                           <ArrowRight className="size-3" />
                         </Link>
@@ -239,7 +239,7 @@ export function AnalyticsTab({
                           variant={quiz.lastAiInsight ? "default" : "outline"}
                           className="gap-1 rounded-md text-body-sm h-8 px-2.5"
                         >
-                          <Link
+                          <Link prefetch={false}
                             href={courseSlug
                               ? `/admin/courses/${encodeURIComponent(courseSlug)}/analytics/${encodeURIComponent(quiz.id)}`
                               : `/admin/quiz-insights/${encodeURIComponent(quiz.id)}`}

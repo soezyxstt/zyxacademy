@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, CircleAlert, Lock, Play, TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -9,13 +10,14 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { MathText } from "@/components/course/math-text";
 import { CourseStudyPathSkeleton } from "@/components/course/course-skeletons";
 import { cn } from "@/lib/utils";
-import { useTranslations } from "@/lib/i18n/client";
+import { useAppLocale, useTranslations } from "@/lib/i18n/client";
+import type { Locale } from "@/lib/i18n/locale";
 
 import { useStudentExperience } from "@/components/student-experience-provider";
 
 import { StudentAccountBoundary } from "@/components/student-account-boundary";
-import { useStudyPath, useLocalStudyPath, type StudyPathState } from "@/hooks/use-study-path";
-import type { StudyPathStep } from "@/lib/student/study-path-query";
+import { useLocalStudyPath, type StudyPathState } from "@/hooks/use-study-path";
+import { studyPathQuery, type StudyPathStep } from "@/lib/student/study-path-query";
 export type { StudyPathStep } from "@/lib/student/study-path-query";
 
 function primaryHref(step: StudyPathStep, courseId: string): string | null {
@@ -95,11 +97,38 @@ function StepRow({ step, courseId }: { step: StudyPathStep; courseId: string }) 
   return <div>{content}</div>;
 }
 
-export function StudyPathTimeline({ courseId, initialSteps }: { courseId: string; initialSteps?: StudyPathStep[] }) {
-  if (initialSteps) return <LocalStudyPath key={courseId} courseId={courseId} steps={initialSteps} />;
-  return <StudentAccountBoundary>{({ data }) => data?.user.id
-    ? <LiveStudyPath key={`${data.user.id}:${courseId}`} courseId={courseId} userId={data.user.id} />
-    : <CourseStudyPathSkeleton />}</StudentAccountBoundary>;
+export function StudyPathTimeline({
+  courseId,
+  initialSteps,
+  initialUserId,
+  initialLocale,
+}: {
+  courseId: string;
+  initialSteps?: StudyPathStep[];
+  initialUserId?: string;
+  initialLocale?: Locale;
+}) {
+  if (initialSteps && !initialUserId) {
+    return <LocalStudyPath key={courseId} courseId={courseId} steps={initialSteps} />;
+  }
+  return (
+    <StudentAccountBoundary>
+      {({ data, isPending }) => {
+        const resolvedUserId = data?.user.id ?? (isPending ? initialUserId : undefined);
+        if (!resolvedUserId) return <CourseStudyPathSkeleton />;
+        const seededSteps = resolvedUserId === initialUserId ? initialSteps : undefined;
+        return (
+          <LiveStudyPath
+            key={`${resolvedUserId}:${courseId}`}
+            courseId={courseId}
+            userId={resolvedUserId}
+            initialSteps={seededSteps}
+            initialLocale={initialLocale}
+          />
+        );
+      }}
+    </StudentAccountBoundary>
+  );
 }
 
 function LocalStudyPath({ courseId, steps }: { courseId: string; steps: StudyPathStep[] }) {
@@ -107,8 +136,47 @@ function LocalStudyPath({ courseId, steps }: { courseId: string; steps: StudyPat
   return <StudyPathView courseId={courseId} state={state} />;
 }
 
-function LiveStudyPath({ userId, courseId }: { userId: string; courseId: string }) {
-  const state = useStudyPath(userId, courseId);
+function LiveStudyPath({
+  userId,
+  courseId,
+  initialSteps,
+  initialLocale,
+}: {
+  userId: string;
+  courseId: string;
+  initialSteps?: StudyPathStep[];
+  initialLocale?: Locale;
+}) {
+  const [days, setDays] = useState<number>();
+  const { locale } = useAppLocale();
+  const [seededAt] = useState(() => Date.now());
+  const canUseInitialData =
+    initialSteps !== undefined &&
+    days === undefined &&
+    (!initialLocale || initialLocale === locale);
+  const query = useQuery({
+    ...studyPathQuery(userId, courseId, days, locale),
+    initialData: canUseInitialData ? { steps: initialSteps, dayPlan: null } : undefined,
+    initialDataUpdatedAt: canUseInitialData ? seededAt : undefined,
+    placeholderData: (previous, prevQuery) =>
+      prevQuery?.queryKey.at(-1) === locale ? previous : undefined,
+  });
+  const state: StudyPathState = {
+    steps: query.data?.steps ?? [],
+    dayPlan: query.data?.dayPlan ?? null,
+    loading: query.isPending,
+    planning: days !== undefined && query.isFetching,
+    error: query.isError,
+    plan: (nextDays) => {
+      if (!Number.isInteger(nextDays) || nextDays < 1 || nextDays > 60) return;
+      if (nextDays === days) void query.refetch();
+      else setDays(nextDays);
+    },
+    showRoadmap: () => setDays(undefined),
+    retry: () => {
+      void query.refetch();
+    },
+  };
   return <StudyPathView courseId={courseId} state={state} />;
 }
 

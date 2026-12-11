@@ -38,6 +38,7 @@ describe("GET /api/entry-redirect", () => {
     mockSessionError = null;
     mockDestination = "/dashboard";
     mockBaseUrl = "https://www.zyxacademy.com";
+    delete process.env.NEXT_PUBLIC_MARKETING_URL;
   });
 
   test("redirects active users to their resolved role dashboard and sets the cooldown cookie", async () => {
@@ -101,6 +102,15 @@ describe("GET /api/entry-redirect", () => {
     expect((await GET(request())).headers.get("location")).toBe(`${mockBaseUrl}/en`);
     mockSessionError = new Error("DB_UNAVAILABLE");
     expect((await GET(request())).headers.get("location")).toBe(`${mockBaseUrl}/en`);
+  });
+
+  test("falls back to /sign-in instead of the LMS root in split deployments", async () => {
+    process.env.NEXT_PUBLIC_MARKETING_URL = "https://staging.zyxacademy.com";
+    mockBaseUrl = "https://app-staging.zyxacademy.com";
+    const response = await GET(
+      new NextRequest("https://app-staging.zyxacademy.com/api/entry-redirect?returnTo=%2F"),
+    );
+    expect(response.headers.get("location")).toBe("https://app-staging.zyxacademy.com/sign-in");
   });
 
   test("redirects unauthenticated native=1 requests to /sign-in without setting stale cooldown", async () => {

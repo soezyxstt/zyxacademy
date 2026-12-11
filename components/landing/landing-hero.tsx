@@ -34,8 +34,8 @@ export function LandingHero() {
         </>
       }
     >
-      <div className="landing-stagger grid items-center gap-(--reading-section-gap) lg:grid-cols-2 lg:gap-marketing-section xl:gap-section [&>*]:[animation-delay:120ms]">
-        <div className="max-w-xl text-left [&>*:nth-child(1)]:[animation-delay:0ms] [&>*:nth-child(2)]:[animation-delay:60ms] [&>*:nth-child(3)]:[animation-delay:120ms] [&>*:nth-child(4)]:[animation-delay:180ms] [&>*:nth-child(5)]:[animation-delay:240ms]">
+      <div className="grid items-center gap-(--reading-section-gap) lg:grid-cols-2 lg:gap-marketing-section xl:gap-section">
+        <div className="max-w-xl text-left">
           <SectionHeading as="h1" tier="hero" id="landing-hero-heading" className="text-foreground">
             {t("home.heroTitle")}{" "}
             <span className="font-bold italic text-primary">{t("home.heroEmphasis")}</span>

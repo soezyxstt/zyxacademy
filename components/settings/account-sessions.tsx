@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { resolveDateDisplay } from "@/lib/date-utils/display";
 import { toast } from "@/components/ui/toast";
 import { useAppLocale, useTranslations } from "@/lib/i18n/client";
@@ -44,8 +45,8 @@ export function AccountSessions() {
    <p className="text-body-xs text-muted-foreground">{t("description")}</p>
   </header>
   {failed ? <div className="space-y-2"><p role="alert" className="text-body-sm">{t("loadFailed")}</p><Button variant="outline" size="sm" onClick={() => refresh(v => v + 1)}>{t("retry")}</Button></div> :
-   !rows ? <p role="status" className="text-body-sm text-muted-foreground">{t("loading")}</p> :
-   <div className="divide-y divide-border/30">{rows.map(row => <div key={row.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+   !rows ? <div className="min-h-[248px] sm:min-h-[168px]"><p role="status" className="sr-only">{t("loading")}</p><div aria-hidden="true" className="divide-y divide-border/25">{[0, 1].map(row => <div key={row} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0 space-y-1"><Skeleton className="h-5 w-40 max-w-full" /><Skeleton className="h-4 w-56 max-w-full" /><Skeleton className="h-4 w-48 max-w-full" /></div><Skeleton className="h-8 w-28 shrink-0" /></div>)}</div></div> :
+   <div className="divide-y divide-border/25">{rows.map(row => <div key={row.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
     <div className="min-w-0 space-y-1">
      <p className="font-medium text-body-sm">{row.label || t("unknown")} {row.current && <span className="text-body-xs text-muted-foreground">({t("current")})</span>}</p>
      <p className="text-body-xs text-muted-foreground">{t("signedInAt", { date: date(row.createdAt) })}</p>

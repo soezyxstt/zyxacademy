@@ -133,8 +133,10 @@ function PreferenceGroup({
   const id = useId();
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className="pb-1 font-heading text-body-base font-bold text-foreground">{title}</h2>
-      {description && <p className="mb-1 text-body-xs text-muted-foreground">{description}</p>}
+      <header className="space-y-1 border-b border-border/40 pb-3">
+        <h2 id={id} className="font-heading text-body-base font-bold text-foreground">{title}</h2>
+        {description && <p className="text-body-xs text-muted-foreground">{description}</p>}
+      </header>
       <div className="divide-y divide-border/25">{children}</div>
     </section>
   );
@@ -147,11 +149,14 @@ function GeneralPreferences({ credentials }: { credentials?: ReactNode }) {
   const { locale, setLocale, isPending, error } = useAppLocale();
   const { enabled: hapticsEnabled, setEnabled: setHapticsEnabled } = useHapticsPreference();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const hapticsSupported = mounted && isHapticsSupported();
+  const [hapticsSupported, setHapticsSupported] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    setHapticsSupported(isHapticsSupported());
+  }, []);
 
   return (
-    <div className="max-w-3xl space-y-(--section-gap)">
+    <div className="space-y-(--section-gap)">
       <PreferenceGroup title={t("preferences.account")} description={t("preferences.languageScope")}>
         <PreferenceChoice
           label={common("language.label")}
@@ -185,14 +190,14 @@ function GeneralPreferences({ credentials }: { credentials?: ReactNode }) {
               <p className="mt-0.5 text-body-xs text-muted-foreground">{t("preferences.offlineReadingsDescription")}</p>
             </div>
             <Button asChild variant="outline" className="min-h-9">
-              <Link href="/offline"><HardDriveDownload aria-hidden="true" />{t("preferences.manageReadings")}</Link>
+              <Link prefetch={false} href="/offline"><HardDriveDownload aria-hidden="true" />{t("preferences.manageReadings")}</Link>
             </Button>
           </div>
         )}
         {mounted && experience.mode !== "demo" && !isNativeApp() && (
           <div className="py-3">
             <Button asChild variant="outline" className="min-h-9">
-              <Link href="/download"><Download aria-hidden="true" />{t("preferences.downloadApp")}<ArrowRight aria-hidden="true" /></Link>
+              <Link prefetch={false} href="/download"><Download aria-hidden="true" />{t("preferences.downloadApp")}<ArrowRight aria-hidden="true" /></Link>
             </Button>
           </div>
         )}
@@ -221,7 +226,7 @@ function DisplayPreferences() {
   };
 
   return (
-    <div className="max-w-3xl space-y-(--section-gap)">
+    <div className="space-y-(--section-gap)">
       <PreferenceGroup title={t("preferences.interface")} description={t("preferences.browserSettings")}>
         <PreferenceChoice
           label={t("preferences.theme")}
@@ -271,7 +276,7 @@ function DisplayPreferences() {
         </div>
       </PreferenceGroup>
 
-      <div className="border-t border-border/40 pt-3">
+      <div className="border-t border-border/40 pt-(--related-gap)">
         <Button type="button" variant="outline" className="min-h-9" disabled={!mounted} onClick={restoreDisplayDefaults}>
           <RotateCcw aria-hidden="true" />{t("preferences.restoreDisplay")}
         </Button>
@@ -328,29 +333,20 @@ export function SettingsClient({
           <TabsTrigger value="notifications">{t("preferences.notifications")}</TabsTrigger>
           <TabsTrigger value="profile">{t("settings.profile")}</TabsTrigger>
         </TabsList>
-        <TabsContent value="general" className="mt-3 space-y-(--section-gap) sm:mt-6"><GeneralPreferences credentials={credentials} /><ReplayGuidedTour /></TabsContent>
-        <TabsContent value="appearance" className="mt-3 sm:mt-6"><DisplayPreferences /></TabsContent>
-        <TabsContent value="profile" forceMount className="mt-3 space-y-4 data-[state=inactive]:hidden sm:mt-6">
-          {profile ? (
-            <>
-              <div className="flex justify-end">
-                <Button asChild variant="outline" size="sm">
-                  <Link href={href("/profile")}>{t("settings.viewProfile")}</Link>
-                </Button>
-              </div>
-              {profile}
-            </>
-          ) : (
+        <TabsContent value="general" className="mt-3 w-full space-y-(--section-gap) sm:mt-6"><GeneralPreferences credentials={credentials} /><ReplayGuidedTour /></TabsContent>
+        <TabsContent value="appearance" className="mt-3 w-full sm:mt-6"><DisplayPreferences /></TabsContent>
+        <TabsContent value="profile" forceMount className="mt-3 w-full space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
+          {profile ?? (
             <Button asChild variant="outline" size="sm">
-              <Link href={href("/profile/edit")}>{t("profile.editTitle")}</Link>
+              <Link prefetch={false} href={href("/profile/edit")}>{t("profile.editTitle")}</Link>
             </Button>
           )}
         </TabsContent>
-        <TabsContent value="notifications" forceMount className="mt-3 max-w-3xl space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
+        <TabsContent value="notifications" forceMount className="mt-3 w-full space-y-(--section-gap) data-[state=inactive]:hidden sm:mt-6">
           <OnScreenAlertPreferences />
           {email ?? (
             <Button asChild variant="outline" size="sm">
-              <Link href={href("/settings/notifications")}>{t("settings.manageNotifications")}</Link>
+              <Link prefetch={false} href={href("/settings/notifications")}>{t("settings.manageNotifications")}</Link>
             </Button>
           )}
         </TabsContent>

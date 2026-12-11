@@ -41,6 +41,68 @@ interface Payload {
 
 import { todayUtc } from "@/lib/date-utils";
 
+const STUDY_PATH_BATCH_SIZE = 4;
+
+async function resolveQuizCandidate(
+  courseId: string,
+  conceptName: string,
+  quizTemplateId: string
+): Promise<PlanItem | null> {
+  const [template] = await db
+    .select({ id: quizTemplates.id, title: quizTemplates.title })
+    .from(quizTemplates)
+    .where(eq(quizTemplates.id, quizTemplateId))
+    .limit(1);
+
+  if (!template) return null;
+  return {
+    id: template.id,
+    kind: "quiz",
+    title: `Quiz: ${conceptName}`,
+    href: `/courses/${courseId}/quiz/${template.id}`,
+  };
+}
+
+async function resolveModuleCandidate(
+  courseId: string,
+  moduleHref: string
+): Promise<PlanItem | null> {
+  const materialId = moduleHref.split("/").pop();
+  if (!materialId) return null;
+
+  const [[legacyMaterial], course] = await Promise.all([
+    db
+      .select({ id: websiteMaterials.id, title: websiteMaterials.title })
+      .from(websiteMaterials)
+      .where(eq(websiteMaterials.id, materialId))
+      .limit(1),
+    resolveStudentCourse(courseId),
+  ]);
+
+  let material = legacyMaterial;
+  if (!material && course?.canonicalId) {
+    [material] = await db
+      .select({ id: artikel.id, title: artikel.title })
+      .from(artikel)
+      .where(
+        and(
+          eq(artikel.id, materialId),
+          eq(artikel.mataKuliahId, course.canonicalId),
+          eq(artikel.status, "published")
+        )
+      )
+      .limit(1);
+  }
+
+  if (!material) return null;
+  return {
+    id: material.id,
+    kind: "module",
+    title: material.title,
+    href: `/courses/${courseId}/material/${material.id}`,
+  };
+}
+
 async function buildPlan(
   studentId: string,
   enrolledCourseIds: string[]
@@ -48,8 +110,168 @@ async function buildPlan(
   const now = new Date();
   const items: PlanItem[] = [];
 
-  // ── a. Flashcards: due + new, capped at 20 ─────────────────────────────────
-  const dueCounts = await getDueFlashcardCounts(studentId, now);
+  // a. Start due flashcards concurrently with the first batch of study paths
+  const dueCountsPromise = getDueFlashcardCounts(studentId, now);
+
+  let quizItem: PlanItem | null = null;
+  let moduleItem: PlanItem | null = null;
+
+  for (let offset = 0; offset < enrolledCourseIds.length && (!quizItem || !moduleItem); offset += STUDY_PATH_BATCH_SIZE) {
+    const batch = enrolledCourseIds.slice(offset, offset + STUDY_PATH_BATCH_SIZE);
+    const activeSteps = await Promise.all(
+      batch.map(async (courseId) => {
+        try {
+          const path = await getOrComputeStudyPath(studentId, courseId);
+          const activeStep = path.find(
+            (step) => step.status === "available" || step.status === "in_progress"
+          );
+          return { courseId, activeStep };
+        } catch (err) {
+          console.error(`Error computing recommendations from study path for course ${courseId}:`, err);
+          return { courseId, activeStep: undefined };
+        }
+      })
+    );
+
+    type ActiveStepEntry = {
+      courseId: string;
+      activeStep: NonNullable<(typeof activeSteps)[number]["activeStep"]>;
+    };
+    const quizCandidates: ActiveStepEntry[] = !quizItem
+      ? activeSteps.filter(
+          (entry): entry is ActiveStepEntry =>
+            Boolean(entry.activeStep?.actions.quizTemplateId)
+        )
+      : [];
+    const moduleCandidates: ActiveStepEntry[] = !moduleItem
+      ? activeSteps.filter(
+          (entry): entry is ActiveStepEntry =>
+            Boolean(entry.activeStep?.actions.moduleHref)
+        )
+      : [];
+
+    if (quizCandidates.length > 0 || moduleCandidates.length > 0) {
+      const [resolvedQuizzes, resolvedModules]: [Array<PlanItem | null>, Array<PlanItem | null>] = await Promise.all([
+        Promise.all(
+          quizCandidates.map((entry) =>
+            resolveQuizCandidate(
+              entry.courseId,
+              entry.activeStep.conceptName,
+              entry.activeStep.actions.quizTemplateId!
+            )
+          )
+        ),
+        Promise.all(
+          moduleCandidates.map((entry) =>
+            resolveModuleCandidate(entry.courseId, entry.activeStep.actions.moduleHref!)
+          )
+        ),
+      ]);
+
+      if (!quizItem) {
+        quizItem = resolvedQuizzes.find((candidate): candidate is PlanItem => candidate !== null) ?? null;
+      }
+      if (!moduleItem) {
+        moduleItem = resolvedModules.find((candidate): candidate is PlanItem => candidate !== null) ?? null;
+      }
+    }
+  }
+
+  // Fallback to legacy quiz & module selection in parallel if not picked by study path
+  const [dueCounts, fallbackQuiz, fallbackModule] = await Promise.all([
+    dueCountsPromise,
+    !quizItem
+      ? db
+          .select({
+            id: quizTemplates.id,
+            title: quizTemplates.title,
+            courseId: quizTemplates.courseId,
+          })
+          .from(quizTemplates)
+          .innerJoin(
+            enrollments,
+            and(
+              eq(quizTemplates.courseId, enrollments.courseId),
+              eq(enrollments.userId, studentId),
+              gt(enrollments.expiresAt, now)
+            )
+          )
+          .leftJoin(
+            studentQuizAttempts,
+            and(
+              eq(studentQuizAttempts.templateId, quizTemplates.id),
+              eq(studentQuizAttempts.studentId, studentId),
+              eq(studentQuizAttempts.status, "completed"),
+              gte(studentQuizAttempts.score, 70)
+            )
+          )
+          .where(isNull(studentQuizAttempts.id))
+          .limit(1)
+          .then(async ([quiz]) => {
+            if (!quiz) return null;
+            let conceptLabel = "";
+            try {
+              const mastery = await getMastery(studentId, quiz.courseId);
+              if (mastery.length > 0) conceptLabel = mastery[0].conceptName;
+            } catch {
+              // mastery not available yet
+            }
+            return {
+              id: quiz.id,
+              kind: "quiz" as const,
+              title: conceptLabel ? `Quiz: ${conceptLabel}` : quiz.title,
+              href: `/courses/${quiz.courseId}/quiz/${quiz.id}`,
+            };
+          })
+      : Promise.resolve(null),
+    !moduleItem
+      ? db
+          .select({
+            id: websiteMaterials.id,
+            title: websiteMaterials.title,
+            courseId: websiteMaterials.courseId,
+            chapterId: websiteMaterials.chapterId,
+          })
+          .from(websiteMaterials)
+          .innerJoin(chapters, eq(websiteMaterials.chapterId, chapters.id))
+          .innerJoin(
+            enrollments,
+            and(
+              eq(websiteMaterials.courseId, enrollments.courseId),
+              eq(enrollments.userId, studentId),
+              gt(enrollments.expiresAt, now)
+            )
+          )
+          .leftJoin(
+            studentChapterProgress,
+            and(
+              eq(studentChapterProgress.chapterId, websiteMaterials.chapterId),
+              eq(studentChapterProgress.studentId, studentId),
+              eq(studentChapterProgress.completed, true)
+            )
+          )
+          .where(
+            and(
+              eq(websiteMaterials.status, "published"),
+              eq(chapters.status, "published"),
+              isNull(studentChapterProgress.id)
+            )
+          )
+          .orderBy(asc(chapters.orderIndex))
+          .limit(1)
+          .then(([module]) =>
+            module
+              ? {
+                  id: module.id,
+                  kind: "module" as const,
+                  title: module.title,
+                  href: `/courses/${module.courseId}/material/${module.id}`,
+                }
+              : null
+          )
+      : Promise.resolve(null),
+  ]);
+
   const firstDue = [...dueCounts].find(([, count]) => count > 0);
   if (firstDue) {
     const [courseId] = firstDue;
@@ -62,182 +284,11 @@ async function buildPlan(
     });
   }
 
-  // ── b. Quiz & c. Module picks (conditionally study path based) ──────────────
-  let quizPicked = false;
-  let modulePicked = false;
-  let quizItem: PlanItem | null = null;
-  let moduleItem: PlanItem | null = null;
-
-  for (const courseId of enrolledCourseIds) {
-    if (quizPicked && modulePicked) break;
-
-      try {
-        const path = await getOrComputeStudyPath(studentId, courseId);
-        const activeStep = path.find(
-          (step) => step.status === "available" || step.status === "in_progress"
-        );
-
-        if (activeStep) {
-          // Quiz recommendation from path
-          if (!quizPicked && activeStep.actions.quizTemplateId) {
-            const [template] = await db
-              .select({ id: quizTemplates.id, title: quizTemplates.title })
-              .from(quizTemplates)
-              .where(eq(quizTemplates.id, activeStep.actions.quizTemplateId))
-              .limit(1);
-
-            if (template) {
-              quizItem = {
-                id: template.id,
-                kind: "quiz",
-                title: `Quiz: ${activeStep.conceptName}`,
-                href: `/courses/${courseId}/quiz/${template.id}`,
-              };
-              quizPicked = true;
-            }
-          }
-
-          // Module recommendation from path
-          if (!modulePicked && activeStep.actions.moduleHref) {
-            const materialId = activeStep.actions.moduleHref.split("/").pop();
-            if (materialId) {
-              let [material] = await db
-                .select({ id: websiteMaterials.id, title: websiteMaterials.title })
-                .from(websiteMaterials)
-                .where(eq(websiteMaterials.id, materialId))
-                .limit(1);
-
-              if (!material) {
-                const course = await resolveStudentCourse(courseId);
-                if (course?.canonicalId) {
-                  [material] = await db.select({ id: artikel.id, title: artikel.title })
-                    .from(artikel)
-                    .where(and(eq(artikel.id, materialId), eq(artikel.mataKuliahId, course.canonicalId), eq(artikel.status, "published")))
-                    .limit(1);
-                }
-              }
-
-              if (material) {
-                moduleItem = {
-                  id: material.id,
-                  kind: "module",
-                  title: material.title,
-                  href: `/courses/${courseId}/material/${material.id}`,
-                };
-                modulePicked = true;
-              }
-            }
-          }
-        }
-      } catch (err) {
-        console.error(`Error computing recommendations from study path for course ${courseId}:`, err);
-      }
+  if (!quizItem && fallbackQuiz) {
+    quizItem = fallbackQuiz;
   }
-
-  // Fallback to legacy quiz selection if not picked by study path
-  if (!quizPicked) {
-    const passedRows = await db
-      .select({ templateId: studentQuizAttempts.templateId })
-      .from(studentQuizAttempts)
-      .where(
-        and(
-          eq(studentQuizAttempts.studentId, studentId),
-          eq(studentQuizAttempts.status, "completed"),
-          gte(studentQuizAttempts.score, 70)
-        )
-      );
-    const passedIds = passedRows.map((r) => r.templateId);
-
-    const quizQuery = db
-      .select({
-        id: quizTemplates.id,
-        title: quizTemplates.title,
-        courseId: quizTemplates.courseId,
-      })
-      .from(quizTemplates)
-      .innerJoin(
-        enrollments,
-        and(
-          eq(quizTemplates.courseId, enrollments.courseId),
-          eq(enrollments.userId, studentId),
-          gt(enrollments.expiresAt, now)
-        )
-      )
-      .where(passedIds.length > 0 ? notInArray(quizTemplates.id, passedIds) : undefined)
-      .limit(1);
-
-    const [quiz] = await quizQuery;
-
-    if (quiz) {
-      let conceptLabel = "";
-      try {
-        const mastery = await getMastery(studentId, quiz.courseId);
-        if (mastery.length > 0) conceptLabel = mastery[0].conceptName;
-      } catch {
-        // mastery not available yet
-      }
-
-      quizItem = {
-        id: quiz.id,
-        kind: "quiz",
-        title: conceptLabel ? `Quiz: ${conceptLabel}` : quiz.title,
-        href: `/courses/${quiz.courseId}/quiz/${quiz.id}`,
-      };
-    }
-  }
-
-  // Fallback to legacy module selection if not picked by study path
-  if (!modulePicked) {
-    const completedChapIds = await db
-      .select({ chapterId: studentChapterProgress.chapterId })
-      .from(studentChapterProgress)
-      .where(
-        and(
-          eq(studentChapterProgress.studentId, studentId),
-          eq(studentChapterProgress.completed, true)
-        )
-      );
-    const completedIds = completedChapIds.map((r) => r.chapterId);
-
-    const moduleQuery = db
-      .select({
-        id: websiteMaterials.id,
-        title: websiteMaterials.title,
-        courseId: websiteMaterials.courseId,
-        chapterId: websiteMaterials.chapterId,
-      })
-      .from(websiteMaterials)
-      .innerJoin(chapters, eq(websiteMaterials.chapterId, chapters.id))
-      .innerJoin(
-        enrollments,
-        and(
-          eq(websiteMaterials.courseId, enrollments.courseId),
-          eq(enrollments.userId, studentId),
-          gt(enrollments.expiresAt, now)
-        )
-      )
-      .where(
-        and(
-          eq(websiteMaterials.status, "published"),
-          eq(chapters.status, "published"),
-          completedIds.length > 0
-            ? notInArray(websiteMaterials.chapterId, completedIds)
-            : undefined
-        )
-      )
-      .orderBy(asc(chapters.orderIndex))
-      .limit(1);
-
-    const [module] = await moduleQuery;
-
-    if (module) {
-      moduleItem = {
-        id: module.id,
-        kind: "module",
-        title: module.title,
-        href: `/courses/${module.courseId}/material/${module.id}`,
-      };
-    }
+  if (!moduleItem && fallbackModule) {
+    moduleItem = fallbackModule;
   }
 
   if (quizItem) {

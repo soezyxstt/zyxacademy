@@ -40,7 +40,7 @@ export function SectionContainer({
           {stepLabel}
         </span>
       ) : null}
-      <div className={cn("container mx-auto max-w-7xl px-(--page-gutter)", contentClassName)}>
+      <div className={cn("w-full px-(--page-gutter)", contentClassName)}>
         {children}
       </div>
     </section>

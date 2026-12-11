@@ -71,8 +71,8 @@ const buildId = detectBuildId();
 const appVersion = detectAppVersion();
 
 const defaultServerUrl = isNightly
-  ? "https://staging.zyxacademy.com"
-  : "https://www.zyxacademy.com";
+  ? "https://app-staging.zyxacademy.com"
+  : "https://app.zyxacademy.com";
 
 const serverUrl = process.env.ZYX_MOBILE_SERVER_URL?.trim() || defaultServerUrl;
 // Capacitor loads this TypeScript config as CommonJS, including under Node 24.
@@ -87,8 +87,8 @@ const config: CapacitorConfig = {
     // Online routes still use the configured, allowlisted Zyx origin.
     cleartext: serverUrl.startsWith("http://"),
     allowNavigation: isNightly
-      ? ["staging.zyxacademy.com", "accounts.google.com"]
-      : ["www.zyxacademy.com", "zyxacademy.com", "zyx.academy", "accounts.google.com"],
+      ? ["app-staging.zyxacademy.com", "staging.zyxacademy.com", "accounts.google.com"]
+      : ["app.zyxacademy.com", "www.zyxacademy.com", "zyxacademy.com", "zyx.academy", "accounts.google.com"],
     errorPath: "index.html?zyx-recovery=1",
   },
   plugins: {

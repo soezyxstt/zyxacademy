@@ -18,7 +18,7 @@ const globalReviewRoot = "app/(admin)/admin/(academic)/materials/review";
 describe("CP3B Admin Course Workspace Review Materi Contract", () => {
   describe("Route presence and server-side structure", () => {
     test("provides course-scoped entity review route with server-side identity resolution", () => {
-      const pagePath = `${courseReviewRoot}/page.tsx`;
+      const pagePath = `${courseReviewRoot}/(index)/page.tsx`;
       expect(existsSync(pagePath)).toBe(true);
 
       const content = source(pagePath);

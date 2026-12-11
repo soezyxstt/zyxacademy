@@ -93,7 +93,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
             actions={
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 {activateClassAction}
-                <Link
+                <Link prefetch={false}
                   href={href("/courses")}
                   className="flex shrink-0 items-center gap-0.5 text-body-xs font-bold text-brand-primary hover:underline"
                 >
@@ -148,7 +148,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
                       key={doc.id}
                       className="group -mx-2 rounded-xl px-2 py-(--row-padding) transition-colors hover:bg-muted/40"
                     >
-                      <Link
+                      <Link prefetch={false}
                         href={
                           doc.href ??
                           href(
@@ -220,7 +220,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
                     </span>
                   )}
                 </div>
-                <Link
+                <Link prefetch={false}
                   href={href("/courses")}
                   className="flex shrink-0 items-center gap-0.5 text-body-xs font-bold text-brand-primary hover:underline"
                 >
@@ -235,7 +235,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
                     key={course.id}
                     className="group -mx-2 rounded-xl px-2 py-(--row-padding) transition-colors hover:bg-muted/40"
                   >
-                    <Link
+                    <Link prefetch={false}
                       href={href(`/courses/${course.id}`)}
                       className="flex items-center justify-between gap-3"
                     >
@@ -294,7 +294,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
 
             {firstCourseWithQueue && (
               <Button asChild className="w-full rounded-lg text-body-sm font-semibold">
-                <Link href={href(`/courses/${firstCourseWithQueue}/flashcard`)}>
+                <Link prefetch={false} href={href(`/courses/${firstCourseWithQueue}/flashcard`)}>
                   {totalDueFlashcards > 0 ? (
                     <TranslatedText namespace="student" messageKey="dashboard.startFlashcardReview" />
                   ) : (
@@ -362,7 +362,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
                 showHeader={true}
               />
               {enrollments[0]?.id && (
-                <Link
+                <Link prefetch={false}
                   href={href(`/courses/${enrollments[0].id}/mastery`)}
                   className="mt-3 inline-flex items-center gap-1 border-t border-border/40 pt-2.5 text-body-xs font-semibold text-brand-primary hover:underline"
                 >
@@ -397,7 +397,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
                     key={exam.id}
                     className="group -mx-2 rounded-xl px-2 py-(--row-padding) transition-colors hover:bg-muted/40"
                   >
-                    <Link
+                    <Link prefetch={false}
                       href={href(`/courses/${exam.courseId}/${exam.type}/${exam.id}`)}
                       className="flex min-w-0 items-center justify-between gap-3"
                     >
@@ -426,7 +426,7 @@ export function StudentDashboardDesktop(props: StudentDashboardViewProps) {
 
                 {availableExams.length > 4 && (
                   <div className="border-t border-border/40 pt-2 text-center">
-                    <Link
+                    <Link prefetch={false}
                       href={href(
                         availableExams[0] ? `/courses/${availableExams[0].courseId}/quiz` : "/courses"
                       )}
