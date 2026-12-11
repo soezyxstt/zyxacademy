@@ -48,6 +48,9 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react", "date-fns", "recharts", "motion", "radix-ui"],
   },
+  outputFileTracingExcludes: {
+    "/**": ["./tests/**", "./.git/**", "./.env*"],
+  },
   outputFileTracingIncludes: {
     "/coding/runtime-frame": ["./lib/coding/frame.html"],
     "/api/coding/**": ["./public/coding/worker.js", "./node_modules/pyodide/**"],

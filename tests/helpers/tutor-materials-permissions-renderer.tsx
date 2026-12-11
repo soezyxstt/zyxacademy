@@ -1,7 +1,9 @@
 import { mock } from "bun:test";
 import { strict as assert } from "node:assert";
 import React from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createQueryClient } from "@/lib/query/client";
 
 let source: "canonical_assignment" | "admin_override" = "canonical_assignment";
 let materials: Array<{ id: string; courseId: string; title: string; summary: string; createdAt: Date }> = [];
@@ -58,7 +60,12 @@ const { default: TutorMaterialsPage } = await import("@/app/(tutor)/tutor/[cours
 
 async function renderPage() {
   selectCount = 0;
-  return renderToStaticMarkup(await TutorMaterialsPage({ params: Promise.resolve({ courseId: "course-1" }) }));
+  const page = await TutorMaterialsPage({ params: Promise.resolve({ courseId: "course-1" }) });
+  return renderToStaticMarkup(
+    <QueryClientProvider client={createQueryClient()}>
+      {page}
+    </QueryClientProvider>,
+  );
 }
 
 function menuActions(html: string): string[] {

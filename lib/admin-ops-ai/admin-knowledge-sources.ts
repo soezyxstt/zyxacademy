@@ -449,7 +449,7 @@ export async function loadCuratedSourceContent(
     assertPathAllowedForAdminKnowledge(def.sourcePath);
     const fullPath = path.resolve(baseDir, def.sourcePath);
     try {
-      rawContent = await fs.readFile(fullPath, "utf-8");
+      rawContent = await fs.readFile(/*turbopackIgnore: true*/ fullPath, "utf-8");
     } catch (err) {
       throw new AdminKnowledgeSecurityError(
         "SOURCE_READ_FAILED",
