@@ -34,7 +34,10 @@ export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduceMotion = useAppReducedMotion();
   const { duration, initialY, isStudent } = getTransitionConfig(pathname, reduceMotion);
-  const isAppSurface = isStudent || pathname?.startsWith("/admin") || pathname?.startsWith("/tutor");
+  const isAuthSurface =
+    pathname !== null && /^(?:\/(?:en|id))?\/(?:sign-in|sign-up)(?:\/|$)/.test(pathname);
+  const isAppSurface =
+    isStudent || isAuthSurface || pathname?.startsWith("/admin") || pathname?.startsWith("/tutor");
 
   if (reduceMotion || isAppSurface) {
     return (

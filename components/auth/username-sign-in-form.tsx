@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +15,9 @@ import type { Locale } from "@/lib/i18n/locale";
 
 export function UsernameSignInForm({ callbackURL, locale }: { callbackURL: string; locale: Locale }) {
   const t = useTranslations("auth");
+  const idPrefix = useId();
+  const usernameId = `${idPrefix}-username`;
+  const passwordId = `${idPrefix}-password`;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { mutateAsync: saveLocaleAsync } = useMutation({
@@ -59,12 +62,12 @@ export function UsernameSignInForm({ callbackURL, locale }: { callbackURL: strin
   return (
     <form method="post" onSubmit={submit} className="space-y-(--related-gap)">
       <div className="space-y-2">
-        <Label htmlFor="sign-in-username" className="font-semibold">{t("credentials.username")}</Label>
-        <Input id="sign-in-username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={USERNAME_MAX_LENGTH} required readOnly={pending} />
+        <Label htmlFor={usernameId} className="font-semibold">{t("credentials.username")}</Label>
+        <Input id={usernameId} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={USERNAME_MAX_LENGTH} required readOnly={pending} />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="sign-in-password" className="font-semibold">{t("credentials.password")}</Label>
-        <Input id="sign-in-password" name="password" type="password" autoComplete="current-password" maxLength={PASSWORD_MAX_LENGTH} required readOnly={pending} />
+        <Label htmlFor={passwordId} className="font-semibold">{t("credentials.password")}</Label>
+        <Input id={passwordId} name="password" type="password" autoComplete="current-password" maxLength={PASSWORD_MAX_LENGTH} required readOnly={pending} />
       </div>
       {error && <p role="alert" className="text-body-sm text-destructive">{t(error)}</p>}
       <Button type="submit" className="h-11 w-full" isLoading={pending} aria-label={t("signIn")}>{t("signIn")}</Button>

@@ -7,6 +7,7 @@ import { useTranslations } from "@/lib/i18n/client";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { signIn } from "@/lib/auth-client";
+import { resolveSameOriginCallbackUrl } from "@/lib/auth-redirect";
 import { isLocalAccountTransitionPending } from "@/lib/auth/account-transition-state";
 import { saveLocaleSelection } from "@/lib/i18n/actions";
 import type { Locale } from "@/lib/i18n/locale";
@@ -99,7 +100,7 @@ export function GoogleSignInButton({
       // better-auth redirects the browser on success; failures surface here.
       const result = await signInSocialAsync({
         provider: "google",
-        callbackURL,
+        callbackURL: resolveSameOriginCallbackUrl(callbackURL),
       });
       if (result.error) throw new Error("sign-in-failed");
     } catch (err) {
