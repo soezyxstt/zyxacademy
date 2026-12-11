@@ -64,9 +64,20 @@ def test_weight(path):
     weight = file.stat().st_size
     text = file.read_text(errors='replace')
     if 'generate_series' in text:
-        weight += 450_000
+        weight += 180_000
     if any(token in text or token in path for token in ('chromium', 'puppeteer', 'playwright', 'coding-python-runtime')):
         weight += 250_000
+    if any(token in path for token in (
+        'cp2-publication-integration',
+        'cp5-product-diktat-pdf',
+        'revision-v4-release',
+        'product-v4-local-operator',
+        'product-v4-execution',
+        'product-v4-document-pairs-local',
+        'admin-ops-ai-runtime',
+        'admin-ops-ai-lifecycle-integration',
+    )):
+        weight += 160_000
     if 'sharp' in text:
         weight += 150_000
     if any(token in text for token in ('PGlite', 'helpers/postgres', 'createPostgresTestDb', 'pglite-template')):

@@ -4,8 +4,6 @@ set -euo pipefail
 image="${1:?Usage: smoke-cloud-run.sh IMAGE}"
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 native_smoke="$script_dir/../../deploy/cloud-run/smoke-native.mjs"
-docker run --rm --network=none --memory=1g --cpus=1 --interactive --entrypoint node "$image" \
-  --input-type=module - < "$native_smoke"
 
 scratch="$(mktemp -d)"
 cidfile="$scratch/container-id"
@@ -43,6 +41,11 @@ docker run --detach --cidfile "$cidfile" --memory=1g --cpus=1 \
   --env AWS_SECRET_ACCESS_KEY=cloud-run-smoke \
   "$image" >/dev/null
 
+# Run isolated native-addon smoke check in parallel while the server container boots.
+docker run --rm --network=none --memory=1g --cpus=1 --interactive --entrypoint node "$image" \
+  --input-type=module - < "$native_smoke" &
+native_smoke_pid=$!
+
 container="$(cat "$cidfile")"
 address="$(docker port "$container" "$port/tcp")"
 auth=(-H "X-Zyx-Origin-Token: $token")
@@ -59,6 +62,7 @@ for attempt in {1..225}; do
   fi
   sleep 0.2
 done
+wait "$native_smoke_pid"
 
 status() { "${request[@]}" --output /dev/null --write-out '%{http_code}' "$@"; }
 assert_status() {

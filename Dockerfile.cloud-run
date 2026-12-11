@@ -11,11 +11,6 @@ COPY --from=nextcache-init /out /
 
 FROM node AS deps
 WORKDIR /app
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    rm -f /etc/apt/apt.conf.d/docker-clean && \
-    apt-get -o Acquire::Languages=none update && \
-    apt-get install --yes --no-install-recommends ca-certificates git
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY package.json bun.lock .npmrc ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \

@@ -44,7 +44,7 @@ const environment: Record<string, string> = {
 for (const key of ["PATH", "Path", "SystemRoot", "WINDIR", "TEMP", "TMP", "COMSPEC", "USERPROFILE", "HOME", "LOCALAPPDATA", "APPDATA"]) {
   if (process.env[key]) environment[key] = process.env[key]!;
 }
-const results: Array<{file:string;exitCode:number;passed:number;failed:number;skipped:number;log:string}> = [];
+const results: Array<{file:string;exitCode:number;passed:number;failed:number;skipped:number;ms:number;log:string}> = [];
 const databaseIntegrationFiles = new Set([
   "admin-course-canonical-sync.test.ts", "ai-model-settings-db.test.ts", "assessment-canonical-sync.test.ts",
   "authoring-mcp-source-persistence.test.ts", "admin-ops-ai-lifecycle-integration.test.ts",
@@ -92,8 +92,13 @@ const fileWeight = (file: string, text?: string) => {
       return weight;
     }
   }
-  if (content.includes("generate_series")) weight += 450_000;
+  if (content.includes("generate_series")) weight += 180_000;
   if (["chromium", "playwright", "puppeteer", "coding-python-runtime"].some((token) => content!.includes(token) || file.includes(token))) weight += 250_000;
+  if ([
+    "cp2-publication-integration", "cp5-product-diktat-pdf", "revision-v4-release",
+    "product-v4-local-operator", "product-v4-execution", "product-v4-document-pairs-local",
+    "admin-ops-ai-runtime", "admin-ops-ai-lifecycle-integration",
+  ].some((token) => file.includes(token))) weight += 160_000;
   if (content.includes("sharp")) weight += 150_000;
   if (["PGlite", "helpers/postgres", "createPostgresTestDb", "pglite-template"].some((token) => content.includes(token))) weight += 100_000;
   if (content.includes("mock.module")) weight += 35_000;
@@ -223,22 +228,25 @@ let completedFiles = 0;
 await Promise.all(Array.from({ length: concurrency }, async () => {
   while (cursor < workItems.length) {
     const index = cursor++, item = workItems[index];
+    const startedAt = performance.now();
     const child = Bun.spawn([process.execPath, "test", ...item.preload, "--timeout", "60000", ...item.batch], { env: item.env, stdout: "pipe", stderr: "pipe" });
     const timeout = setTimeout(() => child.kill(), 300000);
     const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     clearTimeout(timeout);
+    const ms = Math.round(performance.now() - startedAt);
     const output = `${stdout}${stderr}`;
     if (exitCode !== 0) console.error(`Contract failure: ${item.label} (exit ${exitCode})\n${output}`);
     const log = `${directory}/${index}.log`;
     writeFileSync(log, output);
     const count = (label: string) => Number(output.match(new RegExp(`(?:^|\\n)\\s*(\\d+) ${label}\\b`))?.[1] || 0);
-    results.push({ file: item.label, exitCode, passed: count("pass"), failed: count("fail"), skipped: count("skip"), log });
+    results.push({ file: item.label, exitCode, passed: count("pass"), failed: count("fail"), skipped: count("skip"), ms, log });
     completedFiles += item.batch.length;
     if (completedFiles % 25 === 0 || completedFiles === files.length) console.log(JSON.stringify({ completed: completedFiles, total: files.length }));
   }
 }));
 results.sort((a,b)=>a.file.localeCompare(b.file));
 writeFileSync(`${directory}/results.json`, JSON.stringify(results,null,2));
-const summary = { files: files.length, batches: results.length, passed: results.reduce((n,r)=>n+r.passed,0), failed: results.reduce((n,r)=>n+r.failed,0), skipped: results.reduce((n,r)=>n+r.skipped,0), failingFiles: results.filter(r=>r.exitCode!==0).map(r=>r.file), evidence: `${directory}/results.json` };
+const slowest = [...results].sort((a, b) => b.ms - a.ms).slice(0, 5).map(({ file, ms }) => ({ file, ms }));
+const summary = { files: files.length, batches: results.length, passed: results.reduce((n,r)=>n+r.passed,0), failed: results.reduce((n,r)=>n+r.failed,0), skipped: results.reduce((n,r)=>n+r.skipped,0), failingFiles: results.filter(r=>r.exitCode!==0).map(r=>r.file), slowest, evidence: `${directory}/results.json` };
 console.log(JSON.stringify(summary));
 process.exitCode = summary.failingFiles.length ? 1 : 0;
