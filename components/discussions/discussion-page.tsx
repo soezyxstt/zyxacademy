@@ -23,7 +23,7 @@ export function DiscussionPage({ courseId, surface }: { courseId?: string; surfa
   const loadingViewer = { id: "", name: "", role: surface, skinId: null };
   return <ApplicationPage data-discussion-page spacing="space-y-(--compact-gap)" className={pageClassName}>
     <PageHeader title={<TranslatedText namespace="discussions" messageKey="title" />} backHref={backHref} className={backHref ? "px-3 md:px-0" : undefined} />
-    <Suspense fallback={<DiscussionWorkspaceShell viewer={loadingViewer} channelLocked={Boolean(courseId)} />}>
+    <Suspense fallback={<DiscussionWorkspaceShell viewer={loadingViewer} label={<TranslatedText namespace="discussions" messageKey="loadingThread" />} channelLocked={Boolean(courseId)} />}>
       <DiscussionPageContent courseId={courseId} surface={surface} />
     </Suspense>
   </ApplicationPage>;

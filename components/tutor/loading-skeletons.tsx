@@ -443,7 +443,7 @@ export function TutorDocsIndexLoading() {
             <Skeleton className="h-5 w-40 max-w-full" />
             <div className="divide-y divide-border/55 border-t border-border/55">
               {[0, 1].map((row) => (
-                <div key={row} className="space-y-1.5 py-(--row-padding)">
+                <div key={row} className="min-h-11 space-y-1.5 py-(--row-padding)">
                   <Skeleton className="h-4 w-3/5 max-w-full" />
                   <Skeleton className="h-3 w-4/5 max-w-full" />
                 </div>
@@ -467,7 +467,7 @@ export function TutorDocLoading() {
       <div aria-hidden className="space-y-(--reading-section-gap)">
         <Skeleton className="h-4 w-4/5" />
         {[0, 1].map((section) => (
-          <div key={section} aria-hidden className="space-y-3">
+          <div key={section} className="space-y-3">
             <Skeleton className="h-5 w-48" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-full" />

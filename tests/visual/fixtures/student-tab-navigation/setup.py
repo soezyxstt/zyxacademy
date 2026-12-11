@@ -18,7 +18,7 @@ def copy(source, target=None):
  put(target or source, (root/source).read_text())
 def route(file):
  copy('app/(student)/'+file, 'app/'+file)
-for file in ['dashboard/page.tsx','dashboard/loading.tsx','dashboard/dashboard-skeletons.tsx','dashboard/discussions/page.tsx','dashboard/discussions/loading.tsx']:
+for file in ['dashboard/(index)/page.tsx','dashboard/(index)/loading.tsx','dashboard/dashboard-skeletons.tsx','dashboard/discussions/page.tsx','dashboard/discussions/loading.tsx']:
  route(file)
 alias={}
 def stub(spec, body):

@@ -57,7 +57,7 @@ const inertMentions = async () => [];
  * with the already-known viewer, while the thread list, thread body, and
  * reports stay in their loading states inside the same containers.
  */
-export function DiscussionWorkspaceShell({ viewer, label, channelLocked = false }: { viewer: DiscussionPerson; label?: string; channelLocked?: boolean }) {
+export function DiscussionWorkspaceShell({ viewer, label, channelLocked = false }: { viewer: DiscussionPerson; label?: React.ReactNode; channelLocked?: boolean }) {
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<{ channelId: string | null; threadId: string | null; messageId: string | null; tab: string | null }>({
     channelId: null,

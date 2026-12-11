@@ -16,7 +16,7 @@ export async function Footer() {
   const lmsUrl = getLmsUrl();
   return (
     <footer role="contentinfo" className="border-t border-border bg-background">
-      <div className="container mx-auto max-w-7xl px-(--page-gutter)">
+      <div className="w-full px-(--page-gutter)">
         <div className="grid gap-(--section-gap) py-8 md:grid-cols-12 md:gap-8 md:py-10 lg:gap-12">
           <div className="md:col-span-5 lg:col-span-6">
             <Link href={localizedPublicPath(locale, "/") ?? "/"} aria-label={t("nav.homeBrand")} className="inline-flex">

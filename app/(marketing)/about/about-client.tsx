@@ -106,7 +106,7 @@ export function AboutClient() {
                   <p className="text-body-xs font-semibold uppercase tracking-widest text-primary">{t("about.founderAdiRole")}</p>
                   <h3 className="mt-1 font-heading text-h5 font-bold text-foreground">Adi Haditya Nursyam</h3>
                 </div>
-                <p className="text-body-base leading-relaxed text-muted-foreground">{t("about.founderAdiContribution")}</p>
+                <p className="max-w-3xl text-body-base leading-relaxed text-muted-foreground">{t("about.founderAdiContribution")}</p>
                 <div className="flex flex-wrap gap-x-5 gap-y-2">
                   <ExternalProfileLink href="https://adihnursyam.com" icon={<Globe className="size-3.5" />}>
                     {t("about.founderPortfolio")}
@@ -155,7 +155,7 @@ export function AboutClient() {
                       <p className="text-body-2xs font-bold uppercase tracking-widest text-primary">{t(`about.founder${founder.id === "adi" ? "Adi" : founder.id === "dawam" ? "Dawam" : founder.id === "heidi" ? "Heidi" : "Raihan"}Role`)}</p>
                       <h3 className="mt-1 font-heading text-body-base font-bold leading-tight text-foreground">{founder.name}</h3>
                     </div>
-                    <p className="text-body-sm leading-relaxed text-muted-foreground">{t(`about.founder${founder.id === "adi" ? "Adi" : founder.id === "dawam" ? "Dawam" : founder.id === "heidi" ? "Heidi" : "Raihan"}Bio`)}</p>
+                    <p className="max-w-3xl text-body-sm leading-relaxed text-muted-foreground">{t(`about.founder${founder.id === "adi" ? "Adi" : founder.id === "dawam" ? "Dawam" : founder.id === "heidi" ? "Heidi" : "Raihan"}Bio`)}</p>
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
                       {"website" in founder.socials && founder.socials.website ? (
                         <ExternalProfileLink href={founder.socials.website} icon={<Globe className="size-3.5" />}>

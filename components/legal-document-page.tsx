@@ -88,7 +88,7 @@ export async function LegalDocumentPage({
                   >
                     {section.title}
                   </h2>
-                  <div className="mt-(--related-gap) grid gap-(--paragraph-gap) text-body-base [&>p]:m-0 text-muted-foreground [&_a]:font-semibold [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline [&_li]:pl-1 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:ml-5 [&_ul]:list-disc [&_ul]:space-y-2">
+                  <div className="mt-(--related-gap) grid max-w-4xl gap-(--paragraph-gap) text-body-base [&>p]:m-0 text-muted-foreground [&_a]:font-semibold [&_a]:text-primary [&_a]:underline-offset-4 [&_a:hover]:underline [&_li]:pl-1 [&_strong]:font-semibold [&_strong]:text-foreground [&_ul]:ml-5 [&_ul]:list-disc [&_ul]:space-y-2">
                     {section.content}
                   </div>
                 </section>
