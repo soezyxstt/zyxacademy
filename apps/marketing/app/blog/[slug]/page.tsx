@@ -69,7 +69,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
   return (
     <article className="min-h-screen bg-background pb-20">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }} />
-      <div className="max-w-7xl mx-auto px-(--page-gutter) py-6 md:py-8">
+      <div className="w-full px-(--page-gutter) py-6 md:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-(--reading-section-gap) lg:gap-section-sm items-start">
           <div className="lg:col-span-9 space-y-(--section-gap)">
             <div className="min-w-0 space-y-(--section-gap)">

@@ -14,7 +14,7 @@ const fontFiles = [["Inter", "Regular", 400], ["Inter", "Medium", 500], ["Inter"
 const fixtureFile = "tests/visual/fixtures/student-quiz-player.tsx";
 const sourceFiles = [fixtureFile, "components/course/quiz-player.tsx", "components/course/course-page-shell.tsx",
   "features/student-assessment/ui/mobile/quiz-player-mobile.tsx", "features/student-assessment/ui/shared/quiz-player-parts.tsx",
-  "app/(student)/courses/[id]/quiz/[quizId]/page.tsx", "app/globals.css", "messages/id/learning.json", "messages/id/studentCourse.json",
+  "app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx", "app/globals.css", "messages/id/learning.json", "messages/id/studentCourse.json",
   "tests/visual/native-parallel/student/quiz-player-reference.spec.ts", "tests/visual/fixtures/interactive-document-build.ts",
   "hooks/use-quiz-player.ts", "lib/quiz/player-state.ts", "packages/native-parity/student/assessment/quiz-player-fixture.ts",
   "packages/native-parity/student/fixture-request.ts", "apps/mobile-native/features/student/assessment/player.tsx",

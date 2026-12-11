@@ -85,7 +85,7 @@ export function StudentCourseOverviewView({ href = (path: string) => path, cours
   ];
 
   return (
-      <CoursePageShell title={course.title} description={course.description ?? ""} icon={BookOpen} maxWidth="7xl" hideMobileTitle>
+      <CoursePageShell title={course.title} description={course.description ?? ""} icon={BookOpen} hideMobileTitle>
         <Reveal>
           <CourseShortcutAction courseId={course.id} title={course.title} />
           {course.pricing && <div className="mb-3"><CoursePricingLabel pricing={course.pricing} /></div>}

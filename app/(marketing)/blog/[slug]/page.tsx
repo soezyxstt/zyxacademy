@@ -99,7 +99,7 @@ export default async function BlogDetailPage({ params }: { params: Promise<{ slu
         />
       ) : null}
       {/* Outer Wrapper with tight top padding (SiteMain handles header space) */}
-      <div className="max-w-7xl mx-auto px-(--page-gutter) py-6 md:py-8">
+      <div className="w-full px-(--page-gutter) py-6 md:py-8">
 
         {/* 2-Column Grid on Large Screens */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-(--reading-section-gap) lg:gap-section-sm items-start">

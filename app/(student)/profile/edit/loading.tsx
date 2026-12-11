@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 export default function StudentProfileEditLoading() {
   return (
-    <ApplicationPage role="status" maxWidth="7xl" spacing="space-y-(--compact-gap)">
+    <ApplicationPage role="status" spacing="space-y-(--compact-gap)">
       <TranslatedText namespace="ui" messageKey="status.loading" className="sr-only" />
       <PageHeader title={<TranslatedText namespace="student" messageKey="profile.editTitle" />} />
       <div className="space-y-(--group-gap)" aria-hidden="true">

@@ -8,7 +8,7 @@ route	action_family	source_status	web_entry	native_entry
 /admin/ast-inspector	Compile, inspect, import, export and copy scoped JSON	connected	app/(admin)/admin/(content)/ast-inspector/ast-inspector-client.tsx	apps/mobile-native/features/operations/evaluation/AstInspectorScreen.tsx
 /admin/ast-inspector	Read compiled prose, math, tables, media and bounded visuals	connected	app/(admin)/admin/(content)/ast-inspector/ast-inspector-client.tsx	apps/mobile-native/features/operations/evaluation/AstPreview.tsx
 /admin/authoring-context	Resolve the authorized destination and replace the old route	alias	app/(admin)/admin/(academic)/authoring-context/page.tsx	packages/native-parity/academic/administration/live.ts
-/admin/blog	Browse or open a draft and share its published article address	connected	app/(admin)/admin/blog/page.tsx	apps/mobile-native/features/operations/management/blog.tsx
+/admin/blog	Browse or open a draft and share its published article address	connected	app/(admin)/admin/blog/(index)/page.tsx	apps/mobile-native/features/operations/management/blog.tsx
 /admin/blog/[id]/edit	Edit and save or publish with revision handling	connected	components/admin/markdown-editor.tsx	apps/mobile-native/features/operations/management/blog.tsx
 /admin/blog/[id]/edit	Inspect the draft Markdown preview, copy code, and add, edit, remove or drag interactive graph entries	connected	components/admin/markdown-editor.tsx	apps/mobile-native/features/operations/management/blog.tsx
 /admin/blog/[id]/edit	Upload cover and body images, insert YouTube and generate an empty summary	connected	components/admin/markdown-editor.tsx	apps/mobile-native/features/operations/management/blog.tsx

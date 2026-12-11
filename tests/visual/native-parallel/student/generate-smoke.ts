@@ -12,10 +12,13 @@ type Step = { tap: Marker } | { assert: Marker } | { absent: Marker } | { scroll
 type Case = { source: string; route: string; area: StudentArea; id: string; path: string; scenario: string; theme: string; marker?: Marker; reason?: string; limitation?: string; steps?: Step[] };
 const webRoutes = (await readFile("plans/native-parallel/routes.tsv", "utf8")).trim().split("\n").slice(1)
   .map(line => line.split("\t")).filter(([owner]) => owner === "student").map(([, path]) => path);
-const sourceFor = (pattern: string) => `app/(student)${pattern}/page.tsx`;
+const patternOf = (path: string) =>
+  path.replace(/^app\/\(student\)/, "").replace(/\/page\.tsx$/, "").replace(/\/\([^/]+\)/g, "") || "/";
+const sourceByPattern = new Map(webRoutes.map(path => [patternOf(path), path]));
+const sourceFor = (pattern: string) => sourceByPattern.get(pattern) ?? `app/(student)${pattern}/page.tsx`;
 const allPatterns = Object.values(studentPatterns).flat();
 if (allPatterns.length !== 50 || new Set(allPatterns).size !== 50 || webRoutes.length !== 50 ||
-    webRoutes.some(path => !allPatterns.some(pattern => sourceFor(pattern) === path))) throw new Error("Native routes and Student route inventory differ");
+    allPatterns.some(pattern => !sourceByPattern.has(pattern))) throw new Error("Native routes and Student route inventory differ");
 const cases: Case[] = [];
 function add(area: StudentArea, pattern: string, id: string, path: string, scenario: string, theme: string, marker?: Marker, reason?: string, steps?: Step[]) {
   if (!matchStudentRoute(path) || matchStudentRoute(path)?.pattern !== pattern) throw new Error(`Bad route for ${id}: ${path}`);

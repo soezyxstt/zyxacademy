@@ -16,7 +16,7 @@ describe("demo product selection", () => {
     expect(Object.fromEntries(parsed.searchParams)).toEqual({ course: "c", articleId: "article", flashcardSetId: "new", quizOffset: "3" });
   });
   test("both routes reject foreign selection when the scoped resolver returns null", () => {
-    for (const path of ["app/(marketing)/demo/page.tsx", "app/(marketing)/demo/[view]/page.tsx"]) {
+    for (const path of ["app/(marketing)/demo/(index)/page.tsx", "app/(marketing)/demo/[view]/page.tsx"]) {
       const source = readFileSync(path, "utf8");
       expect(source).toContain("selection={parsed.selection}");
       expect(source).toContain("getDemoExperience(courseId, selection)");

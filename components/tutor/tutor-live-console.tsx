@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Radio, Trophy, Users, AlertTriangle, Play, ChevronRight, CheckCircle2, StopCircle } from "lucide-react";
+import { Radio, Trophy, Users, AlertTriangle, Play, ChevronRight, CheckCircle2, StopCircle } from "lucide-react";
+import { TutorLiveSetupSkeleton } from "@/components/tutor/loading-skeletons";
 import { useLiveQuizSocket } from "@/components/live/use-live-quiz-socket";
 import { MathText } from "@/components/course/math-text";
 import { QuestionSourceCitation } from "@/components/course/question-source-citation";
@@ -205,9 +206,9 @@ export function TutorLiveConsole({ courseId, courseTitle }: TutorLiveConsoleProp
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-        <Loader2 className="size-6 animate-spin" />
-        <p className="mt-2 text-body-sm">{t("loading")}</p>
+      <div role="status">
+        <span className="sr-only">{t("loading")}</span>
+        <TutorLiveSetupSkeleton />
       </div>
     );
   }

@@ -3,7 +3,7 @@
 `scan.py` emits a deterministic JSON source inventory for review. From the checkout root:
 
 ```sh
-python3 scripts/native-readiness/scan.py --page 'app/(student)/dashboard/page.tsx' > /tmp/dashboard-inventory.json
+python3 scripts/native-readiness/scan.py --page 'app/(student)/dashboard/(index)/page.tsx' > /tmp/dashboard-inventory.json
 python3 scripts/native-readiness/scan.py --all --max-depth 2 > /tmp/pages-inventory.json
 python3 -m unittest discover -s scripts/native-readiness -p 'test_*.py'
 ```
@@ -18,7 +18,7 @@ Traversal is bounded by import depth. A `depth_limit` edge identifies an unvisit
 
 ```sh
 bun test scripts/native-readiness/symbols.test.ts
-bun scripts/native-readiness/symbols.ts --file 'app/(student)/dashboard/page.tsx' > /tmp/dashboard-symbols.json
+bun scripts/native-readiness/symbols.ts --file 'app/(student)/dashboard/(index)/page.tsx' > /tmp/dashboard-symbols.json
 ```
 
 For a CI artifact after dependency installation, run the following and upload `artifacts/native-readiness/symbols.json` with the checkout commit and test results:

@@ -7,10 +7,10 @@ const source = (path: string) => readFileSync(path, "utf8");
 
 describe("student course access surface contract", () => {
   test("requires an authenticated session on every standard course entry point", () => {
-    const overview = source("app/(student)/courses/[id]/page.tsx");
-    const materialList = source("app/(student)/courses/[id]/material/page.tsx");
+    const overview = source("app/(student)/courses/[id]/(index)/page.tsx");
+    const materialList = source("app/(student)/courses/[id]/material/(index)/page.tsx");
     const materialDetail = source("app/(student)/courses/[id]/material/[materialId]/page.tsx");
-    const quizList = source("app/(student)/courses/[id]/quiz/page.tsx");
+    const quizList = source("app/(student)/courses/[id]/quiz/(index)/page.tsx");
     const flashcards = source("app/(student)/courses/[id]/flashcard/page.tsx");
 
     expect(overview).toContain("redirect(`/sign-in?next=${encodeURIComponent(`/courses/${id}`)}`)");
@@ -24,7 +24,7 @@ describe("student course access surface contract", () => {
 
   test("keeps legacy and canonical Diktat PDFs course-bound", () => {
     const utils = source("lib/course-utils.ts");
-    const list = source("app/(student)/courses/[id]/material/page.tsx");
+    const list = source("app/(student)/courses/[id]/material/(index)/page.tsx");
     const detail = source("app/(student)/courses/[id]/material/[materialId]/page.tsx");
     const route = source("app/api/courses/[id]/diktats/[diktatId]/pdf/route.ts");
     const pdfPath = source("lib/student/diktat-pdf.ts");
@@ -45,9 +45,9 @@ describe("student course access surface contract", () => {
   });
 
   test("uses the same server-approved Free quiz IDs at the client boundary", () => {
-    const list = source("app/(student)/courses/[id]/quiz/page.tsx");
+    const list = source("app/(student)/courses/[id]/quiz/(index)/page.tsx");
     const client = source("app/(student)/courses/[id]/quiz/quiz-list-client.tsx");
-    const detail = source("app/(student)/courses/[id]/quiz/[quizId]/page.tsx");
+    const detail = source("app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx");
 
     expect(list).toContain("getStudentVisibleCourseQuizzes(id, studentId)");
     expect(list).toContain("freeEligibleTemplateIds");
@@ -67,7 +67,7 @@ describe("student course access surface contract", () => {
   });
 
   test("binds quiz draft and attempt access to the central course policy", () => {
-    const page = source("app/(student)/courses/[id]/quiz/[quizId]/page.tsx");
+    const page = source("app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx");
     const route = source("app/api/quiz/attempts/route.ts");
 
     expect(page).toContain("resolveCourseAccess");
@@ -83,7 +83,7 @@ describe("student course access surface contract", () => {
   });
 
   test("does not serialize answer keys into an active quiz player", () => {
-    const page = source("app/(student)/courses/[id]/quiz/[quizId]/page.tsx");
+    const page = source("app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx");
     const activeBlock = page.slice(page.indexOf("if (targetAttempt?.status === \"in_progress\")"), page.indexOf("// Unified State"));
     expect(activeBlock).toContain("const questions = records(targetAttemptSnapshot!.questionsSnapshot)");
     expect(activeBlock).toContain("questions: questions.map((raw, idx) => projectQuizPlayerQuestion(raw, idx + 1, locale))");

@@ -339,14 +339,21 @@ describe("Course Overview and Mastery Refactor", () => {
       expect(mixedMarkup).not.toContain(">0%<");
     });
 
-    test("ApplicationPage applies max-w-7xl mx-auto when maxWidth 7xl is specified", () => {
-      const markup7xl = renderToStaticMarkup(
+    test("ApplicationPage renders full width without max-w-7xl cap", () => {
+      const markupDefault = renderToStaticMarkup(
+        <ApplicationPage>
+          <div>Content</div>
+        </ApplicationPage>
+      );
+      expect(markupDefault).not.toContain("max-w-7xl");
+      expect(markupDefault).toContain("max-w-full");
+
+      const markupCompat = renderToStaticMarkup(
         <ApplicationPage maxWidth="7xl">
           <div>Content</div>
         </ApplicationPage>
       );
-      expect(markup7xl).toContain("max-w-7xl");
-      expect(markup7xl).toContain("mx-auto");
+      expect(markupCompat).not.toContain("max-w-7xl");
 
       const markupFull = renderToStaticMarkup(
         <ApplicationPage maxWidth="full">

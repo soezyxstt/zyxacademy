@@ -17,7 +17,7 @@ export function StudentProfileView({ name, image, frameId, themeId, title, zyraA
  locale?: string; name: string; image?: string | null; frameId?: string | null; themeId?: string | null; title?: string | null; zyraAvatarId?: string | null; suitId?: string | null; actionId?: string | null; academicInfo: string; rank: RankKey; baseXpMicro: number; bonusXpMicro: number; lpBalance: number;
  stats?: { completedCount: number; submissionCount: number; averageScore: number | null }; enrollments: { id: string; title: string; href?: string }[]; badges: { family: string; tier: number }[]; featuredBadgeIds: string[]; labels: ProfileLabels; links: ProfileLinks; followSection?: ReactNode;
 }) {
- return <ApplicationPage maxWidth="7xl" spacing="space-y-(--compact-gap)"><PageHeader title={labels.pageTitle} icon={UserRound} actions={
+ return <ApplicationPage spacing="space-y-(--compact-gap)"><PageHeader title={labels.pageTitle} icon={UserRound} actions={
    <TooltipProvider><Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon-lg">
      <Link href={links.edit} aria-label={labels.edit}><Pencil aria-hidden /></Link>
    </Button></TooltipTrigger><TooltipContent>{labels.edit}</TooltipContent></Tooltip></TooltipProvider>

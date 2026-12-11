@@ -768,7 +768,7 @@ export const operationsCatalog = [
     "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
-    "source": "app/(admin)/admin/(academic)/courses/[slug]/analytics/page.tsx",
+    "source": "app/(admin)/admin/(academic)/courses/[slug]/analytics/(index)/page.tsx",
     "actions": [],
     "tools": [
       "chapters.archive",
@@ -832,7 +832,7 @@ export const operationsCatalog = [
     "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
-    "source": "app/(admin)/admin/(academic)/courses/[slug]/documents/page.tsx",
+    "source": "app/(admin)/admin/(academic)/courses/[slug]/documents/(index)/page.tsx",
     "actions": [],
     "tools": [
       "chapters.archive",
@@ -928,7 +928,7 @@ export const operationsCatalog = [
     "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
-    "source": "app/(admin)/admin/(academic)/courses/[slug]/page.tsx",
+    "source": "app/(admin)/admin/(academic)/courses/[slug]/(index)/page.tsx",
     "actions": [],
     "tools": [
       "chapters.archive",
@@ -1056,7 +1056,7 @@ export const operationsCatalog = [
     "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
-    "source": "app/(admin)/admin/(academic)/courses/[slug]/quizzes/page.tsx",
+    "source": "app/(admin)/admin/(academic)/courses/[slug]/quizzes/(index)/page.tsx",
     "actions": [],
     "tools": [
       "chapters.archive",
@@ -1152,7 +1152,7 @@ export const operationsCatalog = [
     "reason": "Native Idea Bundle content edits, review reset, final decisions, publication, withdrawal and draft discard reuse the human Admin session and current bundle revision. The existing run-scoped authoring MCP tools retain their separate grants and consent. See docs/operations/admin-mcp.md for exact tool boundaries."
   },
   {
-    "source": "app/(admin)/admin/(academic)/courses/[slug]/review/page.tsx",
+    "source": "app/(admin)/admin/(academic)/courses/[slug]/review/(index)/page.tsx",
     "actions": [],
     "tools": [
       "chapters.archive",
@@ -1409,7 +1409,7 @@ export const operationsCatalog = [
     "reason": "Manual flashcard CRUD and same-record translations use the Admin session and shared course-scoped web and native service. Bundle translations are managed through the published authoring revision tools."
   },
   {
-    "source": "app/(admin)/admin/(academic)/courses/page.tsx",
+    "source": "app/(admin)/admin/(academic)/courses/(index)/page.tsx",
     "actions": [],
     "tools": [
       "chapters.archive",
@@ -1735,7 +1735,7 @@ export const operationsCatalog = [
     "reason": "Related MCP operations are implemented; this source may contain additional UI actions. See docs/operations/admin-mcp.md for exact supported boundaries."
   },
   {
-    "source": "app/(admin)/admin/blog/page.tsx",
+    "source": "app/(admin)/admin/blog/(index)/page.tsx",
     "actions": [],
     "tools": [
       "blog.create",

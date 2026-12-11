@@ -6,7 +6,7 @@ describe("Quiz Timeout and Submission Invariant Contracts", () => {
   const normalize = (s: string) => s.replace(/\r\n/g, "\n");
   const submitRouteCode = normalize(readFileSync("app/api/quiz/attempts/[id]/route.ts", "utf8"));
   const quizPlayerCode = ["components/course/quiz-player.tsx", "features/student-assessment/ui/desktop/quiz-player-desktop.tsx", "features/student-assessment/ui/mobile/quiz-player-mobile.tsx", "hooks/use-quiz-player.ts", "lib/quiz/player-state.ts"].map(path => normalize(readFileSync(path, "utf8"))).join("\n");
-  const studentQuizPageCode = normalize(readFileSync("app/(student)/courses/[id]/quiz/[quizId]/page.tsx", "utf8"));
+  const studentQuizPageCode = normalize(readFileSync("app/(student)/courses/[id]/quiz/[quizId]/(index)/page.tsx", "utf8"));
   const featuresDocCode = normalize(readFileSync("docs/features.md", "utf8"));
 
   it("ensures submit route does not reject timeout submissions with 403 QUIZ_TIME_EXPIRED", () => {

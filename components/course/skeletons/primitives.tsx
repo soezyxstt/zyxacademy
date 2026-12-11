@@ -55,7 +55,6 @@ export function CourseRouteLoadingShell({
   return (
     <ApplicationPage
       role="status"
-      maxWidth="7xl"
       spacing="space-y-(--compact-gap)"
       className={cn("relative", className)}
       data-testid={testId}

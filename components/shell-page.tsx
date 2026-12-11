@@ -13,7 +13,7 @@ type ShellPageProps = {
 
 export function ShellPage({ title, children, className }: ShellPageProps) {
   return (
-    <ApplicationPage className={cn("relative pb-8", className)}>
+    <ApplicationPage maxWidth="full" className={cn("relative pb-8", className)}>
       <Reveal>
         <PageHeader title={title} />
       </Reveal>
