@@ -154,7 +154,12 @@ const quizDetailResponseSchema = z.object({
     z.object({
       questionId: z.string(),
       prompt: z.string(),
-      options: z.array(z.string()),
+      options: z.array(
+        z.union([
+          z.string(),
+          z.object({ text: z.string().nullable().optional() }).transform((o) => o.text ?? ""),
+        ]),
+      ),
       correctIndices: z.array(z.number()),
       tags: z.array(z.string()),
       difficulty: z.string(),
@@ -179,50 +184,68 @@ const quizDetailResponseSchema = z.object({
       id: z.string(),
       sampleSize: z.number(),
       summary: z.string().nullable().optional().transform((v) => v ?? ""),
-      insights: z.object({
-        summaryOverview: z.string().default(""),
-        misconceptions: z
-          .array(
-            z.object({
-              concept: z.string(),
-              description: z.string(),
-              frequency: z.enum(["high", "medium", "low"]),
-              targetedQuestions: z.array(z.string()).optional(),
-            }),
-          )
-          .default([]),
-        teachingRecommendations: z
-          .array(
-            z.object({
-              topic: z.string(),
-              actionItem: z.string(),
-              rationale: z.string(),
-            }),
-          )
-          .default([]),
-        hardestQuestionsAnalysis: z
-          .array(
-            z.object({
-              questionId: z.string(),
-              promptSnippet: z.string(),
-              accuracyRate: z.number(),
-              diagnosis: z.string(),
-              distractorTrap: z.string(),
-            }),
-          )
-          .default([]),
-        easiestQuestionsAnalysis: z
-          .array(
-            z.object({
-              questionId: z.string(),
-              promptSnippet: z.string(),
-              accuracyRate: z.number(),
-              reason: z.string(),
-            }),
-          )
-          .default([]),
-        actionableNextSteps: z.array(z.string()).default([]),
-      }),
+      insights: z
+        .object({
+          summaryOverview: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+          misconceptions: z
+            .array(
+              z.object({
+                concept: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                description: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                frequency: z
+                  .string()
+                  .transform((v): "high" | "medium" | "low" => {
+                    const normalized = v.trim().toLowerCase();
+                    if (normalized === "high" || normalized === "medium" || normalized === "low") {
+                      return normalized;
+                    }
+                    return "medium";
+                  })
+                  .catch("medium"),
+                targetedQuestions: z.array(z.string()).optional().catch(undefined),
+              }),
+            )
+            .catch([]),
+          teachingRecommendations: z
+            .array(
+              z.object({
+                topic: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                actionItem: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                rationale: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+              }),
+            )
+            .catch([]),
+          hardestQuestionsAnalysis: z
+            .array(
+              z.object({
+                questionId: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                promptSnippet: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                accuracyRate: z.coerce.number().catch(0),
+                diagnosis: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                distractorTrap: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+              }),
+            )
+            .catch([]),
+          easiestQuestionsAnalysis: z
+            .array(
+              z.object({
+                questionId: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                promptSnippet: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+                accuracyRate: z.coerce.number().catch(0),
+                reason: z.string().nullable().optional().transform((v) => v ?? "").catch(""),
+              }),
+            )
+            .catch([]),
+          actionableNextSteps: z.array(z.string()).catch([]),
+        })
+        .catch({
+          summaryOverview: "",
+          misconceptions: [],
+          teachingRecommendations: [],
+          hardestQuestionsAnalysis: [],
+          easiestQuestionsAnalysis: [],
+          actionableNextSteps: [],
+        }),
       createdAt: z.string(),
     })
     .nullable(),

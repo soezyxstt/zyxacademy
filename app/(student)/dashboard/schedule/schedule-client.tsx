@@ -220,14 +220,15 @@ export function StudentScheduleClient({ selectedCourse, initialData = null, fetc
     if (isDemo || snapshotTime.current === fetchedAt) return;
     snapshotTime.current = fetchedAt;
     if (fetchedAt < lastMutation.current || !initialData || !initialWeekStart) return;
-    const initialKey = selectedCourse?.id
-      ? ([...queryKeys.student.schedule(initialWeekStart, accountId), selectedCourse.id] as const)
+    if (accountId && initialData?.user?.id && accountId !== initialData.user.id) return;
+    const initialKey = selectedCourseId
+      ? ([...queryKeys.student.schedule(initialWeekStart, accountId), selectedCourseId] as const)
       : queryKeys.student.schedule(initialWeekStart, accountId);
     const currentState = queryClient.getQueryState(initialKey);
     if (!currentState?.dataUpdatedAt || fetchedAt > currentState.dataUpdatedAt) {
       queryClient.setQueryData(initialKey, initialData, { updatedAt: fetchedAt });
     }
-  }, [isDemo, fetchedAt, initialData, initialWeekStart, selectedCourse?.id, accountId, queryClient]);
+  }, [isDemo, fetchedAt, initialData, initialWeekStart, selectedCourseId, accountId, queryClient]);
 
   const lastErrorAt = useRef(0);
   useEffect(() => {
