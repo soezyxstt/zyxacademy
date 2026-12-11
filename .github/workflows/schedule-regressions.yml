@@ -31,7 +31,7 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-1.4.5-
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Restore PGlite migrated template
         uses: actions/cache@v4
@@ -39,16 +39,19 @@ jobs:
           path: .cache/pglite/
           key: ${{ runner.os }}-pglite-v1-${{ hashFiles('drizzle-postgres/*.sql') }}
 
-      - name: Run schedule regression contracts
-        run: >-
-          bun test
-          tests/contracts/tutorial-week-policy.test.ts
-          tests/contracts/group-name-policy.test.ts
-          tests/contracts/schedule-calendar-regressions.test.ts
-
-      - name: Verify tutorial booking, refund, and read paths
+      - name: Run schedule regression contracts in parallel
         env:
           SKIP_ENV_VALIDATION: "1"
         run: |
-          bun tests/integration/tutorial-booking-lifecycle.ts
-          bun scripts/test-contracts.ts tests/contracts/tutor-schedule-read-model.test.ts tests/contracts/tutor-schedule-actions.test.ts
+          set -uo pipefail
+          bun test tests/contracts/tutorial-week-policy.test.ts tests/contracts/group-name-policy.test.ts tests/contracts/schedule-calendar-regressions.test.ts &
+          pid1=$!
+          bun tests/integration/tutorial-booking-lifecycle.ts &
+          pid2=$!
+          bun scripts/test-contracts.ts tests/contracts/tutor-schedule-read-model.test.ts tests/contracts/tutor-schedule-actions.test.ts &
+          pid3=$!
+          status=0
+          wait "$pid1" || status=1
+          wait "$pid2" || status=1
+          wait "$pid3" || status=1
+          exit "$status"

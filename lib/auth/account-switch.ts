@@ -1,7 +1,7 @@
 "use client";
 
 import { authClient } from "@/lib/auth-client";
-import { getSafeRedirectPath } from "@/lib/auth-redirect";
+import { resolveSameOriginCallbackUrl } from "@/lib/auth-redirect";
 import { getQueryClient, syncQueryAccount } from "@/lib/query/client";
 import { isPullToRefreshLocked } from "@/lib/pull-to-refresh-lock";
 import {
@@ -144,7 +144,7 @@ export async function startWebAccountSignIn(callbackURL = "/dashboard"): Promise
   await assertCanAddAccount();
   const transition = await prepareAccountTransition(transitionDependencies());
   try {
-    const safeCallback = getSafeRedirectPath(callbackURL);
+    const safeCallback = resolveSameOriginCallbackUrl(callbackURL);
     const result = await authClient.signIn.social({
       provider: "google",
       callbackURL: safeCallback,

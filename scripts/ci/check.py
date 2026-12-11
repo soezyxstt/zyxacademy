@@ -4,6 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 
 parser = argparse.ArgumentParser()
@@ -19,9 +21,14 @@ if args.shards < 1 or not (0 <= args.shard < args.shards):
 plan = json.loads(Path(args.plan).read_text())
 
 
-def run(*cmd):
+def run(*cmd, env=None):
     print('+', ' '.join(cmd), flush=True)
-    subprocess.run(cmd, check=True)
+    if os.name == 'nt' and cmd:
+        search_path = (env or os.environ).get('PATH')
+        resolved = shutil.which(cmd[0], path=search_path)
+        if resolved:
+            cmd = (resolved, *cmd[1:])
+    subprocess.run(cmd, check=True, env=env)
 
 
 def default_workers():
@@ -57,13 +64,26 @@ def test_weight(path):
     weight = file.stat().st_size
     text = file.read_text(errors='replace')
     if 'generate_series' in text:
-        weight += 250_000
+        weight += 180_000
     if any(token in text or token in path for token in ('chromium', 'puppeteer', 'playwright', 'coding-python-runtime')):
-        weight += 200_000
+        weight += 250_000
+    if any(token in path for token in (
+        'cp2-publication-integration',
+        'cp5-product-diktat-pdf',
+        'revision-v4-release',
+        'product-v4-local-operator',
+        'product-v4-execution',
+        'product-v4-document-pairs-local',
+        'admin-ops-ai-runtime',
+        'admin-ops-ai-lifecycle-integration',
+    )):
+        weight += 160_000
     if 'sharp' in text:
-        weight += 120_000
-    if any(token in text for token in ('PGlite', 'helpers/postgres', 'createPostgresTestDb')):
-        weight += 80_000
+        weight += 150_000
+    if any(token in text for token in ('PGlite', 'helpers/postgres', 'createPostgresTestDb', 'pglite-template')):
+        weight += 100_000
+    if 'mock.module' in text:
+        weight += 35_000
     return weight
 
 
@@ -79,6 +99,45 @@ def select_shard(items, shard, shards, loads):
     return buckets[shard]
 
 
+def write_combined_typecheck_config(compiler_tests):
+    """Unify main and affected-test typechecking into one bun check invocation.
+
+    TypeScript's `exclude` filters `include` globs only; explicit `files` entries
+    are always included. Prefixing `tsconfig.json`'s include/exclude with `../../`
+    keeps the exact main program while adding only the affected test files,
+    eliminating duplicate parsing and checking of all ~3,000 app files.
+    """
+    base_include = [
+        'next-env.d.ts',
+        '**/*.ts',
+        '**/*.tsx',
+        '.next/types/**/*.ts',
+        '.next/dev/types/**/*.ts',
+        '**/*.mts',
+    ]
+    base_exclude = ['node_modules', 'workers', 'tests', 'scripts', 'artifacts', 'apps']
+    tsconfig_path = Path('tsconfig.json')
+    if tsconfig_path.is_file():
+        try:
+            parsed = json.loads(tsconfig_path.read_text())
+            if isinstance(parsed.get('include'), list):
+                base_include = parsed['include']
+            if isinstance(parsed.get('exclude'), list):
+                base_exclude = parsed['exclude']
+        except ValueError:
+            pass
+    config = Path('.cache/typecheck/combined.json')
+    config.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        'extends': '../../tsconfig.json',
+        'files': [str(Path(p).resolve()) for p in compiler_tests],
+        'include': [f'../../{entry}' for entry in base_include],
+        'exclude': [f'../../{entry}' for entry in base_exclude],
+    }
+    config.write_text(json.dumps(payload, indent=2) + '\n')
+    return config
+
+
 if args.mode in ('all', 'static'):
     static_commands = []
     if plan['lint_all']:
@@ -88,19 +147,23 @@ if args.mode in ('all', 'static'):
 
     if plan['typecheck'] or plan['test_typecheck'] or (plan['structured_typecheck'] and not plan['typecheck']):
         run('bun', 'run', 'typegen')
-    if plan['typecheck']:
-        static_commands.append(('bun', 'run', 'typecheck'))
-    if plan['test_typecheck']:
-        # Typecheck the affected tests and their full import closure. Do not load
-        # unrelated Playwright specs and fixtures for an ordinary frontend edit.
-        config = Path('.cache/typecheck/tests-selected.json')
-        config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text(json.dumps({
-            'extends': '../../tsconfig.test.json',
-            'include': [str(Path(p).resolve()) for p in plan['compiler_tests']] + [
-                str(Path('next-env.d.ts').resolve())],
-        }, indent=2) + '\n')
+    if plan['typecheck'] and plan['test_typecheck'] and plan['compiler_tests']:
+        config = write_combined_typecheck_config(plan['compiler_tests'])
         static_commands.append(('bun', 'check', '-p', str(config)))
+    else:
+        if plan['typecheck']:
+            static_commands.append(('bun', 'run', 'typecheck'))
+        if plan['test_typecheck']:
+            # Typecheck the affected tests and their full import closure. Do not load
+            # unrelated Playwright specs and fixtures for an ordinary frontend edit.
+            config = Path('.cache/typecheck/tests-selected.json')
+            config.parent.mkdir(parents=True, exist_ok=True)
+            config.write_text(json.dumps({
+                'extends': '../../tsconfig.test.json',
+                'include': [str(Path(p).resolve()) for p in plan['compiler_tests']] + [
+                    str(Path('next-env.d.ts').resolve())],
+            }, indent=2) + '\n')
+            static_commands.append(('bun', 'check', '-p', str(config)))
     if plan['structured_typecheck'] and not plan['typecheck']:
         static_commands.append(('bun', 'run', 'typecheck:structured-articles'))
     if plan['i18n']:
@@ -140,18 +203,26 @@ if args.mode in ('all', 'static'):
         static_commands.append(('bun', 'check', '-p', config))
 
     if plan['python_worker']:
-        for source in sorted(Path('workers/python-runtime').glob('*.mjs')):
-            static_commands.append(('node', '--check', str(source)))
+        python_sources = [str(source) for source in sorted(Path('workers/python-runtime').glob('*.mjs'))]
+        if python_sources:
+            static_commands.append((
+                'node',
+                '-e',
+                'const {execFileSync}=require("node:child_process");'
+                'for(const f of process.argv.slice(1))execFileSync(process.execPath,["--check",f],{stdio:"inherit"});',
+                *python_sources,
+            ))
 
-    run_parallel(static_commands, max_workers=default_workers())
+    # Both oxlint and bun check saturate available cores internally; cap outer
+    # static parallelism to avoid heavy thread thrashing on 4-core runners.
+    run_parallel(static_commands, max_workers=min(3, default_workers()))
 
 ISOLATED_TEST_MARKERS = (
     'mock.module',
     'PGlite',
     'helpers/postgres',
     'createPostgresTestDb',
-    'process.env',
-    'globalThis.',
+    'pglite-template',
     'bun:sqlite',
     'chromium',
     'playwright',
@@ -159,7 +230,19 @@ ISOLATED_TEST_MARKERS = (
     'coding-python-runtime',
     'sharp',
 )
-TEST_BATCH_SIZE = 20
+ENV_OR_GLOBAL_MUTATION = re.compile(
+    r'(?:process\.env(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|(?:\(\s*process\.env\b[^)\n]*\))(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|delete\s+(?:\(\s*)?process\.env\b'
+    r'|Object\.(?:assign|defineProperty|defineProperties)\s*\(\s*(?:\(\s*)?process\.env\b'
+    r'|Reflect\.(?:deleteProperty|set|defineProperty)\s*\(\s*(?:\(\s*)?process\.env\b'
+    r'|globalThis(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|(?:\(\s*globalThis\b[^)\n]*\))(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|delete\s+(?:\(\s*)?globalThis\b'
+    r'|Object\.(?:assign|defineProperty|defineProperties)\s*\(\s*(?:\(\s*)?globalThis\b'
+    r'|Reflect\.(?:deleteProperty|set|defineProperty)\s*\(\s*(?:\(\s*)?globalThis\b)'
+)
+TEST_BATCH_SIZE = 25
 
 
 def needs_isolated_process(path):
@@ -167,7 +250,7 @@ def needs_isolated_process(path):
     if not file.is_file():
         return True
     text = file.read_text(errors='replace')
-    return any(marker in text for marker in ISOLATED_TEST_MARKERS)
+    return any(marker in text for marker in ISOLATED_TEST_MARKERS) or bool(ENV_OR_GLOBAL_MUTATION.search(text))
 
 
 if args.mode in ('all', 'tests'):
@@ -183,16 +266,24 @@ if args.mode in ('all', 'tests'):
         raw_other_tests.extend(str(test) for test in sorted(Path(config).parent.rglob('*.test.ts')))
     other_tests = select_shard(raw_other_tests, args.shard, args.shards, loads)
 
-    if contract_tests:
-        # Stateless contract tests are batched inside test-contracts.ts; stateful ones stay isolated.
-        run('bun', 'scripts/test-contracts.ts', *contract_tests)
-
+    other_commands = []
     if other_tests:
         isolated = []
         batchable = []
         for test in other_tests:
             (isolated if needs_isolated_process(test) else batchable).append(test)
-        commands = [('bun', 'test', '--timeout', '60000', test) for test in isolated]
+        # Preserve heaviest-first ordering from select_shard so long isolated tests start immediately.
+        other_commands = [('bun', 'test', '--timeout', '60000', test) for test in isolated]
         for start in range(0, len(batchable), TEST_BATCH_SIZE):
-            commands.append(('bun', 'test', '--timeout', '60000', *batchable[start:start + TEST_BATCH_SIZE]))
-        run_parallel(commands, max_workers=default_workers())
+            other_commands.append(('bun', 'test', '--timeout', '60000', *batchable[start:start + TEST_BATCH_SIZE]))
+
+    workers = default_workers()
+    if contract_tests and other_tests:
+        # One unified pool inside test-contracts.ts across every test in the
+        # shard, so heavy non-contract tests start alongside heavy contract
+        # tests with no over-subscription and no sequential tail.
+        run('bun', 'scripts/test-contracts.ts', *contract_tests, '--other', *other_tests)
+    elif contract_tests:
+        run('bun', 'scripts/test-contracts.ts', *contract_tests)
+    elif other_commands:
+        run_parallel(other_commands, max_workers=workers)

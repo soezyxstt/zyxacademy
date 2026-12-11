@@ -21,20 +21,23 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-1.4.5-
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Build and validate staging distribution
         run: bun run build:authoring-skills --environment staging
-      - name: Validate catalog, protocol, digests, and importer limits
-        run: bun test tests/contracts/authoring-skills.test.ts
-      - name: Verify quiz authoring and playbook contracts
-        env:
-          SKIP_ENV_VALIDATION: '1'
-          BETTER_AUTH_SECRET: 'ci-quiz-invariant-tests-only-not-a-real-secret'
-        run: bun scripts/test-contracts.ts tests/contracts/authoring-mcp.test.ts tests/contracts/authoring-mcp-playbook.test.ts tests/contracts/question-authoring.test.ts
-      - name: Verify MCP OAuth consent lifecycle
-        env:
-          SKIP_ENV_VALIDATION: '1'
-        run: bun tests/integration/authoring-oauth-consent.ts
+      - name: Validate catalog, protocol, digests, importer limits, quiz contracts, and OAuth consent in parallel
+        run: |
+          set -uo pipefail
+          bun test tests/contracts/authoring-skills.test.ts &
+          pid1=$!
+          SKIP_ENV_VALIDATION='1' BETTER_AUTH_SECRET='ci-quiz-invariant-tests-only-not-a-real-secret' bun scripts/test-contracts.ts tests/contracts/authoring-mcp.test.ts tests/contracts/authoring-mcp-playbook.test.ts tests/contracts/question-authoring.test.ts &
+          pid2=$!
+          SKIP_ENV_VALIDATION='1' bun tests/integration/authoring-oauth-consent.ts &
+          pid3=$!
+          status=0
+          wait "$pid1" || status=1
+          wait "$pid2" || status=1
+          wait "$pid3" || status=1
+          exit "$status"
       - name: Save contract failure logs
         if: failure()
         uses: actions/upload-artifact@v4

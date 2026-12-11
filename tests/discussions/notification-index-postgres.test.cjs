@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
-const { PGlite } = require("@electric-sql/pglite");
+const { createMigratedPGlite } = require("../helpers/pglite-template.cjs");
 const { drizzle } = require("drizzle-orm/pglite");
 
 const isBun = typeof Bun !== "undefined";
@@ -30,7 +30,7 @@ const schema = require("../../db/schema.ts");
 const nodes = plan => [plan, ...(plan.Plans ?? []).flatMap(nodes)];
 
 test("thread notification clearing uses the partial expression index with a skewed unread backlog", { timeout: 300000 }, async () => {
- const client = await PGlite.create();
+ const client = await createMigratedPGlite();
  const queries = [];
  db = drizzle(client, { schema, logger: { logQuery: (sql, params) => queries.push({ sql, params }) } });
  if (isBun) {
@@ -39,8 +39,6 @@ test("thread notification clearing uses the partial expression index with a skew
   bunTest.mock.module("@/lib/db", () => ({ db }));
  }
  try {
-  for (const file of fs.readdirSync(path.join(root, "drizzle-postgres")).filter(file => file.endsWith(".sql")).sort())
-   await client.exec(fs.readFileSync(path.join(root, "drizzle-postgres", file), "utf8"));
   await client.exec(`
    INSERT INTO "user" (id, name, email) VALUES ('index-viewer', 'Viewer', 'index-viewer@example.test'), ('index-author', 'Author', 'index-author@example.test');
    INSERT INTO discussion_channels (id, kind, title) VALUES ('index-global', 'global', 'Global');

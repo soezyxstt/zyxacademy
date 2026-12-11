@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
-const { PGlite } = require("@electric-sql/pglite");
+const { createMigratedPGlite } = require("../helpers/pglite-template.cjs");
 const { drizzle } = require("drizzle-orm/pglite");
 const { eq } = require("drizzle-orm");
 
@@ -47,7 +47,7 @@ const participantVisits = plan => nodes(plan).filter(node => node["Relation Name
  .reduce((total, node) => total + (node["Actual Rows"] + (node["Rows Removed by Filter"] ?? 0)) * node["Actual Loops"], 0);
 
 before(async () => {
- client = await PGlite.create();
+ client = await createMigratedPGlite();
  db = drizzle(client, { schema });
  if (isBun) {
   bunTest.mock.module("server-only", () => ({}));
@@ -60,8 +60,6 @@ before(async () => {
   bunTest.mock.module("@/lib/discussions/notifications", () => ({ clearDiscussionNotificationsThroughSeq: async () => {} }));
  }
  service = require("../../lib/discussions/service.ts");
- for (const file of fs.readdirSync(path.join(root, "drizzle-postgres")).filter(file => file.endsWith(".sql")).sort())
-  await client.exec(fs.readFileSync(path.join(root, "drizzle-postgres", file), "utf8"));
 
  const people = [
   ...Array.from({ length: 9 }, (_, index) => ({ id: `echo-${index}`, name: `Echo 0${index}`, roles: ["student"] })),

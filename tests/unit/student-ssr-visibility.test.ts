@@ -51,4 +51,17 @@ describe("PageTransition SSR Visibility", () => {
     expect(html).toContain("Marketing Title");
     expect(html).not.toMatch(/opacity:\s*0/i);
   });
+
+  it("renders auth routes immediately without lazy Suspense transition wrapping", () => {
+    mockReducedMotion = false;
+    for (const route of ["/sign-in", "/sign-up", "/en/sign-in", "/id/sign-up"]) {
+      mockPathname = route;
+      const html = renderToStaticMarkup(
+        React.createElement(PageTransition, null, React.createElement("form", null, "Auth Form"))
+      );
+      expect(html).toContain("Auth Form");
+      expect(html).toContain('data-page-transition=""');
+      expect(html).not.toMatch(/opacity:\s*0/i);
+    }
+  });
 });

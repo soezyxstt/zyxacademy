@@ -3,5 +3,6 @@ export {
   getOAuthCallbackErrorKey,
   getOAuthCallbackErrorMessage,
   getSafeRedirectPath,
+  resolveSameOriginCallbackUrl,
   type OAuthCallbackErrorKey,
 } from "../packages/native-session/auth-redirect";

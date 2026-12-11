@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
-const { PGlite } = require("@electric-sql/pglite");
+const { createMigratedPGlite } = require("../helpers/pglite-template.cjs");
 const { drizzle } = require("drizzle-orm/pglite");
 
 const isBun = typeof Bun !== "undefined";
@@ -39,7 +39,7 @@ function nodes(plan) {
 }
 
 test("PostgreSQL channel pagination and scoped unread aggregates", { timeout: 300000 }, async () => {
- const client = await PGlite.create();
+ const client = await createMigratedPGlite();
  db = drizzle(client, { schema });
  if (isBun) {
   bunTest.mock.module("server-only", () => ({}));
@@ -51,8 +51,6 @@ test("PostgreSQL channel pagination and scoped unread aggregates", { timeout: 30
  }
  const service = require("../../lib/discussions/service.ts");
  try {
-  for (const file of fs.readdirSync(path.join(root, "drizzle-postgres")).filter(file => file.endsWith(".sql")).sort())
-   await client.exec(fs.readFileSync(path.join(root, "drizzle-postgres", file), "utf8"));
   await client.exec(`
    INSERT INTO "user" (id, name, email, role) VALUES
     ('perf-viewer', 'Viewer', 'perf-viewer@example.test', 'student'),
