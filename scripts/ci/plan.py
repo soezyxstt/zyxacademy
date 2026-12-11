@@ -47,7 +47,7 @@ def git(*args, root=ROOT):
 class Snapshot:
     def __init__(self, revision=None, root=ROOT):
         self.root, self.revision = Path(root), revision
-        self._text, self._edges, self._cat_file = {}, {}, None
+        self._text, self._edges, self._leaves, self._closures, self._under_cache, self._candidate_tests, self._scope_paths, self._cat_file = {}, {}, {}, {}, {}, None, None, None
         if revision:
             data = git('ls-tree', '-r', '-z', '--name-only', revision, root=self.root)
         else:
@@ -129,8 +129,25 @@ class Snapshot:
         self._edges[source] = edges
         return edges
 
+    def test_leaves(self, source):
+        if source in self._leaves:
+            return self._leaves[source]
+        if not source.startswith('tests/'):
+            return frozenset()
+        direct = self.edges(source)
+        leaves = frozenset(
+            resolved for literal in LITERAL.findall(self.read(source))
+            if (resolved := self.resolve(literal, source)) and resolved not in direct
+        )
+        self._leaves[source] = leaves
+        return leaves
+
     def closure(self, roots):
-        seen, leaves, pending = set(), set(), list(roots)
+        key = frozenset(roots)
+        cached = self._closures.get(key)
+        if cached is not None:
+            return cached
+        seen, leaves, pending = set(), set(), list(key)
         while pending:
             source = pending.pop()
             if source in seen:
@@ -140,12 +157,29 @@ class Snapshot:
             # Source-inspection contracts read bytes, not the referenced file's
             # imports. Keep those references as leaves to avoid unrelated suites.
             if source.startswith('tests/'):
-                leaves.update(resolved for literal in LITERAL.findall(self.read(source))
-                            if (resolved := self.resolve(literal, source)) and resolved not in self.edges(source))
-        return seen | leaves
+                leaves.update(self.test_leaves(source))
+        result = seen | leaves
+        self._closures[key] = result
+        return result
 
     def under(self, *prefixes):
-        return {f for f in self.files if f.startswith(prefixes)}
+        cached = self._under_cache.get(prefixes)
+        if cached is None:
+            cached = {f for f in self.files if f.startswith(prefixes)}
+            self._under_cache[prefixes] = cached
+        return cached
+
+    def candidate_tests(self):
+        if self._candidate_tests is None:
+            tests = []
+            for test in sorted(self.under('tests/', 'lib/')):
+                if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS or EXPO_TEST.fullmatch(test):
+                    continue
+                if '@playwright/test' in self.read(test):
+                    continue
+                tests.append(test)
+            self._candidate_tests = tuple(tests)
+        return self._candidate_tests
 
     def runtime(self):
         text = self.read('lib/compute/product-v4-runtime-binding.ts')
@@ -156,6 +190,9 @@ class Snapshot:
 
 
 def scope_paths(snapshot):
+    cached = getattr(snapshot, '_scope_paths', None)
+    if cached is not None:
+        return cached
     runtime = snapshot.runtime()
     worker = snapshot.closure({'workers/neon-background/main.ts'})
     worker |= snapshot.under('workers/neon-background/', 'jobs/', 'scripts/neon/')
@@ -175,7 +212,7 @@ def scope_paths(snapshot):
         'app/(student)/dashboard/schedule/', 'app/(tutor)/tutor/schedule/') | SCHEDULE_TESTS
     schedule_roots |= {'components/admin/academic-schedules-dashboard.tsx', 'components/dashboard/student-group-rename-panel.tsx', 'components/tutor/tutor-schedule-view.tsx', 'lib/groups/group-name-policy.ts'}
     marketing = snapshot.under('apps/marketing/') | LOCKS
-    return {
+    paths = {
         'web': web,
         'worker': worker,
         'marketing': marketing,
@@ -184,6 +221,8 @@ def scope_paths(snapshot):
         'authoring': snapshot.closure(authoring_roots) | LOCKS | {'authoring-skills.lock.json'},
         'schedule': snapshot.closure(schedule_roots) | LOCKS | snapshot.under('drizzle/', 'drizzle-postgres/'),
     }
+    snapshot._scope_paths = paths
+    return paths
 
 
 def plan(changed, head, base=None, force=False):
@@ -195,7 +234,7 @@ def plan(changed, head, base=None, force=False):
         except ValueError:
             # Older history may predate the V4 manifest. Revalidate all surfaces.
             force = True
-    reasons = {key: sorted(changed & set.union(*(m[key] for m in maps))) for key in maps[0]}
+    reasons = {key: sorted(changed & set().union(*(m[key] for m in maps))) for key in maps[0]}
     result = {key: bool(reasons.get(key)) for key in SCOPES}
     for path in changed:
         suffix = PurePosixPath(path).suffix
@@ -254,30 +293,30 @@ def plan(changed, head, base=None, force=False):
     # them when a lib dependency changes; check.py runs them outside the
     # contracts shard (bun test sets NODE_ENV=test, so no credential loads).
     # Expo suites are demoted from the default gate (dispatch workflows only).
-    for test in sorted(head.under('tests/', 'lib/')):
-        if not re.search(r'\.test\.[cm]?[jt]sx?$', test) or test in SCHEDULE_TESTS | AUTHORING_TESTS or EXPO_TEST.fullmatch(test):
-            continue
-        if '@playwright/test' in head.read(test):
-            continue
-        dependencies = head.closure({test}) | (base.closure({test}) if base else set())
-        if (broad or changed & dependencies
+    for test in head.candidate_tests():
+        if (broad
                 or (result['v4'] and test in v4_tests)
-                or (postgres_migration_changed and test == 'tests/contracts/offline-server-sync.test.ts')):
+                or (postgres_migration_changed and test == 'tests/contracts/offline-server-sync.test.ts')
+                or bool(changed & head.closure({test}))
+                or (base is not None and bool(changed & base.closure({test})))):
             selected.append(test)
-    structured_inputs = set()
-    for snapshot in (head, base):
-        if snapshot and 'tsconfig.structured-articles.json' in snapshot.files:
-            config = json.loads(snapshot.read('tsconfig.structured-articles.json'))
-            structured_inputs |= snapshot.closure(config['include'])
-    result['structured_typecheck'] |= broad or bool(changed & structured_inputs) or 'tsconfig.json' in changed
+    if broad or 'tsconfig.json' in changed:
+        result['structured_typecheck'] = True
+    else:
+        structured_inputs = set()
+        for snapshot in (head, base):
+            if snapshot and 'tsconfig.structured-articles.json' in snapshot.files:
+                config = json.loads(snapshot.read('tsconfig.structured-articles.json'))
+                structured_inputs |= snapshot.closure(config['include'])
+        result['structured_typecheck'] |= bool(changed & structured_inputs)
     result['tests'] = selected
     result['worker_projects'] = []
     for config in sorted(f for f in head.files if re.fullmatch(r'workers/[^/]+/tsconfig.json', f)):
+        if broad or 'tsconfig.json' in changed:
+            result['worker_projects'].append(config)
+            continue
         directory = config.rsplit('/', 1)[0] + '/'
-        dependencies = head.closure(head.under(directory))
-        if base:
-            dependencies |= base.closure(base.under(directory))
-        if broad or changed & (dependencies | {'tsconfig.json'}):
+        if changed & head.closure(head.under(directory)) or (base is not None and (changed & base.closure(base.under(directory)))):
             result['worker_projects'].append(config)
     result['python_worker'] = broad or any(p.startswith('workers/python-runtime/') for p in changed)
     # Re-run the test compiler when application edits affect test dependencies too.

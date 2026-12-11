@@ -37,6 +37,12 @@ tests/fixtures/product-learning/*
 **/*.spec.*
 docs
 apps
+plans
+advisor-plans
+workers
+drizzle
+drizzle-postgres
+packages/**/evidence
 *.md
 # Development-only fixture routes import test files excluded above; they return 404 outside development.
 app/visual-fixtures/engineering-3d

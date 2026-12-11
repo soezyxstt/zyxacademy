@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
-const { PGlite } = require("@electric-sql/pglite");
+const { createMigratedPGlite } = require("../helpers/pglite-template.cjs");
 const { drizzle } = require("drizzle-orm/pglite");
 const { eq } = require("drizzle-orm");
 
@@ -40,14 +40,11 @@ const extras = require("../../db/schedule-extras.ts");
 const { parsePostgresNumber } = require("../../lib/db/postgres-result.ts");
 
 before(async () => {
- client = await PGlite.create({ parsers: { 20: parsePostgresNumber, 1700: parsePostgresNumber } });
  const directory = path.join(root, "drizzle-postgres");
  const migrations = fs.readdirSync(directory).filter(file => /^\d{4}_.*\.sql$/.test(file)).sort();
  assert.ok(migrations.length >= 31);
- for (const [index, file] of migrations.entries()) {
-  assert.equal(file.slice(0, 4), String(index).padStart(4, "0"));
-  await client.exec(fs.readFileSync(path.join(directory, file), "utf8"));
- }
+ for (const [index, file] of migrations.entries()) assert.equal(file.slice(0, 4), String(index).padStart(4, "0"));
+ client = await createMigratedPGlite({ parsers: { 20: parsePostgresNumber, 1700: parsePostgresNumber } });
  db = drizzle(client, { schema: { ...schema, ...extras } });
  if (isBun) {
   bunTest.mock.module("server-only", () => ({}));

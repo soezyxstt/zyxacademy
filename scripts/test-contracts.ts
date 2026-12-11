@@ -49,35 +49,59 @@ if (files.some((file) => {
     // Individual tests handle fallback initialization if prewarming fails.
   }
 }
+// Only mutations force isolation; read-only process.env or globalThis references are batchable.
+const envOrGlobalMutation = /(?:process\.env(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*=(?!=)|delete\s+process\.env|Object\.assign\s*\(\s*process\.env|Reflect\.deleteProperty\s*\(\s*process\.env|globalThis(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*=(?!=)|delete\s+globalThis|Object\.defineProperty\s*\(\s*globalThis)/;
 const isolatedMarkers = [
-  "mock.module", "PGlite", "helpers/postgres", "createPostgresTestDb",
-  "process.env", "globalThis", "bun:sqlite", "chromium", "playwright",
-  "puppeteer", "coding-python-runtime", "sharp",
+  "mock.module", "bun:sqlite", "chromium", "playwright",
+  "puppeteer", "coding-python-runtime", "sharp", "postgres-preload",
 ];
-const batchSize = 20;
+const batchSize = 25;
+const postgresBatchSize = 8;
 const isolatedFiles: string[] = [];
-const batchableFiles: string[] = [];
+const postgresBatchableFiles: string[] = [];
+const statelessBatchableFiles: string[] = [];
 for (const file of files) {
   const name = file.replaceAll("\\", "/").split("/").at(-1)!;
-  let isolate = databaseIntegrationFiles.has(name);
-  if (!isolate) {
-    try {
-      const text = readFileSync(file, "utf8");
-      isolate = isolatedMarkers.some((marker) => text.includes(marker));
-    } catch {
-      isolate = true;
-    }
+  if (databaseIntegrationFiles.has(name)) {
+    isolatedFiles.push(file);
+    continue;
   }
-  (isolate ? isolatedFiles : batchableFiles).push(file);
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    isolatedFiles.push(file);
+    continue;
+  }
+  const usesPostgresHelper = text.includes("helpers/postgres") || text.includes("createPostgresTestDb");
+  const hasRawPGlite = text.includes("PGlite") && (!text.includes("createPostgresTestDb") || text.includes("PGlite.create"));
+  const isolate = isolatedMarkers.some((marker) => text.includes(marker)) || hasRawPGlite || envOrGlobalMutation.test(text);
+  if (isolate) {
+    isolatedFiles.push(file);
+  } else if (usesPostgresHelper && !text.includes("mock.module") && !text.includes("postgres-preload") && !envOrGlobalMutation.test(text)) {
+    // Pure helper files create and close their own isolated in-memory PGlite instance per test.
+    postgresBatchableFiles.push(file);
+  } else {
+    statelessBatchableFiles.push(file);
+  }
 }
 const workItems: Array<{ label: string; batch: string[]; preload: string[] }> = [];
+// Preserve heaviest-first argv order within each bucket; isolated work starts first.
 for (const file of isolatedFiles) {
   const preload = ["--preload", "./tests/helpers/server-only-preload.ts"];
   if (databaseIntegrationFiles.has(file.replaceAll("\\", "/").split("/").at(-1)!)) preload.push("--preload", "./tests/helpers/postgres-preload.ts");
   workItems.push({ label: file, batch: [file], preload });
 }
-for (let start = 0; start < batchableFiles.length; start += batchSize) {
-  const batch = batchableFiles.slice(start, start + batchSize);
+for (let start = 0; start < postgresBatchableFiles.length; start += postgresBatchSize) {
+  const batch = postgresBatchableFiles.slice(start, start + postgresBatchSize);
+  workItems.push({
+    label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
+    batch,
+    preload: ["--preload", "./tests/helpers/server-only-preload.ts"],
+  });
+}
+for (let start = 0; start < statelessBatchableFiles.length; start += batchSize) {
+  const batch = statelessBatchableFiles.slice(start, start + batchSize);
   workItems.push({
     label: batch.length === 1 ? batch[0] : `batch[${start + 1}-${start + batch.length}] (${batch[0]})`,
     batch,

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const Module = require("node:module");
 const ts = require("typescript");
-const { PGlite } = require("@electric-sql/pglite");
+const { createMigratedPGlite } = require("../helpers/pglite-template.cjs");
 const { drizzle } = require("drizzle-orm/pglite");
 const { and, eq } = require("drizzle-orm");
 
@@ -38,7 +38,7 @@ const visits = (plan, relation) => nodes(plan).filter(node => node["Relation Nam
  .reduce((total, node) => total + (node["Actual Rows"] + (node["Rows Removed by Filter"] ?? 0)) * node["Actual Loops"], 0);
 
 test("bounded mention writes and visibility with 10,000 empty private channels", { timeout: 300000 }, async () => {
- const client = await PGlite.create();
+ const client = await createMigratedPGlite();
  const executed = [];
  db = drizzle(client, { schema, logger: { logQuery: (sql, params) => executed.push({ sql, params }) } });
  if (isBun) {
@@ -53,8 +53,6 @@ test("bounded mention writes and visibility with 10,000 empty private channels",
  const access = require("../../lib/discussions/access.ts");
  const { notificationVisibility } = require("../../lib/notifications/discussion-history.ts");
  try {
-  for (const file of fs.readdirSync(path.join(root, "drizzle-postgres")).filter(file => file.endsWith(".sql")).sort())
-   await client.exec(fs.readFileSync(path.join(root, "drizzle-postgres", file), "utf8"));
   await client.exec(`
    INSERT INTO "user" (id, name, email) VALUES
     ('core-owner', 'Owner', 'core-owner@example.test'), ('core-tutor', 'Tutor', 'core-tutor@example.test'),

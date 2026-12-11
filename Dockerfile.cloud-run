@@ -2,7 +2,14 @@
 FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
 FROM node:24.22.3-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS node
 
-FROM node AS build
+FROM node AS nextcache-init
+RUN mkdir -p /out && touch /out/.keep
+
+# Overridden in CI via `--build-context nextcache=...` to seed persistent Turbopack cache.
+FROM scratch AS nextcache
+COPY --from=nextcache-init /out /
+
+FROM node AS deps
 WORKDIR /app
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -12,18 +19,22 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 COPY package.json bun.lock .npmrc ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 bun install --frozen-lockfile
+
+FROM deps AS build
 COPY . .
+COPY --from=nextcache / /app/.next/cache/
 ARG CLOUD_RUN_BUILD_ID=local
 ARG CLOUD_RUN_BUILD_ENVIRONMENT=staging
 # Build standalone bundle with persistent Next.js cache, then retain PDF runtime
 # entry points for both Node export conditions in the same builder layer.
 RUN --mount=type=secret,id=public_config,required=true \
     --mount=type=secret,id=sentry_auth_token \
-    --mount=type=cache,target=/app/.next/cache \
     set -eu; \
+    rm -f /app/.next/cache/.keep; \
     NEXT_OUTPUT=standalone NEXT_TELEMETRY_DISABLED=1 NEXT_DEPLOYMENT_ID="$CLOUD_RUN_BUILD_ID" \
     ZYX_CLOUD_RUN=1 CLOUD_RUN_BUILD_ENVIRONMENT="$CLOUD_RUN_BUILD_ENVIRONMENT" ZYX_MCP_ENVIRONMENT="$CLOUD_RUN_BUILD_ENVIRONMENT" NODE_OPTIONS=--max-old-space-size=4096 \
     node deploy/cloud-run/build.mjs; \
+    mkdir -p /app/.next/cache && touch /app/.next/cache/.keep; \
     package_root=.next/standalone/node_modules; \
     mkdir -p "$package_root/pdf-parse/dist/pdf-parse" "$package_root/pdfjs-dist/legacy/build"; \
     cp node_modules/pdf-parse/package.json "$package_root/pdf-parse/"; \
@@ -33,7 +44,18 @@ RUN --mount=type=secret,id=public_config,required=true \
     cp -a node_modules/pdfjs-dist/cmaps node_modules/pdfjs-dist/standard_fonts node_modules/pdfjs-dist/wasm "$package_root/pdfjs-dist/"; \
     rm -f .next/standalone/.env*
 
-FROM node AS runtime
+# Optional CI export target for persisting `/app/.next/cache` via actions/cache.
+# Skipped automatically by plain `docker build` because `runtime` is the final stage.
+FROM scratch AS nextcache-export
+COPY --from=build /app/.next/cache /
+
+FROM node AS runtime-base
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation
+
+FROM runtime-base AS runtime
 ARG CLOUD_RUN_BUILD_ENVIRONMENT=staging
 ARG SOURCE_REVISION
 LABEL org.opencontainers.image.revision="$SOURCE_REVISION"
@@ -44,10 +66,6 @@ ENV NODE_ENV=production \
     ZYX_MCP_ENVIRONMENT="$CLOUD_RUN_BUILD_ENVIRONMENT" \
     HOSTNAME=0.0.0.0 \
     PORT=8080
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    rm -f /etc/apt/apt.conf.d/docker-clean && \
-    apt-get update && apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static/
 COPY --from=build --chown=node:node /app/public ./public/

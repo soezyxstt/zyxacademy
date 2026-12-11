@@ -56,14 +56,24 @@ jobs:
         run: python3 scripts/ci/plan.py
       - name: Check documentation index coverage
         run: python3 scripts/ci/check-docs-index.py
-      - name: Test planner and deployment contracts
-        if: steps.plan.outputs.ci == 'true'
-        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
       - uses: actions/upload-artifact@v4
         with:
           name: ci-plan
           path: artifacts/ci/plan.json
           retention-days: 1
+
+  ci-contracts:
+    name: CI planner and deployment contracts
+    needs: impact
+    if: needs.impact.outputs.ci == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test planner and deployment contracts
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
   static:
     name: Static checks
@@ -97,7 +107,7 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-1.4.5-
-      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Run static checks
         run: python3 scripts/ci/check.py --mode static
 
@@ -168,6 +178,8 @@ jobs:
     if: needs.impact.outputs.marketing == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -178,6 +190,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-1.4.5-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-1.4.5-
+      - uses: actions/cache@v4
+        with:
+          path: apps/marketing/.next/cache
+          key: ${{ runner.os }}-marketing-next-${{ hashFiles('bun.lock', 'apps/marketing/next.config.ts') }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-marketing-next-${{ hashFiles('bun.lock', 'apps/marketing/next.config.ts') }}-
+            ${{ runner.os }}-marketing-next-
       - name: Typecheck and build the marketing app when present
         run: |
           set -euo pipefail
@@ -185,14 +209,8 @@ jobs:
             echo "No apps/marketing/package.json yet; skipping marketing checks."
             exit 0
           fi
+          bun install --frozen-lockfile --ignore-scripts
           cd apps/marketing
-          if [ -f bun.lock ] || [ -f bun.lockb ]; then
-            bun install --frozen-lockfile
-          elif [ -f package-lock.json ]; then
-            npm ci
-          else
-            bun install
-          fi
           if node -e "const s=require('./package.json').scripts||{}; process.exit(s.typecheck ? 0 : 1)"; then
             bun run typecheck
           fi
@@ -219,18 +237,70 @@ jobs:
           node scripts/cloud-run/publish-public-media.mjs
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-      - name: Build and smoke-test the isolated Cloud Run image
+      - uses: actions/cache@v4
+        with:
+          path: .cache/cloud-run-next
+          key: ${{ runner.os }}-cloud-run-next-${{ hashFiles('bun.lock', 'next.config.ts') }}-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-cloud-run-next-${{ hashFiles('bun.lock', 'next.config.ts') }}-
+            ${{ runner.os }}-cloud-run-next-
+      - name: Prepare Cloud Run public config and cache sentinel
+        run: |
+          mkdir -p .cache/cloud-run-next
+          touch .cache/cloud-run-next/.keep
+          printf '{"NEXT_PUBLIC_APP_URL":"https://zyx-academy-staging-edge.16922204.workers.dev"}\n' > "$RUNNER_TEMP/cloud-run-public.json"
+      - id: build-deps
+        name: Build Cloud Run dependencies layer
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.cloud-run
+          target: deps
+          platforms: linux/amd64
+          cache-from: type=gha,scope=cloud-run-deps
+          cache-to: type=gha,scope=cloud-run-deps,mode=max
+          outputs: type=cacheonly
+      - id: build-image
+        name: Build Cloud Run image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.cloud-run
+          platforms: linux/amd64
+          load: true
+          tags: zyx-staging-web:pr-${{ github.sha }}
+          build-contexts: nextcache=.cache/cloud-run-next
+          cache-from: |
+            type=gha,scope=cloud-run-deps
+            type=gha,scope=cloud-run-runtime
+          cache-to: type=gha,scope=cloud-run-runtime,mode=min
+          build-args: |
+            SOURCE_REVISION=${{ github.sha }}
+            CLOUD_RUN_BUILD_ID=pr-smoke
+          secret-files: public_config=${{ runner.temp }}/cloud-run-public.json
+      - id: export-next-cache
+        name: Export Turbopack cache
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.cloud-run
+          target: nextcache-export
+          platforms: linux/amd64
+          build-contexts: nextcache=.cache/cloud-run-next
+          cache-from: type=gha,scope=cloud-run-deps
+          build-args: |
+            SOURCE_REVISION=${{ github.sha }}
+            CLOUD_RUN_BUILD_ID=pr-smoke
+          secret-files: public_config=${{ runner.temp }}/cloud-run-public.json
+          outputs: type=local,dest=.cache/cloud-run-next-out
+      - name: Rotate exported Turbopack cache
+        run: |
+          rm -rf .cache/cloud-run-next
+          mv .cache/cloud-run-next-out .cache/cloud-run-next
+      - name: Smoke-test Cloud Run image
         run: |
           set -euo pipefail
-          printf '{"NEXT_PUBLIC_APP_URL":"https://zyx-academy-staging-edge.16922204.workers.dev"}\n' > "$RUNNER_TEMP/cloud-run-public.json"
           image="zyx-staging-web:pr-$GITHUB_SHA"
-          docker buildx build --load --platform linux/amd64 --file Dockerfile.cloud-run \
-            --cache-from type=gha,scope=cloud-run-pr \
-            --cache-to type=gha,scope=cloud-run-pr,mode=max \
-            --build-arg "SOURCE_REVISION=$GITHUB_SHA" \
-            --build-arg "CLOUD_RUN_BUILD_ID=$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            --secret "id=public_config,src=$RUNNER_TEMP/cloud-run-public.json" \
-            --tag "$image" .
           bash .github/scripts/smoke-cloud-run.sh "$image"
           printf 'PR Cloud Run image size: %s bytes\n' "$(docker image inspect --format '{{.Size}}' "$image")" >> "$GITHUB_STEP_SUMMARY"
 
@@ -271,7 +341,7 @@ jobs:
 
   gate:
     name: CI gate
-    needs: [impact, static, tests, authoring, schedule, plugin, marketing-check, cloud-run-check, worker-check]
+    needs: [impact, ci-contracts, static, tests, authoring, schedule, plugin, marketing-check, cloud-run-check, worker-check]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -286,7 +356,7 @@ jobs:
           results = json.loads(os.environ['RESULTS'])
           failed = [name for name, job in results.items() if job['result'] not in ('success', 'skipped')]
           outputs = results['impact'].get('outputs', {})
-          selected = {'static': 'static', 'tests': 'has_tests', 'authoring': 'authoring', 'schedule': 'schedule', 'plugin': 'plugin', 'marketing-check': 'marketing'}
+          selected = {'static': 'static', 'tests': 'has_tests', 'authoring': 'authoring', 'schedule': 'schedule', 'plugin': 'plugin', 'marketing-check': 'marketing', 'ci-contracts': 'ci'}
           for job, output in selected.items():
               if outputs.get(output) == 'true' and results[job]['result'] != 'success':
                   failed.append(job)
