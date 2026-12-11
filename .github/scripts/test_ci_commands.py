@@ -126,6 +126,10 @@ class CheckCommandsTest(unittest.TestCase):
             'tests/unit/pure-b.test.ts': 'export const b = 2;\n',
             'tests/unit/mocked.test.ts': 'import { mock } from "bun:test"; mock.module("x", () => ({}));\n',
             'tests/unit/env-mut.test.ts': 'process.env.TEST_FLAG = "1";\n',
+            'tests/unit/env-compound.test.ts': 'process.env.SKIP_ENV_VALIDATION ??= "1";\n',
+            'tests/unit/global-assign.test.ts': 'Object.assign(globalThis, { window: {} });\n',
+            'tests/unit/global-cast.test.ts': '(globalThis as any).window = {};\n',
+            'tests/unit/global-delete-cast.test.ts': 'delete (globalThis as any).localStorage;\n',
         }
         mixed, _ = self.run_plan(files=files, tests=list(files))
         self.assertCountEqual(
@@ -133,6 +137,10 @@ class CheckCommandsTest(unittest.TestCase):
             [
                 ['test', '--timeout', '60000', 'tests/unit/mocked.test.ts'],
                 ['test', '--timeout', '60000', 'tests/unit/env-mut.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/env-compound.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/global-assign.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/global-cast.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/global-delete-cast.test.ts'],
                 ['test', '--timeout', '60000', 'tests/unit/pure-a.test.ts', 'tests/unit/pure-b.test.ts'],
             ],
         )

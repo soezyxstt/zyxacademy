@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "oxlint",
-    "typecheck": "bun check"
+    "typecheck": "next typegen && bun check"
   },
   "dependencies": {
     "@tanstack/react-query": "5.108.0",

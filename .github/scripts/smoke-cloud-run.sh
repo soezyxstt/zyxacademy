@@ -9,6 +9,10 @@ scratch="$(mktemp -d)"
 cidfile="$scratch/container-id"
 cleanup() {
   local exit_code=$?
+  if [[ -n "${native_smoke_pid:-}" ]]; then
+    kill "$native_smoke_pid" 2>/dev/null || true
+    wait "$native_smoke_pid" 2>/dev/null || true
+  fi
   if [[ "$exit_code" -ne 0 && -s "$cidfile" ]]; then
     echo '--- Container logs on smoke failure ---' >&2
     docker logs --tail 60 "$(cat "$cidfile")" >&2 || true
@@ -63,6 +67,7 @@ for attempt in {1..225}; do
   sleep 0.2
 done
 wait "$native_smoke_pid"
+native_smoke_pid=""
 
 status() { "${request[@]}" --output /dev/null --write-out '%{http_code}' "$@"; }
 assert_status() {

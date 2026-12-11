@@ -231,13 +231,16 @@ ISOLATED_TEST_MARKERS = (
     'sharp',
 )
 ENV_OR_GLOBAL_MUTATION = re.compile(
-    r'(?:process\.env(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*=(?!=)'
-    r'|delete\s+process\.env'
-    r'|Object\.assign\s*\(\s*process\.env'
-    r'|Reflect\.deleteProperty\s*\(\s*process\.env'
-    r'|globalThis(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*=(?!=)'
-    r'|delete\s+globalThis'
-    r'|Object\.defineProperty\s*\(\s*globalThis)'
+    r'(?:process\.env(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|(?:\(\s*process\.env\b[^)\n]*\))(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|delete\s+(?:\(\s*)?process\.env\b'
+    r'|Object\.(?:assign|defineProperty|defineProperties)\s*\(\s*(?:\(\s*)?process\.env\b'
+    r'|Reflect\.(?:deleteProperty|set|defineProperty)\s*\(\s*(?:\(\s*)?process\.env\b'
+    r'|globalThis(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|(?:\(\s*globalThis\b[^)\n]*\))(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))'
+    r'|delete\s+(?:\(\s*)?globalThis\b'
+    r'|Object\.(?:assign|defineProperty|defineProperties)\s*\(\s*(?:\(\s*)?globalThis\b'
+    r'|Reflect\.(?:deleteProperty|set|defineProperty)\s*\(\s*(?:\(\s*)?globalThis\b)'
 )
 TEST_BATCH_SIZE = 25
 

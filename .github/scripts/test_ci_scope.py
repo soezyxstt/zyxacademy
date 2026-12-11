@@ -340,6 +340,17 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'manifest'):
             ci.plan([], head)
 
+    def test_scope_paths_does_not_mutate_snapshot_caches(self):
+        self.write('workers/neon-background/main.ts', 'export const worker = 1;')
+        self.write('app/page.tsx', 'export default function Page() { return null; }')
+        head = self.snapshot()
+        ci.scope_paths(head)
+        self.assertEqual(head.closure({'workers/neon-background/main.ts'}), frozenset({'workers/neon-background/main.ts'}))
+        self.assertEqual(
+            head.under('app/', 'components/', 'lib/', 'hooks/', 'i18n/', 'messages/', 'public/', 'styles/', 'types/', 'docs/'),
+            frozenset({'app/page.tsx', 'lib/compute/product-v4-runtime-binding.ts'}),
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

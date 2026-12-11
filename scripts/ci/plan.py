@@ -158,14 +158,14 @@ class Snapshot:
             # imports. Keep those references as leaves to avoid unrelated suites.
             if source.startswith('tests/'):
                 leaves.update(self.test_leaves(source))
-        result = seen | leaves
+        result = frozenset(seen | leaves)
         self._closures[key] = result
         return result
 
     def under(self, *prefixes):
         cached = self._under_cache.get(prefixes)
         if cached is None:
-            cached = {f for f in self.files if f.startswith(prefixes)}
+            cached = frozenset(f for f in self.files if f.startswith(prefixes))
             self._under_cache[prefixes] = cached
         return cached
 

@@ -1,5 +1,5 @@
 const { createHash } = require("node:crypto");
-const { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } = require("node:fs");
+const { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const { PGlite } = require("@electric-sql/pglite");
 
@@ -36,13 +36,19 @@ function readDiskTemplate(cachePath) {
 }
 
 async function writeDiskTemplate(cachePath, blob) {
+ let temp;
  try {
   mkdirSync(resolve(cachePath, ".."), { recursive: true });
-  const temp = `${cachePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  temp = `${cachePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   writeFileSync(temp, Buffer.from(await blob.arrayBuffer()));
   renameSync(temp, cachePath);
  } catch {
   // Non-writable cache directories and concurrent writers fall back safely.
+  if (temp) {
+   try {
+    unlinkSync(temp);
+   } catch {}
+  }
  }
 }
 

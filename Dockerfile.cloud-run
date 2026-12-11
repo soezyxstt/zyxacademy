@@ -16,7 +16,16 @@ COPY package.json bun.lock .npmrc ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 bun install --frozen-lockfile --ignore-scripts
 
+FROM node AS runtime-base
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get -o Acquire::Languages=none update && \
+    apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation
+
 FROM deps AS build
+COPY --from=runtime-base /usr/share/ca-certificates /usr/share/ca-certificates
+COPY --from=runtime-base /etc/ssl/certs /etc/ssl/certs
 COPY . .
 COPY --from=nextcache / /app/.next/cache/
 ARG CLOUD_RUN_BUILD_ID=local
@@ -44,13 +53,6 @@ RUN --mount=type=secret,id=public_config,required=true \
 # Skipped automatically by plain `docker build` because `runtime` is the final stage.
 FROM scratch AS nextcache-export
 COPY --from=build /app/.next/cache /
-
-FROM node AS runtime-base
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    rm -f /etc/apt/apt.conf.d/docker-clean && \
-    apt-get -o Acquire::Languages=none update && \
-    apt-get install --yes --no-install-recommends ca-certificates libfontconfig1 fonts-liberation
 
 FROM runtime-base AS runtime
 ARG CLOUD_RUN_BUILD_ENVIRONMENT=staging

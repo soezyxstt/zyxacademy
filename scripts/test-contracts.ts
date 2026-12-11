@@ -68,7 +68,7 @@ if (contractFiles.some((file) => {
   }
 }
 // Only mutations force isolation; read-only process.env or globalThis references are batchable.
-const envOrGlobalMutation = /(?:process\.env(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*=(?!=)|delete\s+process\.env|Object\.assign\s*\(\s*process\.env|Reflect\.deleteProperty\s*\(\s*process\.env|globalThis(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*=(?!=)|delete\s+globalThis|Object\.defineProperty\s*\(\s*globalThis)/;
+const envOrGlobalMutation = /(?:process\.env(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))|(?:\(\s*process\.env\b[^)\n]*\))(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))|delete\s+(?:\(\s*)?process\.env\b|Object\.(?:assign|defineProperty|defineProperties)\s*\(\s*(?:\(\s*)?process\.env\b|Reflect\.(?:deleteProperty|set|defineProperty)\s*\(\s*(?:\(\s*)?process\.env\b|globalThis(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))|(?:\(\s*globalThis\b[^)\n]*\))(?:\.[A-Za-z0-9_$]+|\[[^\]\n]+\])\s*(?:\?\?=|\|\|=|&&=|=(?!=))|delete\s+(?:\(\s*)?globalThis\b|Object\.(?:assign|defineProperty|defineProperties)\s*\(\s*(?:\(\s*)?globalThis\b|Reflect\.(?:deleteProperty|set|defineProperty)\s*\(\s*(?:\(\s*)?globalThis\b)/;
 const isolatedMarkers = [
   "mock.module", "bun:sqlite", "chromium", "playwright",
   "puppeteer", "coding-python-runtime", "sharp", "postgres-preload",
