@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { signIn } from "@/lib/auth-client";
 import { normalizeBrowserHandoffScheme } from "@/lib/native/expo-auth-config";
-import { getSafeRedirectPath } from "@/lib/auth-redirect";
+import { getSafeRedirectPath, resolveSameOriginCallbackUrl } from "@/lib/auth-redirect";
 import { normalizeNativeAuthState } from "@/lib/native/auth-handoff";
 
 function NativeAuthStartContent() {
@@ -31,7 +31,9 @@ function NativeAuthStartContent() {
       state,
       next: safeNext,
     });
-    const callbackURL = `/api/auth/native/complete?${completeParams.toString()}`;
+    const callbackURL = resolveSameOriginCallbackUrl(
+      `/api/auth/native/complete?${completeParams.toString()}`
+    );
     try {
       await signIn.social({
         provider: "google",

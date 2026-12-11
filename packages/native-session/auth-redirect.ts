@@ -44,6 +44,47 @@ export function getSafeRedirectPath(
   }
 }
 
+/**
+ * Resolves a callback URL to a strictly same-origin absolute URL when a valid
+ * http/https origin is available (defaulting to `window.location.origin` in
+ * the browser), falling back to the validated relative path otherwise.
+ *
+ * Always runs `getSafeRedirectPath` first to preserve open-redirect protection.
+ * Passing a same-origin absolute URL lets Better Auth validate against
+ * `trustedOrigins` instead of rejecting percent-encoded or special characters
+ * in relative paths.
+ */
+export function resolveSameOriginCallbackUrl(
+  raw: string | string[] | undefined,
+  origin?: string | null
+): string {
+  const safePath = getSafeRedirectPath(raw);
+  const candidateOrigin =
+    origin !== undefined
+      ? origin
+      : typeof window !== "undefined" && typeof window.location?.origin === "string"
+        ? window.location.origin
+        : null;
+
+  if (!candidateOrigin || candidateOrigin === "null") {
+    return safePath;
+  }
+
+  try {
+    const parsedOrigin = new URL(candidateOrigin);
+    if (parsedOrigin.protocol !== "http:" && parsedOrigin.protocol !== "https:") {
+      return safePath;
+    }
+    const absolute = new URL(safePath, parsedOrigin.origin);
+    if (absolute.origin !== parsedOrigin.origin) {
+      return safePath;
+    }
+    return absolute.toString();
+  } catch {
+    return safePath;
+  }
+}
+
 /** Maps OAuth / auth route query `error` codes to user-visible copy. */
 export function getOAuthCallbackErrorMessage(
   raw: string | string[] | undefined
