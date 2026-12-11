@@ -108,6 +108,36 @@ function git(args: string[], cwd: string): string {
   return result.stdout.toString().trim();
 }
 
+function hasGit(): boolean {
+  try {
+    const result = Bun.spawnSync(["git", "--version"], { stdout: "pipe", stderr: "pipe" });
+    return result.exitCode === 0;
+  } catch {
+    return false;
+  }
+}
+
+async function fetchLockedTarball(repository: string, commit: string, source: string): Promise<void> {
+  const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/.exec(repository);
+  if (!match || !/^[0-9a-f]{40}$/i.test(commit)) {
+    throw new Error(`Cannot fetch skills tarball without git for ${repository}@${commit}`);
+  }
+  const url = `https://github.com/${match[1]}/${match[2]}/archive/${commit}.tar.gz`;
+  const response = await fetch(url, { redirect: "follow" });
+  if (!response.ok) throw new Error(`Skills tarball fetch failed (${response.status}) for ${url}`);
+  const archiveBytes = new Uint8Array(await response.arrayBuffer());
+  mkdirSync(source, { recursive: true });
+  const tarball = resolve(source, ".skills-archive.tar.gz");
+  writeFileSync(tarball, archiveBytes);
+  try {
+    const extract = Bun.spawnSync(["tar", "-xzf", tarball, "--strip-components=1", "-C", source], { stdout: "pipe", stderr: "pipe" });
+    if (extract.exitCode !== 0) throw new Error(`Skills tarball extract failed: ${extract.stderr.toString()}`);
+  } finally {
+    rmSync(tarball, { force: true });
+  }
+  writeFileSync(resolve(source, ".locked-commit"), `${commit}\n`);
+}
+
 if (import.meta.main) {
   const { values } = parseArgs({ options: { environment: { type: "string" }, source: { type: "string" }, output: { type: "string" }, "local-candidate": { type: "boolean", default: false } }, strict: true });
   if (values["local-candidate"] && (!values.source || !values.output || process.env.CI || process.env.VERCEL)) throw new Error("Local candidate requires explicit source/output outside CI and deployment");
@@ -115,21 +145,40 @@ if (import.meta.main) {
   if (environment !== "staging" && environment !== "production") throw new Error("Unknown skills environment");
   const commit = lock[environment];
   const source = resolve(values.source ?? `artifacts/skills-source-${environment}-${commit}`);
+  const gitAvailable = hasGit();
   if (!values.source) {
-    const isCachedAtCommit = existsSync(resolve(source, ".git")) && (() => {
-      const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: source, stdout: "pipe", stderr: "pipe" });
-      if (head.exitCode !== 0 || head.stdout.toString().trim() !== commit) return false;
-      const status = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: source, stdout: "pipe", stderr: "pipe" });
-      return status.exitCode === 0 && status.stdout.toString().trim() === "";
-    })();
-    if (!isCachedAtCommit) {
-      mkdirSync(source, { recursive: true });
-      git(["init"], source);
-      git(["fetch", "--depth=1", lock.repository, commit], source);
-      git(["checkout", "--detach", "FETCH_HEAD"], source);
+    if (gitAvailable) {
+      const isCachedAtCommit = existsSync(resolve(source, ".git")) && (() => {
+        const head = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: source, stdout: "pipe", stderr: "pipe" });
+        if (head.exitCode !== 0 || head.stdout.toString().trim() !== commit) return false;
+        const status = Bun.spawnSync(["git", "status", "--porcelain", "--untracked-files=all"], { cwd: source, stdout: "pipe", stderr: "pipe" });
+        return status.exitCode === 0 && status.stdout.toString().trim() === "";
+      })();
+      if (!isCachedAtCommit) {
+        mkdirSync(source, { recursive: true });
+        git(["init"], source);
+        git(["fetch", "--depth=1", lock.repository, commit], source);
+        git(["checkout", "--detach", "FETCH_HEAD"], source);
+      }
+    } else {
+      const marker = resolve(source, ".locked-commit");
+      const isTarballCached = existsSync(marker) && readFileSync(marker, "utf8").trim() === commit;
+      if (!isTarballCached) {
+        rmSync(source, { recursive: true, force: true });
+        await fetchLockedTarball(lock.repository, commit, source);
+      }
     }
   }
-  if (!values["local-candidate"] && (git(["rev-parse", "HEAD"], source) !== commit || git(["status", "--porcelain", "--untracked-files=all"], source))) throw new Error("Skills source must be clean at locked commit");
+  if (!values["local-candidate"]) {
+    if (gitAvailable && existsSync(resolve(source, ".git"))) {
+      if (git(["rev-parse", "HEAD"], source) !== commit || git(["status", "--porcelain", "--untracked-files=all"], source)) throw new Error("Skills source must be clean at locked commit");
+    } else {
+      const marker = resolve(source, ".locked-commit");
+      if (!existsSync(marker) || readFileSync(marker, "utf8").trim() !== commit) {
+        throw new Error("Skills source must be clean at locked commit");
+      }
+    }
+  }
   const output = resolve(values.output ?? "dist/skills");
   if (values["local-candidate"] && output === resolve("dist/skills")) throw new Error("Local candidate must use a separate output");
   const parent = resolve(output, "..");

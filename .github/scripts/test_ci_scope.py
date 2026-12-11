@@ -236,7 +236,7 @@ class ScopeTest(unittest.TestCase):
         broad = ci.plan([], self.head, force=True)
         self.assertTrue(broad['static'])
         self.assertTrue(broad['has_tests'])
-        self.assertEqual(broad['test_shards'], [0, 1, 2, 3, 4, 5, 6, 7])
+        self.assertEqual(broad['test_shards'], list(range(12)))
 
 
 class HistoryTest(unittest.TestCase):
@@ -339,6 +339,17 @@ class HistoryTest(unittest.TestCase):
         head = ci.Snapshot(root=self.root)
         with self.assertRaisesRegex(ValueError, 'manifest'):
             ci.plan([], head)
+
+    def test_scope_paths_does_not_mutate_snapshot_caches(self):
+        self.write('workers/neon-background/main.ts', 'export const worker = 1;')
+        self.write('app/page.tsx', 'export default function Page() { return null; }')
+        head = self.snapshot()
+        ci.scope_paths(head)
+        self.assertEqual(head.closure({'workers/neon-background/main.ts'}), frozenset({'workers/neon-background/main.ts'}))
+        self.assertEqual(
+            head.under('app/', 'components/', 'lib/', 'hooks/', 'i18n/', 'messages/', 'public/', 'styles/', 'types/', 'docs/'),
+            frozenset({'app/page.tsx', 'lib/compute/product-v4-runtime-binding.ts'}),
+        )
 
 
 if __name__ == '__main__':

@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -16,11 +17,18 @@ class CheckCommandsTest(unittest.TestCase):
             root = Path(directory)
             bin_dir = root / 'bin'
             bin_dir.mkdir()
-            logger = '#!/usr/bin/env python3\nimport json,os,sys\nwith open(os.environ["ARGV_LOG"],"a") as f: f.write(json.dumps(sys.argv)+"\\n")\n'
+            argv_dir = root / 'argv_logs'
+            argv_dir.mkdir()
+            logger = '#!/usr/bin/env python3\nimport json,os,sys,time,uuid\np=os.path.join(os.environ["ARGV_DIR"],f"{time.time_ns():020d}-{os.getpid()}-{uuid.uuid4().hex}.json")\nopen(p,"w").write(json.dumps(sys.argv))\n'
             for command in ['bun', 'node']:
                 file = bin_dir / command
                 file.write_text(logger)
                 file.chmod(0o755)
+                if os.name == 'nt':
+                    py_script = bin_dir / f'{command}_shim.py'
+                    py_script.write_text(logger)
+                    cmd_shim = bin_dir / f'{command}.cmd'
+                    cmd_shim.write_text(f'@"{sys.executable}" "{py_script}" %*\r\n')
             for rel_path, content in (files or {}).items():
                 target = root / rel_path
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -29,11 +37,13 @@ class CheckCommandsTest(unittest.TestCase):
             plan.update({key: [] for key in ['lint_files', 'tests', 'compiler_tests', 'worker_projects']})
             plan.update(overrides)
             (root / 'plan.json').write_text(json.dumps(plan))
-            env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'ARGV_LOG': str(root / 'argv.jsonl')}
-            result = subprocess.run(['python3', str(ROOT / 'scripts/ci/check.py'), 'plan.json', *extra_args], cwd=root, env=env, capture_output=True, text=True)
+            env = {**os.environ, 'PATH': str(bin_dir) + os.pathsep + os.environ['PATH'], 'ARGV_DIR': str(argv_dir)}
+            result = subprocess.run([sys.executable, str(ROOT / 'scripts/ci/check.py'), 'plan.json', *extra_args], cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            lines = (root / 'argv.jsonl').read_text().splitlines() if (root / 'argv.jsonl').exists() else []
-            config = root / '.cache/typecheck/tests-selected.json'
+            lines = [entry.read_text() for entry in sorted(argv_dir.glob('*.json'))]
+            combined = root / '.cache/typecheck/combined.json'
+            selected = root / '.cache/typecheck/tests-selected.json'
+            config = combined if combined.exists() else selected
             return [json.loads(line)[1:] for line in lines], json.loads(config.read_text()) if config.exists() else None
 
     def test_empty_plan_runs_nothing(self):
@@ -45,14 +55,26 @@ class CheckCommandsTest(unittest.TestCase):
         self.assertEqual(len(commands), 1)
         self.assertEqual(commands[0][-2:], ['--', name])
 
-    def test_typegen_precedes_both_compiler_checks(self):
+    def test_typegen_precedes_combined_compiler_check(self):
         commands, config = self.run_plan(typecheck=True, test_typecheck=True, compiler_tests=['tests/a.test.ts'])
         self.assertEqual(commands[0], ['run', 'typegen'])
-        self.assertCountEqual(
+        self.assertEqual(
             commands[1:],
-            [['run', 'typecheck'], ['check', '-p', '.cache/typecheck/tests-selected.json']],
+            [['check', '-p', str(Path('.cache/typecheck/combined.json'))]],
         )
-        self.assertTrue(config['include'][0].endswith('/tests/a.test.ts'))
+        self.assertTrue(config['files'][0].replace('\\', '/').endswith('/tests/a.test.ts'))
+        self.assertEqual(config['extends'], '../../tsconfig.json')
+        self.assertIn('../../**/*.ts', config['include'])
+        self.assertIn('../../tests', config['exclude'])
+
+    def test_test_only_typecheck_uses_tests_selected_config(self):
+        commands, config = self.run_plan(typecheck=False, test_typecheck=True, compiler_tests=['tests/a.test.ts'])
+        self.assertEqual(commands[0], ['run', 'typegen'])
+        self.assertEqual(
+            commands[1:],
+            [['check', '-p', str(Path('.cache/typecheck/tests-selected.json'))]],
+        )
+        self.assertTrue(config['include'][0].replace('\\', '/').endswith('/tests/a.test.ts'))
         self.assertEqual(config['extends'], '../../tsconfig.test.json')
 
     def test_structured_config_runs_typegen_then_its_compiler_only(self):
@@ -67,6 +89,29 @@ class CheckCommandsTest(unittest.TestCase):
         commands, _ = self.run_plan(tests=['tests/contracts/a.test.ts', 'tests/contracts/db.test.ts'])
         self.assertEqual(commands, [['scripts/test-contracts.ts', 'tests/contracts/a.test.ts', 'tests/contracts/db.test.ts']])
 
+    def test_mixed_contract_and_other_tests_unify_into_one_runner(self):
+        files = {
+            'tests/contracts/a.test.ts': 'export const a = 1;\n',
+            'tests/contracts/db.test.ts': 'import { createPostgresTestDb } from "@/tests/helpers/postgres";\n',
+            'tests/unit/pure.test.ts': 'export const b = 2;\n',
+            'tests/unit/mocked.test.ts': 'import { mock } from "bun:test"; mock.module("x", () => ({}));\n',
+        }
+        commands, _ = self.run_plan(files=files, tests=list(files))
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command[0], 'scripts/test-contracts.ts')
+        self.assertIn('--other', command)
+        separator = command.index('--other')
+        self.assertGreater(separator, 1)
+        self.assertCountEqual(
+            command[1:separator],
+            ['tests/contracts/a.test.ts', 'tests/contracts/db.test.ts'],
+        )
+        self.assertCountEqual(
+            command[separator + 1:],
+            ['tests/unit/pure.test.ts', 'tests/unit/mocked.test.ts'],
+        )
+
     def test_bun_test_files_isolate_stateful_and_batch_stateless(self):
         # Missing/unreadable files fail closed into isolated processes.
         commands, _ = self.run_plan(tests=['tests/a.test.ts', 'tests/b.test.ts'])
@@ -74,17 +119,28 @@ class CheckCommandsTest(unittest.TestCase):
             commands,
             [['test', '--timeout', '60000', 'tests/a.test.ts'], ['test', '--timeout', '60000', 'tests/b.test.ts']],
         )
-        # Stateless unit tests batch together; mock.module tests stay isolated.
+        # Stateless unit tests (including read-only process.env reads) batch together;
+        # mock.module and env-mutating tests stay isolated.
         files = {
-            'tests/unit/pure-a.test.ts': 'export const a = 1;\n',
+            'tests/unit/pure-a.test.ts': 'export const a = process.env.CI ?? "1";\n',
             'tests/unit/pure-b.test.ts': 'export const b = 2;\n',
             'tests/unit/mocked.test.ts': 'import { mock } from "bun:test"; mock.module("x", () => ({}));\n',
+            'tests/unit/env-mut.test.ts': 'process.env.TEST_FLAG = "1";\n',
+            'tests/unit/env-compound.test.ts': 'process.env.SKIP_ENV_VALIDATION ??= "1";\n',
+            'tests/unit/global-assign.test.ts': 'Object.assign(globalThis, { window: {} });\n',
+            'tests/unit/global-cast.test.ts': '(globalThis as any).window = {};\n',
+            'tests/unit/global-delete-cast.test.ts': 'delete (globalThis as any).localStorage;\n',
         }
         mixed, _ = self.run_plan(files=files, tests=list(files))
         self.assertCountEqual(
             mixed,
             [
                 ['test', '--timeout', '60000', 'tests/unit/mocked.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/env-mut.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/env-compound.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/global-assign.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/global-cast.test.ts'],
+                ['test', '--timeout', '60000', 'tests/unit/global-delete-cast.test.ts'],
                 ['test', '--timeout', '60000', 'tests/unit/pure-a.test.ts', 'tests/unit/pure-b.test.ts'],
             ],
         )
@@ -165,13 +221,17 @@ class CheckCommandsTest(unittest.TestCase):
             )
             for cmd in cmds:
                 if cmd[0] == 'scripts/test-contracts.ts':
-                    seen.extend(cmd[1:])
+                    # A mixed shard is one unified invocation; the separator
+                    # itself is not a test, files sit on both sides of it.
+                    seen.extend(arg for arg in cmd[1:] if arg != '--other')
                 elif cmd[0] == 'test':
                     seen.extend(cmd[3:])
         self.assertCountEqual(seen, all_tests)
         # Single-shard order puts heavy contract tests before light ones.
         single, _ = self.run_plan(('--mode', 'tests'), files=files, tests=all_tests)
         contracts_order = next(cmd[1:] for cmd in single if cmd[0] == 'scripts/test-contracts.ts')
+        if '--other' in contracts_order:
+            contracts_order = contracts_order[:contracts_order.index('--other')]
         self.assertEqual(contracts_order[-1], 'tests/contracts/light.test.ts')
 
 
@@ -209,6 +269,10 @@ class GateTest(unittest.TestCase):
 
     def test_push_worker_is_checked_by_deployment(self):
         self.assertEqual(self.gate({'worker-check': 'skipped'}, {'worker': 'true'}, 'push'), 0)
+
+    def test_selected_ci_contracts_cannot_skip(self):
+        self.assertNotEqual(self.gate({'ci-contracts': 'skipped'}, {'ci': 'true'}), 0)
+        self.assertEqual(self.gate({'ci-contracts': 'success'}, {'ci': 'true'}), 0)
 
     def test_selected_pr_cloud_run_cannot_skip(self):
         self.assertNotEqual(self.gate({'cloud-run-check': 'skipped'}, {'cloud_run': 'true'}), 0)
